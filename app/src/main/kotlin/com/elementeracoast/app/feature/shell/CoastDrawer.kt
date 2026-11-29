@@ -619,7 +619,7 @@ private fun PartitionConversationList(
                         IconButton(enabled=projectEnabled,onClick={write{
                             val result=repository.createProjectConversation(detail.id)
                             val id=(result["conversation"] as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull ?: error("新聊天未返回窗口 ID")
-                            onRefresh();projectPage=false;projectDetailId=null;onSelectConversation(id)
+                            projectPage=false;projectDetailId=null;onSelectConversation(id)
                         }}){Icon(Icons.Default.Edit,"项目内新聊天")}
                         IconButton(enabled=projectEnabled,onClick={projectSettings=detail}){Icon(Icons.Default.Settings,"项目设置")}
                     }
@@ -650,7 +650,7 @@ private fun PartitionConversationList(
     }
     projectSettings?.let{part->ProjectSettingsDialog(repository,part.id,part.name,onDismiss={projectSettings=null},onSaved={onSnackbar("项目自定义已保存，下次生成时生效。");projectSettings=null})}
     if(projectEditOpen)MigrationDialog(onDismissRequest={projectEditOpen=false},title={Text(if(projectEdit==null)"新建项目" else "项目改名")},
-        text={TextField(value=projectDraft,onValueChange={projectDraft=it},singleLine=true,label={Text("项目名称（1–80 字符）")})},
+        text={MigrationTextField(projectDraft,{projectDraft=it.take(80)},"项目名称（1–80 字符）")},
         confirmButton={MigrationAction(enabled=projectEnabled&&projectDraft.trim().length in 1..80,onClick={
             val pid=projectEdit?.id;val name=projectDraft.trim();projectEditOpen=false
             write{repository.saveChatProject(pid,name)}
@@ -668,7 +668,7 @@ private fun PartitionConversationList(
             }
         }},confirmButton={MigrationAction(onClick={projectMove=null}){Text("取消")}})}
     if(editOpen)MigrationDialog(onDismissRequest={editOpen=false},title={Text(if(edit==null)"新建分区" else "分区改名")},
-        text={TextField(value=draft,onValueChange={draft=it},singleLine=true,label={Text("分区名称（1–80 字符）")},supportingText={Text("${draft.length}/80")})},
+        text={MigrationTextField(draft,{draft=it.take(80)},"分区名称（1–80 字符）")},
         confirmButton={MigrationAction(enabled=enabled&&draft.trim().length in 1..80&&draft.none{it=='\r'||it=='\n'||it=='\t'},onClick={
             val id=edit?.id;val name=draft.trim();editOpen=false
             write{val saved=repository.saveChatPartition(id,name);val pid=(saved["partition"] as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull;if(pid!=null)folds=folds+(pid to true)}
