@@ -19,6 +19,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MailOutline
@@ -90,7 +95,9 @@ internal fun CoastDrawer(
     onRenameConversation: (String, String) -> Unit,
     onDeleteConversation: (String) -> Unit,
     onOpenFeature: (FeatureDestination) -> Unit,
-    onCycleTheme: () -> Unit
+    onCycleTheme: () -> Unit,
+    onOpenProjects: () -> Unit,
+    projectsOpen: Boolean = false
 ) {
     var query by remember { mutableStateOf("") }
     var sideRoomsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -232,7 +239,6 @@ internal fun CoastDrawer(
                 verticalArrangement = Arrangement.spacedBy(CoastChatTokens.DrawerItemGap)
             ) {
                 item { CalendarAnniversaryStrip(repository, drawerOpen, onSnackbar) }
-                item { DrawerSectionLabel("聊天入口") }
                 item {
                     DrawerEntry(
                         Icons.Default.Edit,
@@ -278,6 +284,7 @@ internal fun CoastDrawer(
                         state.activeFeature == FeatureDestination.Daily
                     ) { onOpenFeature(FeatureDestination.Daily) }
                 }
+                item { DrawerEntry(Icons.Default.Folder, "项目", projectsOpen, expanded = false, onClick = onOpenProjects) }
                 item {
                     Spacer(Modifier.height(6.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -352,7 +359,6 @@ internal fun CoastDrawer(
                         onDeleteConversation = onDeleteConversation
                     )
                 }
-                item { RikkaImportEntry(repository,onRefresh,onSnackbar,enabled=!state.isStreaming) }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -490,10 +496,11 @@ private fun decodeDrawerPartitions(value:JsonObject,project:Boolean=false):Drawe
 }
 
 @Composable
-private fun PartitionConversationList(
+internal fun PartitionConversationList(
     repository:SideRoomsRepository,drawerOpen:Boolean,onSnackbar:(String)->Unit,onRefresh:()->Unit,projectOperationsEnabled:Boolean,
     conversations:List<ConversationSummary>,query:String,activeConversationId:String,featureActive:Boolean,
-    onSelectConversation:(String)->Unit,onRenameConversation:(String,String)->Unit,onDeleteConversation:(String)->Unit
+    onSelectConversation:(String)->Unit,onRenameConversation:(String,String)->Unit,onDeleteConversation:(String)->Unit,
+    projectPage:Boolean=false,onBack:()->Unit={}
 ){
     val scope=rememberCoroutineScope()
     var catalog by remember(repository){mutableStateOf<DrawerPartitionCatalog?>(null)}
@@ -540,7 +547,8 @@ private fun PartitionConversationList(
         Text(if(failed)"分区暂不可用，显示旧版列表。" else "正在读取分区…",
             modifier=Modifier.padding(horizontal=10.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(failed)MigrationAction(onClick={scope.launch{refresh()}}){Text("重试")}
-        ConversationList(conversations,query,activeConversationId,featureActive,onSelectConversation,onRenameConversation,onDeleteConversation)
+        if(!projectPage) ConversationList(conversations,query,activeConversationId,featureActive,onSelectConversation,onRenameConversation,onDeleteConversation)
+        else FeaturePageTopBar("项目","正在读取目录",onBack=onBack)
         return
     }
     val filtered=filterConversations(conversations,query)
@@ -548,8 +556,9 @@ private fun PartitionConversationList(
     val projects=projectCatalog
     val projectEnabled=enabled&&!projectFailed&&projects!=null&&projectOperationsEnabled
     val assignedProjects=projects?.memberships.orEmpty()
-    Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-        DrawerSectionLabel("项目")
+    if(projectPage) FeaturePageTopBar("项目","",onBack=onBack,actionLabel=if(projectEnabled)"＋" else null,onAction=if(projectEnabled){{projectEdit=null;projectDraft="";projectEditOpen=true}}else null)
+    Column(modifier=if(projectPage) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=10.dp) else Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        if(projectPage){
         projects?.parts?.forEach{part->
             androidx.compose.runtime.key(part.id){
                 val items=filtered.filter{assignedProjects[it.id]==part.id}
@@ -582,9 +591,13 @@ private fun PartitionConversationList(
             }
         }
         if(projectFailed){Text("项目同步失败，暂时不能修改。",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall);MigrationAction(onClick={scope.launch{refresh()}}){Text("重试")}}
-        MigrationAction(enabled=projectEnabled,modifier=Modifier.fillMaxWidth(),onClick={projectEdit=null;projectDraft="";projectEditOpen=true}){Text("＋ 新建项目")}
-        DrawerSectionLabel("聊天窗口")
-        Text("主分区",modifier=Modifier.padding(horizontal=10.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if(projects?.parts?.isEmpty()==true)Text("暂无项目",modifier=Modifier.padding(10.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+        }else{
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Box(Modifier.weight(1f)){DrawerSectionLabel("聊天窗口")}
+            IconButton(enabled=enabled,onClick={edit=null;draft="";editOpen=true},modifier=Modifier.size(34.dp)){Icon(Icons.Default.Add,"新建分区",modifier=Modifier.size(19.dp))}
+        }
+        if(current.parts.isNotEmpty())Text("主分区",modifier=Modifier.padding(horizontal=10.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         val main=filtered.filter{it.roomType!=RoomType.Main||(it.id !in current.memberships&&it.id !in assignedProjects)}
         if(main.isEmpty())Text("暂无窗口",modifier=Modifier.padding(10.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
         main.forEach{c->
@@ -604,10 +617,14 @@ private fun PartitionConversationList(
                             Icon(if(expanded)Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,if(expanded)"收起分区" else "展开分区",modifier=Modifier.size(18.dp))
                             Text(part.name,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium)
                         }
-                    }
-                    if(expanded) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        MigrationAction(enabled=enabled,modifier=Modifier.weight(1f),onClick={edit=part;draft=part.name;editOpen=true}){Text("改名",style=MaterialTheme.typography.labelSmall)}
-                        MigrationAction(enabled=enabled,modifier=Modifier.weight(1f),onClick={remove=part}){Text("移除",style=MaterialTheme.typography.labelSmall)}
+                        var menu by remember(part.id){mutableStateOf(false)}
+                        Box{
+                            IconButton(enabled=enabled,onClick={menu=true},modifier=Modifier.size(32.dp)){Icon(Icons.Default.MoreVert,"分区管理",modifier=Modifier.size(18.dp))}
+                            DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                                DropdownMenuItem(text={Text("改名")},onClick={menu=false;edit=part;draft=part.name;editOpen=true})
+                                DropdownMenuItem(text={Text("移除")},onClick={menu=false;remove=part})
+                            }
+                        }
                     }
                     if(expanded){
                         if(items.isEmpty())Text("暂无窗口",modifier=Modifier.padding(10.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
@@ -623,7 +640,7 @@ private fun PartitionConversationList(
             }
         }
         if(failed){Text("分区同步失败，暂时不能修改。",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall);MigrationAction(onClick={scope.launch{refresh()}}){Text("重试")}}
-        MigrationAction(enabled=enabled,modifier=Modifier.fillMaxWidth(),onClick={edit=null;draft="";editOpen=true}){Text("＋ 新建分区")}
+        }
     }
     projectSettings?.let{part->ProjectSettingsDialog(repository,part.id,part.name,onDismiss={projectSettings=null},onSaved={onSnackbar("项目自定义已保存，下次生成时生效。");projectSettings=null})}
     if(projectEditOpen)MigrationDialog(onDismissRequest={projectEditOpen=false},title={Text(if(projectEdit==null)"新建项目" else "项目改名")},
@@ -819,5 +836,14 @@ private fun ConversationRow(
             onMove = onMove,
             onProject = onProject
         )
+    }
+}
+
+@Composable
+internal fun ProjectLanding(state:CoastShellState,onBack:()->Unit,onRefresh:()->Unit,onSnackbar:(String)->Unit,onSelectConversation:(String)->Unit,onRenameConversation:(String,String)->Unit,onDeleteConversation:(String)->Unit){
+    val context=LocalContext.current
+    val repository=remember(context.applicationContext,state.localMode){SideRoomsRepository.production(context.applicationContext)}
+    Column(Modifier.fillMaxSize()){
+        PartitionConversationList(repository,true,onSnackbar,onRefresh,!state.isStreaming,state.conversations,"",state.activeConversationId,true,onSelectConversation,onRenameConversation,onDeleteConversation,projectPage=true,onBack=onBack)
     }
 }

@@ -75,6 +75,7 @@ internal fun FeatureLandingScreen(
                 store = services.wolf,
                 openModelBoxInitially = openModelBoxInitially,
                 openUpdateInitially = openUpdateInitially,
+                onRefreshCoast = onRefresh,
                 shellState = shellState,
                 chatGpt = chatGpt,
                 messages = messages,

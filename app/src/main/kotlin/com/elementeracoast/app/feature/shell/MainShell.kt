@@ -1,5 +1,6 @@
 package com.elementeracoast.app.feature.shell
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -119,6 +120,8 @@ fun MainShell(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val snackbar = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    var projectsOpen by rememberSaveable(state.localMode) { mutableStateOf(false) }
+    BackHandler(enabled=projectsOpen&&!drawerState.isOpen){projectsOpen=false}
     var openPendingMemoryOnLanding by remember { mutableStateOf(false) }
     var openModelBoxOnLanding by rememberSaveable { mutableStateOf(false) }
     var showThemeWardrobe by remember { mutableStateOf(false) }
@@ -130,7 +133,7 @@ fun MainShell(
     val noticeLifecycle = (LocalContext.current as? LifecycleOwner)?.lifecycle
     var pendingRelease by remember { mutableStateOf<LocalRelease?>(null) }
     var shownRelease by remember { mutableStateOf<LocalRelease?>(null) }
-    val canShowRelease = state.activeFeature == null && state.activeRoomType == RoomType.Main &&
+    val canShowRelease = !projectsOpen && state.activeFeature == null && state.activeRoomType == RoomType.Main &&
         state.activeConversationId.isBlank() && state.composerDraft.isBlank() &&
         state.messages.isEmpty() && state.pendingAttachments.isEmpty() &&
         !state.isStreaming && !state.isFinalizing && !state.backgroundGeneration &&
@@ -211,17 +214,18 @@ fun MainShell(
                     onSnackbar = onPlaceholder,
                     onRefresh = onRefresh,
                     onClose = { coroutineScope.launch { drawerState.close() } },
-                    onOpenRoomType = { roomType -> closeDrawerThen { onOpenRoomType(roomType) } },
-                    onSelectConversation = { id -> closeDrawerThen { onSelectConversation(id) } },
-                    onSelectSearchHit = { hit -> closeDrawerThen { onSelectSearchHit(hit) } },
+                    onOpenRoomType = { roomType -> closeDrawerThen { projectsOpen=false;onOpenRoomType(roomType) } },
+                    onSelectConversation = { id -> closeDrawerThen { projectsOpen=false;onSelectConversation(id) } },
+                    onSelectSearchHit = { hit -> closeDrawerThen { projectsOpen=false;onSelectSearchHit(hit) } },
                     onRenameConversation = onRenameConversation,
                     onDeleteConversation = onDeleteConversation,
-                    onOpenFeature = { destination -> closeDrawerThen { openModelBoxOnLanding = false; openUpdateOnLanding = false; onOpenFeature(destination) } },
-                    onCycleTheme = { closeDrawerThen { showThemeWardrobe = true } }
+                    onOpenFeature = { destination -> closeDrawerThen { projectsOpen=false;openModelBoxOnLanding = false; openUpdateOnLanding = false; onOpenFeature(destination) } },
+                    onCycleTheme = { closeDrawerThen { showThemeWardrobe = true } },
+                    onOpenProjects={closeDrawerThen{projectsOpen=true}},projectsOpen=projectsOpen
                 )
             }
         ) {
-            val ownsPageChrome = state.activeFeature == FeatureDestination.Memory ||
+            val ownsPageChrome = projectsOpen || state.activeFeature == FeatureDestination.Memory ||
                 state.activeFeature == FeatureDestination.Daily ||
                 state.activeFeature == FeatureDestination.IslandLetter ||
                 state.activeFeature == FeatureDestination.Wolf
@@ -274,7 +278,9 @@ fun MainShell(
             ) { innerPadding ->
                 Box(Modifier.fillMaxSize().padding(innerPadding)) {
                     val feature = state.activeFeature
-                    if (feature == null) {
+                    if(projectsOpen){
+                        ProjectLanding(state,onBack={projectsOpen=false},onRefresh=onRefresh,onSnackbar=onPlaceholder,onSelectConversation={id->projectsOpen=false;onSelectConversation(id)},onRenameConversation=onRenameConversation,onDeleteConversation=onDeleteConversation)
+                    }else if (feature == null) {
                         ChatWindow(
                             state = state,
                             dogtalk = dogtalk,

@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonElement
 import com.elementeracoast.app.core.model.ChatMessage
 import com.elementeracoast.app.core.model.CoastShellState
+import com.elementeracoast.app.feature.daily.SideRoomsRepository
+import com.elementeracoast.app.feature.shell.RikkaImportEntry
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
@@ -53,12 +55,14 @@ internal fun ChatRecordsScreen(
     onSnackbar: (String) -> Unit,
     localMode: Boolean = false,
     nativeSettings: WolfState? = null,
-    transferAllowed: Boolean = true
+    transferAllowed: Boolean = true,
+    onRefreshCoast: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val stamp = remember { DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now()) }
     var busy by remember { mutableStateOf(false) }
+    val sideRooms=remember(context.applicationContext,localMode){SideRoomsRepository.production(context.applicationContext)}
     val operations = remember(archive, localMode, context) { (archive as? DefaultGlobalArchiveRepository)?.archiveV2(context, localMode) }
     val htmlExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if(uri==null || operations==null){busy=false;return@rememberLauncherForActivityResult}
@@ -89,6 +93,8 @@ internal fun ChatRecordsScreen(
             if(operations!=null) ArchiveV2Panel(operations,archive,localMode,transferAllowed&&!busy,onSnackbar,htmlBusy=busy,onExportHtml=::launchHtml)
             else Text("归档暂不可用，请重新进入海岸。",color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        item { Text("外部资料导入",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold) }
+        item { RikkaImportEntry(sideRooms,onRefreshCoast,onSnackbar,enabled=transferAllowed&&!busy) }
     }
 }
 
