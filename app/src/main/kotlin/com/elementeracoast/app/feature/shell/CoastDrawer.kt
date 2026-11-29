@@ -346,7 +346,7 @@ internal fun CoastDrawer(
                         drawerOpen = drawerOpen,
                         onSnackbar = onSnackbar,
                         onRefresh = onRefresh,
-                        projectOperationsEnabled = !state.isStreaming,
+                        projectOperationsEnabled = !state.isStreaming && !state.isFinalizing && !state.historyLoading && !state.attachmentUploading,
                         conversations = state.conversations,
                         query = query,
                         activeConversationId = state.activeConversationId,
@@ -578,9 +578,7 @@ private fun PartitionConversationList(
                         Text(part.name,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
                         Icon(if(expanded)Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,if(expanded)"收起分区" else "展开分区",modifier=Modifier.size(18.dp))
                     }
-                    OrganizationMenu(enabled=enabled,onRename={edit=part;draft=part.name;editOpen=true},onRemove={remove=part},onImport={
-                        partitionImportTarget=part.id;importRequest++
-                    })
+                    OrganizationMenu(enabled=enabled,onRename={edit=part;draft=part.name;editOpen=true},onRemove={remove=part},onImport=if(projectOperationsEnabled){{partitionImportTarget=part.id;importRequest++}}else null)
                 }
                 if(expanded){
                     if(items.isEmpty())Text("暂无窗口",modifier=Modifier.padding(horizontal=12.dp,vertical=8.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
