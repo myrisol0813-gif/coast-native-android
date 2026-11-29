@@ -92,7 +92,8 @@ internal fun FeatureLandingScreen(
                 onLogout = onLogout,
                 onImportMessages = onImportMessages,
                 onActionLogged = onLocalActionLogged,
-                onSnackbar = onPlaceholder
+                onSnackbar = onPlaceholder,
+                onRefresh = onRefresh
             )
             FeatureDestination.ActionLog -> SerpentDeskScreen(
                 actionLogStore = services.actionLog,
