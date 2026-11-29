@@ -209,6 +209,7 @@ fun MainShell(
                     state = state,
                     drawerOpen = drawerState.isOpen,
                     onSnackbar = onPlaceholder,
+                    onRefresh = onRefresh,
                     onClose = { coroutineScope.launch { drawerState.close() } },
                     onOpenRoomType = { roomType -> closeDrawerThen { onOpenRoomType(roomType) } },
                     onSelectConversation = { id -> closeDrawerThen { onSelectConversation(id) } },
