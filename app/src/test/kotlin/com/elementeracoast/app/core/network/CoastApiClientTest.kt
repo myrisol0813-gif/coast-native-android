@@ -201,4 +201,17 @@ class CoastApiClientTest {
     )
 
     private fun jsonResponse(body: String): MockResponse = MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(body)
+
+    @Test fun historyWritesSendOriginalRevisionNotLocalTimestamp()=runBlocking{
+        val base="a".repeat(64);val next="b".repeat(64)
+        server.enqueue(jsonResponse("""{"ok":true,"history":{"history_revision":"$base","turns":[]}}"""))
+        server.enqueue(jsonResponse("""{"ok":true,"history":{"history_revision":"$next","turns":[]}}"""))
+        val history=api.getHistory("c1")
+        assertEquals(base,history.historyRevision)
+        assertEquals(next,api.putHistory("c1",history.copy(updatedAt="edited-local-clock")).historyRevision)
+        server.takeRequest()
+        val request=server.takeRequest()
+        assertEquals(base,request.getHeader("X-Coast-Base-Revision"))
+        assertTrue(!request.body.readUtf8().contains(base))
+    }
 }
