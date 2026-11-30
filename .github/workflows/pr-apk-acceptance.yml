@@ -109,13 +109,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="coast-foundations-qa-144-c3e5954"
+          tag="coast-foundations-qa-145-archive-diagnostic"
           apk="artifact/CoastGPT-native-${COAST_VERSION_NAME}-debug.apk"
-          test "$COAST_VERSION_CODE" = 144
-          test "$COAST_VERSION_NAME" = 0.1.142
+          test "$COAST_VERSION_CODE" = 145
+          test "$COAST_VERSION_NAME" = 0.1.143
           gh release create "$tag" "$apk" artifact/SHA256SUMS.txt artifact/BUILD_INFO.txt \
             --target "${{ github.event.pull_request.head.sha }}" \
-            --title "Foundations QA only · 0.1.142" \
-            --notes "Draft release only. Application source identical to c3e5954b28b1e9584afdf85b6c0a09f85d13c526. Never publish or merge this QA branch. Install only on an isolated Android profile/device; do not use production data." \
+            --title "Foundations archive diagnostic QA only · 0.1.143" \
+            --notes "Draft release only. Archive export diagnostic only; based on Foundations candidate c3e5954b28b1e9584afdf85b6c0a09f85d13c526. Never publish or merge this QA branch. Install only on an isolated Android profile/device; do not use production data." \
             --draft
           test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
