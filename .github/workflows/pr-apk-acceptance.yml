@@ -102,23 +102,20 @@ jobs:
           sha256sum "$apk" > artifact/SHA256SUMS.txt
           printf 'stable_signing=true\nsignature_verified=true\nv1_signature_file=true\nversionName=%s\nversionCode=%s\napplicationId=com.elementeracoast.app\n' "$COAST_VERSION_NAME" "$COAST_VERSION_CODE" > artifact/BUILD_INFO.txt
 
-      - name: Publish acceptance APK as prerelease
-        if: github.event.pull_request.draft == false
+      - name: Save isolated acceptance APK in a draft release
+        if: github.event.pull_request.draft == true && github.head_ref == 'qa/foundations-2026-12-01-apk'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="coast-post-v1-acceptance-${COAST_VERSION_CODE}"
-          title="Elementera Coast Native ${COAST_VERSION_NAME} acceptance"
+          tag="coast-foundations-qa-144-c3e5954"
           apk="artifact/CoastGPT-native-${COAST_VERSION_NAME}-debug.apk"
-          notes="Post-V1 real-device acceptance APK for PR #${{ github.event.pull_request.number }}. Signature verified with v1/v2/v3. versionCode=${COAST_VERSION_CODE}."
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$apk" artifact/SHA256SUMS.txt artifact/BUILD_INFO.txt --clobber
-          else
-            gh release create "$tag" "$apk" artifact/SHA256SUMS.txt artifact/BUILD_INFO.txt \
-              --target "${{ github.event.pull_request.head.sha }}" \
-              --title "$title" \
-              --notes "$notes" \
-              --prerelease
-          fi
+          test "$COAST_VERSION_CODE" = 144
+          test "$COAST_VERSION_NAME" = 0.1.142
+          gh release create "$tag" "$apk" artifact/SHA256SUMS.txt artifact/BUILD_INFO.txt \
+            --target "${{ github.event.pull_request.head.sha }}" \
+            --title "Foundations QA only · 0.1.142" \
+            --notes "Draft release only. Application source identical to c3e5954b28b1e9584afdf85b6c0a09f85d13c526. Never publish or merge this QA branch. Install only on an isolated Android profile/device; do not use production data." \
+            --draft
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
