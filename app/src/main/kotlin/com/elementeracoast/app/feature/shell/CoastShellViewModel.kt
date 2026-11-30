@@ -729,6 +729,10 @@ class CoastShellViewModel(
                 }
                 val baseHistory = historyForSend(conversationId)
                 val appended = ChatSyncMapper.appendUser(baseHistory, clean, pendingAttachments)
+                if(!localMode && onlineHistoryBytes(appended.history).toLong()+(if(conversation.roomType==RoomType.Lighthouse)0 else 32000)>1800000){
+                    showPlaceholder("在线窗口预计剩余容量不足，本条未发送；请保留原记录并换新窗口。")
+                    return@launch
+                }
                 backend.chat.cacheHistory(conversationId, appended.history)
                 showHistory(conversationId, appended.history)
 
@@ -984,6 +988,7 @@ class CoastShellViewModel(
                 historyRecovery = null, historyRecoveryExported = false,
                 composerDraft = readComposerDraft(target?.id.orEmpty(), target?.roomType ?: RoomType.Main),
                 messages = history?.let(ChatSyncMapper::toUi).orEmpty(),
+                onlineHistoryWarning = onlineHistoryWarning(history),
                 thoughtSoil = null,
                 turnDeskReceipt = null
             )
@@ -1632,6 +1637,14 @@ class CoastShellViewModel(
         if (_state.value.activeConversationId == conversationId) _state.update { it.copy(messages = messages) }
     }
 
+    private fun onlineHistoryBytes(history: RemoteHistory): Int = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(RemoteHistory.serializer(), history.copy(conversationId=null,historyRevision=null)).toByteArray(Charsets.UTF_8).size
+
+    private fun onlineHistoryWarning(history: RemoteHistory?): String? {
+        if(localMode||history==null)return null
+        val bytes=onlineHistoryBytes(history)
+        return if(bytes>=1500000) "在线窗口预计已使用 $bytes / 1800000 字节，请准备新窗口；可利用剩余容量告别。实际容量以服务端保存结果为准。" else null
+    }
+
     private fun showHistory(conversationId: String, history: RemoteHistory) {
         if (_state.value.activeConversationId != conversationId) return
         wakeRefreshFence++
@@ -1643,6 +1656,7 @@ class CoastShellViewModel(
         _state.update {
             it.copy(
                 messages = ChatSyncMapper.toUi(displayed),
+                onlineHistoryWarning = onlineHistoryWarning(history),
                 contextSettings = displayed.contextSettings.normalized()
             )
         }
@@ -1668,6 +1682,7 @@ class CoastShellViewModel(
                 searchFocus = hit?.let { ChatSearchFocus(conversation.id, it.messageId, searchNavigationId) },
                 contextSettings = displayed?.contextSettings?.normalized() ?: ConversationContextSettings(),
                 messages = run?.preview ?: displayed?.let(ChatSyncMapper::toUi).orEmpty(),
+                onlineHistoryWarning = onlineHistoryWarning(history),
                 thoughtSoil = null,
                 turnDeskReceipt = null,
                 showModelPicker = false,
@@ -1689,6 +1704,7 @@ class CoastShellViewModel(
                 activeFeature = null,
                 actionLogFocusIds = emptySet(),
                 activeConversationId = "",
+                onlineHistoryWarning = null,
                 historyRecovery = null, historyRecoveryExported = false,
                 composerDraft = readComposerDraft("", roomType),
                 searchFocus = null,
