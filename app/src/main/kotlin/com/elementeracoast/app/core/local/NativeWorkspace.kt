@@ -61,12 +61,6 @@ class FileLocalPersistence(private val root: File, private val allowTransactions
         val rootLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
     }
     private val rootLock = if(allowTransactions) rootLocks.computeIfAbsent(root.canonicalPath){Any()} else Any()
-    @Volatile internal var obsoleteCleanupFailures: Int = 0
-        private set
-    private fun cleanupObsolete() {
-        if(!allowTransactions)return
-        obsoleteCleanupFailures=runCatching { LocalGenerationFiles.cleanup(root,activeRoot()) }.getOrDefault(1)
-    }
     private val generationName = Regex("generation-[0-9a-f-]{36}")
     private val keyName = Regex("[0-9a-f]{64}")
     private fun ensureRoot() { check(root.isDirectory || root.mkdirs()) { "无法创建本机存储目录" } }
@@ -101,7 +95,6 @@ class FileLocalPersistence(private val root: File, private val allowTransactions
         val target=file(key)
         target.delete()
         check(!target.baseFile.exists()&&!File(target.baseFile.path+".bak").exists()&&!File(target.baseFile.path+".new").exists()) { "本机删除尚未确认。" }
-        cleanupObsolete()
         memoryChanged(key)
     }
     override fun getBinary(key:String):ByteArray?=synchronized(rootLock){try{file(key).readFully()}catch(_:FileNotFoundException){null}}
@@ -136,9 +129,9 @@ class FileLocalPersistence(private val root: File, private val allowTransactions
             val result = block(stagedStore)
             writeAtomic(pointer(), stage.name.toByteArray(Charsets.UTF_8))
             check(activeRoot() == stage) { "恢复索引未生效。" }
-            // Never keep an older full snapshot after confirmed publication.
-            // Failure to clean obsolete files must not pretend publication failed.
-            cleanupObsolete()
+            // Retain the immediately previous generation; other abandoned stages are not authorities.
+            root.listFiles()?.filter { it.isDirectory && generationName.matches(it.name) && it != old && it != stage }
+                ?.forEach { runCatching { it.deleteRecursively() } }
             if(stagedStore.memoryTouched)semanticIndex?.requestRefresh()
             result
         } catch (error: Exception) {
