@@ -370,7 +370,7 @@ fun MainShell(
         }
         if (showThemeWardrobe) {
             ThemeWardrobeSheet(
-                current = state.theme,
+                store = services.wolf,
                 snowLetterVisuals = snowLetterVisuals,
                 onSnowLetterVisualsChange = { next ->
                     snowLetterBackgroundAlpha = next.chatBackgroundAlpha
