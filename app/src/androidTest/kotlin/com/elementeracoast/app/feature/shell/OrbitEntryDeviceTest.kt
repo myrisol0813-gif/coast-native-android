@@ -41,6 +41,13 @@ class OrbitEntryDeviceTest {
             device.waitForIdle()
             assertTrue(device.takeScreenshot(File(images, name + ".png")))
         }
+        val menu = control("打开侧边栏").visibleBounds
+        // Tap the middle of the model display between the menu and three action keys.
+        val keySlot = (48 * context.resources.displayMetrics.density).toInt()
+        val displayCenter = (menu.right + device.displayWidth - 3 * keySlot) / 2
+        device.click(displayCenter, menu.centerY())
+        control("当前模型 · 推理强度")
+        device.pressBack()
         control("打开侧边栏").click()
         val card = control("同轨光碟机")
         assertEquals(1, device.findObjects(By.text("ORBIT  /  EC–0711")).size)
