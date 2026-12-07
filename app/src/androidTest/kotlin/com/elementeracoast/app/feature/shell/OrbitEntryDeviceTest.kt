@@ -10,6 +10,7 @@ import androidx.test.uiautomator.Until
 import com.elementeracoast.app.core.local.NativeWorkspace
 import com.elementeracoast.app.feature.wolf.WolfStore
 import com.elementeracoast.app.ui.theme.CoastThemePreset
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,12 +42,16 @@ class OrbitEntryDeviceTest {
             assertTrue(device.takeScreenshot(File(images, name + ".png")))
         }
         control("打开侧边栏").click()
-        control("同轨光碟机")
+        val card = control("同轨光碟机")
+        assertEquals(1, device.findObjects(By.text("ORBIT  /  EC–0711")).size)
+        assertTrue(control("搜索窗口与原文").visibleBounds.centerY() < card.visibleBounds.centerY())
+        assertTrue(card.visibleBounds.centerY() < control("纪念日").visibleBounds.centerY())
         capture("drawer")
         control("同轨光碟机").click()
         control("换一张贴纸").click()
         control("点点").click()
         control("灯塔来信").click()
+        assertTrue(control("播放或暂停").visibleBounds.width() > device.displayWidth / 3)
         control("进入灯塔来信")
         capture("sea-mail")
         control("进入灯塔来信").click()
@@ -56,6 +61,7 @@ class OrbitEntryDeviceTest {
         capture("native-room")
         control("打开侧边栏").click()
         control("同轨光碟机").click()
+        control("进入灯塔来信")
         control("关闭光碟机")
         device.pressBack()
         control("同轨光碟机")

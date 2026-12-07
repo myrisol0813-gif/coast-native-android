@@ -105,6 +105,7 @@ internal fun CoastDrawer(
     onRenameConversation: (String, String) -> Unit,
     onDeleteConversation: (String) -> Unit,
     onOpenFeature: (FeatureDestination) -> Unit,
+    orbitSticker: Int,
     onOpenOrbit: () -> Unit,
     onCycleTheme: () -> Unit
 ) {
@@ -257,7 +258,13 @@ internal fun CoastDrawer(
                             Text("同轨光碟机", color = orbitCream, fontWeight = FontWeight.Bold)
                             Text("ORBIT  /  EC–0711", color = orbitCream, style = MaterialTheme.typography.labelSmall)
                         }
-                        androidx.compose.foundation.Image(painterResource(R.drawable.orbit_sticker), null, Modifier.size(40.dp))
+                        val decal = when (orbitSticker) {
+                            0 -> R.drawable.orbit_sticker
+                            1 -> R.drawable.orbit_dots
+                            2 -> R.drawable.orbit_satellite
+                            else -> null
+                        }
+                        if (decal != null) androidx.compose.foundation.Image(painterResource(decal), null, Modifier.size(40.dp))
                         Text("▶", color = orbitCream)
                     }
                 }

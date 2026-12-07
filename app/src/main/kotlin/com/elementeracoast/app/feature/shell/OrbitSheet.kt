@@ -22,14 +22,18 @@ import kotlinx.coroutines.launch
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun OrbitSheet(onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
+internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    var player by remember { mutableStateOf<WebView?>(null) }
     var closing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(190)) }
     val finish = rememberUpdatedState<(RoomType?) -> Unit> { room ->
         if (!closing) {
             closing = true
+            player?.evaluateJavascript("document.querySelector('.ec-mount').dataset.orbitSelection") { encoded ->
+                encoded.trim('"').takeIf { it.matches(Regex("[0-2],[0-3],[0-2]")) }?.let(onSelection)
+            }
             if (room != null) onRoom(room)
             scope.launch {
                 progress.animateTo(0f, tween(145))
@@ -46,6 +50,7 @@ internal fun OrbitSheet(onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
             },
             factory = { context ->
                 WebView(context).apply {
+                    player = this
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
                     settings.allowFileAccess = false
@@ -66,6 +71,7 @@ internal fun OrbitSheet(onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
                     val html = asset("deck.html").replace("/*DECK_CSS*/", asset("coast-deck.css"))
                         .replace("/*MOTION_CSS*/", asset("coast-motion.css"))
                         .replace("/*DECK_JS*/", asset("coast-deck.js"))
+                        .replace("data-orbit-selection=\"0,0,0\"", "data-orbit-selection=\"" + selection + "\"")
                     loadDataWithBaseURL("https://appassets.androidplatform.net/orbit/", html, "text/html", "UTF-8", null)
                 }
             },

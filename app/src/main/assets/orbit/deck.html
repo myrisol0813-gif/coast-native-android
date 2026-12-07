@@ -3,8 +3,8 @@
 <style id="deck-layout">/*DECK_CSS*/</style>
 <style>
 /*MOTION_CSS*/
-body{margin:0;background:transparent} main{position:fixed;inset:0;display:grid;place-items:center}
-</style><main><div class="ec-mount"></div></main><script type="module">
+body{margin:0;background:transparent} main{background:rgba(14,36,45,.60);position:fixed;inset:0;display:grid;place-items:center}
+</style><main><div class="ec-mount" data-orbit-selection="0,0,0"></div></main><script type="module">
 /*DECK_JS*/
 const host = document.querySelector('.ec-mount');
 const stage = host.parentElement;
@@ -16,7 +16,15 @@ function fitDeck() {
 stage.addEventListener('click', event => { if (event.target === stage) location.assign('orbit://deck/close'); });
 fitDeck();
 new ResizeObserver(fitDeck).observe(stage);
-mountDeck(host,{onOpen:t=>location.assign('orbit://deck/'+t.room),onClose:()=>location.assign('orbit://deck/close')});
+
+mountDeck(host, {
+  selection: host.dataset.orbitSelection.split(',').map(Number),
+  onChange: ({index, sticker, skin}) => {
+    host.dataset.orbitSelection = [index, sticker, skin].join(',');
+  },
+  onOpen: track => location.assign('orbit://deck/' + track.room),
+  onClose: () => location.assign('orbit://deck/close')
+});
 // Older Android WebViews drop declarations using container query units.
 if (!CSS.supports('width', '1cqw')) {
   const layout = document.getElementById('deck-layout');

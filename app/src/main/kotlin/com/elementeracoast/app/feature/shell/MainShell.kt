@@ -126,6 +126,7 @@ fun MainShell(
     val coroutineScope = rememberCoroutineScope()
     var openPendingMemoryOnLanding by remember { mutableStateOf(false) }
     var openModelBoxOnLanding by rememberSaveable { mutableStateOf(false) }
+    var orbitSettings by rememberSaveable { mutableStateOf("0,0,0") }
     var showOrbit by rememberSaveable { mutableStateOf(false) }
     var showThemeWardrobe by remember { mutableStateOf(false) }
     var showWindowContext by rememberSaveable { mutableStateOf(false) }
@@ -235,6 +236,7 @@ fun MainShell(
                     onRenameConversation = onRenameConversation,
                     onDeleteConversation = onDeleteConversation,
                     onOpenFeature = { destination -> closeDrawerThen { openModelBoxOnLanding = false; openUpdateOnLanding = false; onOpenFeature(destination) } },
+                    orbitSticker = orbitSettings.substringAfter(',').substringBefore(',').toInt(),
                     onOpenOrbit = { showOrbit = true },
                     onCycleTheme = { closeDrawerThen { showThemeWardrobe = true } }
                 )
@@ -296,21 +298,26 @@ fun MainShell(
                 val route = Triple(state.activeFeature, state.activeRoomType.takeIf { orbit }, state.activeConversationId)
                 var previous by remember { mutableStateOf(route) }
                 var distance by remember { mutableStateOf(0f) }
+                var featureMotion by remember { mutableStateOf(false) }
                 LaunchedEffect(route) {
                     if (route != previous) {
                         val featureChange = previous.first != route.first
                         val back = featureChange && route.first == null
+                        featureMotion = featureChange
                         previous = route
-                        distance = if (!orbit) 0f else if (back) -12f else if (featureChange) 16f else 8f
+                        distance = if (!orbit) 0f else if (back) -12f else if (featureChange) 16f else 7f
                         fade.snapTo(if (orbit) 0f else .86f)
                         if (!orbit) fade.animateTo(1f, tween(150))
-                        else fade.animateTo(1f, tween(if (back) 180 else if (featureChange) 205 else 150,
+                        else fade.animateTo(1f, tween(if (back) 180 else if (featureChange) 205 else 155,
                             easing = androidx.compose.animation.core.CubicBezierEasing(.18f,.78f,.23f,1f)))
                     }
                 }
                 Box(Modifier.fillMaxSize().padding(innerPadding).graphicsLayer {
-                    alpha = if (orbit) .5f + .5f * fade.value else fade.value
-                    translationX = distance.dp.toPx() * (1f - fade.value)
+                    val startAlpha = if (featureMotion) .48f else .6f
+                    alpha = if (orbit) startAlpha + (1f - startAlpha) * fade.value else fade.value
+                    val offset = distance.dp.toPx() * (1f - fade.value)
+                    translationX = if (featureMotion) offset else 0f
+                    translationY = if (featureMotion) 0f else offset
                 }) {
                     val feature = state.activeFeature
                     if (feature == null) {
@@ -406,7 +413,7 @@ fun MainShell(
             )
         }
         if (showOrbit) {
-            OrbitSheet(onDismiss = { showOrbit = false }, onRoom = { room -> closeDrawerThen { onOpenRoomType(room) } })
+            OrbitSheet(selection = orbitSettings, onSelection = { orbitSettings = it }, onDismiss = { showOrbit = false }, onRoom = { room -> closeDrawerThen { onOpenRoomType(room) } })
         }
         if (showThemeWardrobe) {
             ThemeWardrobeSheet(
