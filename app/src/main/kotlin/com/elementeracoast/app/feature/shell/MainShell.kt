@@ -1,5 +1,8 @@
 package com.elementeracoast.app.feature.shell
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -123,6 +126,7 @@ fun MainShell(
     val coroutineScope = rememberCoroutineScope()
     var openPendingMemoryOnLanding by remember { mutableStateOf(false) }
     var openModelBoxOnLanding by rememberSaveable { mutableStateOf(false) }
+    var showOrbit by rememberSaveable { mutableStateOf(false) }
     var showThemeWardrobe by remember { mutableStateOf(false) }
     var showWindowContext by rememberSaveable { mutableStateOf(false) }
     var openUpdateOnLanding by rememberSaveable { mutableStateOf(false) }
@@ -219,6 +223,7 @@ fun MainShell(
                     onRenameConversation = onRenameConversation,
                     onDeleteConversation = onDeleteConversation,
                     onOpenFeature = { destination -> closeDrawerThen { openModelBoxOnLanding = false; openUpdateOnLanding = false; onOpenFeature(destination) } },
+                    onOpenOrbit = { closeDrawerThen { showOrbit = true } },
                     onCycleTheme = { closeDrawerThen { showThemeWardrobe = true } }
                 )
             }
@@ -274,7 +279,17 @@ fun MainShell(
                     }
                 }
             ) { innerPadding ->
-                Box(Modifier.fillMaxSize().padding(innerPadding)) {
+                val fade = remember { Animatable(1f) }
+                var previousPage by remember { mutableStateOf(state.activeFeature to state.activeConversationId) }
+                LaunchedEffect(state.activeFeature, state.activeConversationId) {
+                    val page = state.activeFeature to state.activeConversationId
+                    if (page != previousPage) {
+                        previousPage = page
+                        fade.snapTo(.86f)
+                        fade.animateTo(1f, tween(150))
+                    }
+                }
+                Box(Modifier.fillMaxSize().padding(innerPadding).graphicsLayer { alpha = fade.value }) {
                     val feature = state.activeFeature
                     if (feature == null) {
                         ChatWindow(
@@ -367,6 +382,9 @@ fun MainShell(
                 },
                 onDismiss = { showWindowContext = false }
             )
+        }
+        if (showOrbit) {
+            OrbitSheet(onDismiss = { showOrbit = false }, onRoom = onOpenRoomType)
         }
         if (showThemeWardrobe) {
             ThemeWardrobeSheet(
