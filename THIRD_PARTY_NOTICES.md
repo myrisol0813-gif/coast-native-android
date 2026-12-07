@@ -51,3 +51,6 @@ The build downloads the font from the upstream release; no font binary is commit
 Upstream author permits free commercial/non-commercial use and embedding in software or devices.
 Separate font-file resale is prohibited. Modified derivatives must follow the author's
 reserved-name and redistribution conditions. Refer to the upstream README for full terms.
+
+Pixelify Sans is used for the ORBIT toolbar model display. The bundled font
+is licensed under the SIL Open Font License 1.1 (third_party/PixelifySans-OFL.txt).

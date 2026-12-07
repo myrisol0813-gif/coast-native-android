@@ -53,6 +53,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.elementeracoast.app.core.model.orbitModelLabel
+import com.elementeracoast.app.ui.theme.orbitActive
 import com.elementeracoast.app.core.model.modelDisplayName
 import com.elementeracoast.app.feature.chatgpt.ChatGptAccountModel
 import com.elementeracoast.app.feature.chatgpt.ChatGptConnectState
@@ -128,7 +130,10 @@ fun ModelQuickPicker(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text("当前模型 · 推理强度", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                Text(currentName, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (orbitActive) orbitModelLabel(currentModel, localMode, providerNames[localProviderId(currentModel)]) else currentName,
+                    style = MaterialTheme.typography.titleMedium
+                )
                 Text(
                     if (options.isEmpty()) "模型目录没有提供确切档位 · 保持默认"
                     else "按当前模型目录提供的档位选择；首格为模型默认",
