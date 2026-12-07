@@ -5,11 +5,13 @@ import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -18,24 +20,38 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.elementeracoast.app.core.model.RoomType
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun OrbitSheet(onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
+    val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    var player by remember { mutableStateOf<WebView?>(null) }
+    var closing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(190)) }
     val finish = rememberUpdatedState<(RoomType?) -> Unit> { room ->
-        scope.launch {
-            sheet.hide()
-            onDismiss()
+        if (!closing) {
+            closing = true
+            player?.evaluateJavascript("document.querySelector('.ec-mount').dataset.orbitSelection") { encoded ->
+                encoded.trim('"').takeIf { it.matches(Regex("[0-2],[0-3],[0-2]")) }?.let(onSelection)
+            }
             if (room != null) onRoom(room)
+            scope.launch {
+                progress.animateTo(0f, tween(145))
+                onDismiss()
+            }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+    Dialog(onDismissRequest = { finish.value(null) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         AndroidView(
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(.94f),
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                alpha = progress.value
+                scaleX = .945f + .055f * progress.value
+                scaleY = scaleX
+            },
             factory = { context ->
                 WebView(context).apply {
+                    player = this
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
@@ -55,7 +71,8 @@ internal fun OrbitSheet(onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
                     val html = asset("deck.html").replace("/*DECK_CSS*/", asset("coast-deck.css"))
                         .replace("/*MOTION_CSS*/", asset("coast-motion.css"))
                         .replace("/*DECK_JS*/", asset("coast-deck.js"))
-                    loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                        .replace("data-orbit-selection=\"0,0,0\"", "data-orbit-selection=\"" + selection + "\"")
+                    loadDataWithBaseURL("https://appassets.androidplatform.net/orbit/", html, "text/html", "UTF-8", null)
                 }
             },
             onRelease = { it.destroy() },

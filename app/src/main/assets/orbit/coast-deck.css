@@ -122,16 +122,13 @@
 .ec-chip.chip2 { background:linear-gradient(133deg,#f7c8c2 55%,#824455 56%); }
 .ec-unit .ec-exit { position:absolute; top:0; right:0; width:max(36px,4.8cqw); aspect-ratio:1; display:grid; place-items:center; background:var(--face); border-radius:50%; color:var(--tag); box-shadow:0 3px var(--side),0 4px 4px #07111977; }
 .ec-exit .ec-glyph { width:58%; }
-@media (orientation:portrait), (min-height:491px) {
- @container (max-width:610px) {
-  .ec-unit { aspect-ratio:100/190; }
-  .ec-unit .ec-wire.wide { display:none; }
-  .ec-unit .ec-wire.vertical { display:block; }
-  .ec-deckbox { top:0; width:90cqw; }
-  .ec-padbox { top:96cqw; width:83cqw; }
-  .ec-unit .ec-exit { right:-1cqw; top:-2cqw; }
- }
-}
+/* The Android host selects the arrangement from its measured dialog surface. */
+.ec-mount[data-layout="stacked"] .ec-unit { aspect-ratio:100/190; }
+.ec-mount[data-layout="stacked"] .ec-wire.wide { display:none; }
+.ec-mount[data-layout="stacked"] .ec-wire.vertical { display:block; }
+.ec-mount[data-layout="stacked"] .ec-deckbox { top:0; width:90cqw; }
+.ec-mount[data-layout="stacked"] .ec-padbox { top:96cqw; width:83cqw; }
+.ec-mount[data-layout="stacked"] .ec-exit { right:-1cqw; top:-2cqw; }
 @media (prefers-reduced-motion:no-preference) {
   .ec-spinner { animation:ec-spin 15s linear infinite paused; }
   .ec-playing .ec-spinner { animation-play-state:running; }

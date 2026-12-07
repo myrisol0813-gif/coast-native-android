@@ -191,10 +191,11 @@ function makePlayer(report, onHidden) {
  }
  return {play,pause,dispose(){pause(true);ctx?.close().catch(()=>{});}};
 }
-export function mountDeck(host, {onOpen, onClose, onChange}={}) {
+export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}={}) {
  host.innerHTML=shellHTML(Boolean(onClose));
  const $=s=>host.querySelector(s), unit=$('.ec-unit'), tray=$('.ec-tray'), time=$('.ec-time');
- let index=0, sticker=0, skin=0, playing=false, menu='', trigger=null;
+ let [index, sticker, skin] = selection;
+ let playing=false, menu='', trigger=null;
  const simple=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
  let motion;
  const player=makePlayer(seconds=>{

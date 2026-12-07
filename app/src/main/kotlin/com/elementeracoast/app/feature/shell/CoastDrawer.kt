@@ -1,5 +1,6 @@
 package com.elementeracoast.app.feature.shell
 
+import com.elementeracoast.app.ui.theme.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -104,6 +105,7 @@ internal fun CoastDrawer(
     onRenameConversation: (String, String) -> Unit,
     onDeleteConversation: (String) -> Unit,
     onOpenFeature: (FeatureDestination) -> Unit,
+    orbitSticker: Int,
     onOpenOrbit: () -> Unit,
     onCycleTheme: () -> Unit
 ) {
@@ -183,7 +185,7 @@ internal fun CoastDrawer(
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onClose) {
+                OrbitIconButton(onClick = onClose) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "关闭侧边栏",
@@ -194,10 +196,7 @@ internal fun CoastDrawer(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .coastSurfaceBackground(
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            RoundedCornerShape(CoastChatTokens.DrawerSearchRadius)
-                        )
+                        .then(if (orbitActive) Modifier.orbitPanel(inset = true) else Modifier.coastSurfaceBackground(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(CoastChatTokens.DrawerSearchRadius)))
                         .padding(
                             horizontal = CoastChatTokens.DrawerSearchHorizontalPadding,
                             vertical = CoastChatTokens.DrawerSearchVerticalPadding
@@ -246,6 +245,29 @@ internal fun CoastDrawer(
                 ),
                 verticalArrangement = Arrangement.spacedBy(CoastChatTokens.DrawerItemGap)
             ) {
+                if (state.theme == CoastThemePreset.Orbit) item(key = "orbit-player") {
+                    val source = remember { MutableInteractionSource() }
+                    val pressed by source.collectIsPressedAsState()
+                    val scale by orbitPressScale(pressed, .985f)
+                    Row(Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.background(orbitCase, RoundedCornerShape(9.dp))
+                        .clickable(interactionSource = source, indication = LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenOrbit)
+                        .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.foundation.Image(painterResource(R.drawable.orbit_disc), null, Modifier.size(42.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("同轨光碟机", color = orbitCream, fontWeight = FontWeight.Bold)
+                            Text("ORBIT  /  EC–0711", color = orbitCream, style = MaterialTheme.typography.labelSmall)
+                        }
+                        val decal = when (orbitSticker) {
+                            0 -> R.drawable.orbit_sticker
+                            1 -> R.drawable.orbit_dots
+                            2 -> R.drawable.orbit_satellite
+                            else -> null
+                        }
+                        if (decal != null) androidx.compose.foundation.Image(painterResource(decal), null, Modifier.size(40.dp))
+                        Text("▶", color = orbitCream)
+                    }
+                }
                 item { CalendarAnniversaryStrip(repository, drawerOpen, onSnackbar) }
                 item {
                     DrawerEntry(
@@ -372,9 +394,6 @@ internal fun CoastDrawer(
                     vertical = CoastChatTokens.DrawerBottomVerticalPadding
                 )
             ) {
-                if (state.theme == com.elementeracoast.app.ui.theme.CoastThemePreset.Orbit) {
-                    DrawerEntry(Icons.Default.Palette, "同轨光碟机", false, subtitle = "ORBIT 0711", onClick = onOpenOrbit)
-                }
                 DrawerEntry(
                     Icons.Default.Palette,
                     "外观",
@@ -748,7 +767,7 @@ private fun DrawerEntry(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .98f else 1f, label = "drawer press")
+    val scale by if (orbitActive) orbitPressScale(pressed, .985f) else animateFloatAsState(if (pressed) .98f else 1f, label = "drawer press")
     Row(
         modifier = Modifier
             .fillMaxWidth()

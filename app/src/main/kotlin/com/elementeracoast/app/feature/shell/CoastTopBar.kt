@@ -1,5 +1,6 @@
 package com.elementeracoast.app.feature.shell
 
+import com.elementeracoast.app.ui.theme.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -51,19 +52,20 @@ internal fun CoastTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .coastPaperHeader()
+                .then(if (orbitActive) Modifier.background(orbitCase) else Modifier.coastPaperHeader())
                 .height(CoastChatTokens.TopBarHeight)
                 .padding(horizontal = CoastChatTokens.TopBarHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (state.activeFeature != null) {
-                IconButton(onClick = onBack) {
+                OrbitIconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                 }
                 Spacer(Modifier.width(6.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         state.activeFeature.title,
+                        color = if (orbitActive) orbitCream else androidx.compose.material3.LocalContentColor.current,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -71,14 +73,14 @@ internal fun CoastTopBar(
                     )
                     Text(
                         state.activeFeature.subtitle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (orbitActive) orbitCream else MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             } else {
-                IconButton(onClick = onOpenDrawer) {
+                OrbitIconButton(onClick = onOpenDrawer) {
                     Icon(
                         CoastChatIcons.Menu,
                         contentDescription = "打开侧边栏",
@@ -88,6 +90,7 @@ internal fun CoastTopBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .then(if (orbitActive) Modifier.orbitPanel(inset = true, display = true) else Modifier)
                         .clickable(onClick = onOpenModels)
                         .padding(
                             horizontal = CoastChatTokens.TopBarModelHorizontalPadding,
@@ -125,21 +128,21 @@ internal fun CoastTopBar(
                         )
                     }
                 }
-                IconButton(onClick = onRefresh) {
+                OrbitIconButton(onClick = onRefresh) {
                     Icon(
                         Icons.Default.Refresh,
                         contentDescription = "刷新海岸状态",
                         modifier = Modifier.size(CoastChatTokens.TopBarActionGlyph)
                     )
                 }
-                IconButton(onClick = onNewConversation) {
+                OrbitIconButton(onClick = onNewConversation) {
                     Icon(
                         painter = painterResource(R.drawable.ic_coast_new_chat),
                         contentDescription = "新建当前类型窗口",
                         modifier = Modifier.size(CoastChatTokens.TopBarActionGlyph)
                     )
                 }
-                IconButton(onClick = onMore) {
+                OrbitIconButton(onClick = onMore) {
                     Icon(
                         Icons.Default.MoreHoriz,
                         contentDescription = "更多",
