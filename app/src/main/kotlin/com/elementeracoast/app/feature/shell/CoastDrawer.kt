@@ -60,6 +60,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextField
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.CancellationException
@@ -99,6 +104,7 @@ internal fun CoastDrawer(
     onRenameConversation: (String, String) -> Unit,
     onDeleteConversation: (String) -> Unit,
     onOpenFeature: (FeatureDestination) -> Unit,
+    onOpenOrbit: () -> Unit,
     onCycleTheme: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -366,6 +372,9 @@ internal fun CoastDrawer(
                     vertical = CoastChatTokens.DrawerBottomVerticalPadding
                 )
             ) {
+                if (state.theme == com.elementeracoast.app.ui.theme.CoastThemePreset.Orbit) {
+                    DrawerEntry(Icons.Default.Palette, "同轨光碟机", false, subtitle = "ORBIT 0711", onClick = onOpenOrbit)
+                }
                 DrawerEntry(
                     Icons.Default.Palette,
                     "外观",
@@ -737,14 +746,18 @@ private fun DrawerEntry(
     expanded: Boolean? = null,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .98f else 1f, label = "drawer press")
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .coastSurfaceBackground(
                 if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
                 RoundedCornerShape(CoastChatTokens.DrawerEntryRadius)
             )
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
             .padding(
                 horizontal = CoastChatTokens.DrawerEntryHorizontalPadding,
                 vertical = if (subtitle == null) {

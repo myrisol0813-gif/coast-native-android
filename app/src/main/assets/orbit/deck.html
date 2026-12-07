@@ -1,0 +1,10 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>/*DECK_CSS*/
+/*MOTION_CSS*/
+body{margin:0;background:#283d44} main{min-height:100dvh;display:grid;place-items:center}.ec-mount{width:min(91vw,125dvh,930px)}
+@media(max-aspect-ratio:1/1){.ec-mount{width:min(92vw,46dvh,440px)}}
+</style><main><div class="ec-mount"></div></main><script type="module">
+/*DECK_JS*/
+mountDeck(document.querySelector('.ec-mount'),{onOpen:t=>location.assign('orbit://deck/'+t.room),onClose:()=>location.assign('orbit://deck/close')});
+</script></html>
