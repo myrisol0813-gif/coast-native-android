@@ -35,6 +35,10 @@ def main():
                 assert box and box["width"] >= 20 and box["height"] >= 20, (selector, box)
                 assert box["x"] >= 0 and box["y"] >= 0, (selector, box)
                 assert box["x"] + box["width"] <= width + 1 and box["y"] + box["height"] <= height + 1, (selector, box)
+            if width <= height:
+                disc = page.locator(".ec-glass").bounding_box()
+                keypad = page.locator(".ec-lcd").bounding_box()
+                assert keypad["y"] >= disc["y"] + disc["height"]
             page.locator('[data-channel="1"]').click()
             assert page.locator(".ec-label b").inner_text() == "无线电波"
             page.locator('.ec-key[data-do="sticker"]').click()

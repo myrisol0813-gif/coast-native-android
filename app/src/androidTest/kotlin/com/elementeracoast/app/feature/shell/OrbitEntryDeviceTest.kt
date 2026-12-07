@@ -51,7 +51,10 @@ class OrbitEntryDeviceTest {
         control("换一张贴纸").click()
         control("点点").click()
         control("灯塔来信").click()
-        assertTrue(control("播放或暂停").visibleBounds.width() > device.displayWidth / 3)
+        val disc = control("播放或暂停").visibleBounds
+        val channel = control("进入灯塔来信").visibleBounds
+        assertTrue("Portrait disc is too small: $disc", disc.width() > device.displayWidth / 2)
+        assertTrue("Keypad must be below the disc: $disc / $channel", channel.top >= disc.bottom)
         control("进入灯塔来信")
         capture("sea-mail")
         control("进入灯塔来信").click()
