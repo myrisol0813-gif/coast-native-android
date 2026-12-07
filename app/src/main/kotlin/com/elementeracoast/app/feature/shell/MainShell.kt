@@ -201,9 +201,21 @@ fun MainShell(
         onSnackbarShown()
     }
 
+    fun moveDrawer(target: DrawerValue) {
+        coroutineScope.launch {
+            if (state.theme == CoastThemePreset.Orbit) {
+                @Suppress("DEPRECATION")
+                drawerState.animateTo(target, tween(230, easing = androidx.compose.animation.core.CubicBezierEasing(.21f,.82f,.23f,1f)))
+            } else if (target == DrawerValue.Open) drawerState.open() else drawerState.close()
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = state.theme == CoastThemePreset.Orbit && drawerState.isOpen && !showOrbit) {
+        moveDrawer(DrawerValue.Closed)
+    }
+
     fun closeDrawerThen(block: () -> Unit) {
         block()
-        coroutineScope.launch { drawerState.close() }
+        moveDrawer(DrawerValue.Closed)
     }
 
     CompositionLocalProvider(LocalSnowLetterVisuals provides snowLetterVisuals) {
@@ -216,7 +228,7 @@ fun MainShell(
                     drawerOpen = drawerState.isOpen,
                     onSnackbar = onPlaceholder,
                     onRefresh = onRefresh,
-                    onClose = { coroutineScope.launch { drawerState.close() } },
+                    onClose = { moveDrawer(DrawerValue.Closed) },
                     onOpenRoomType = { roomType -> closeDrawerThen { onOpenRoomType(roomType) } },
                     onSelectConversation = { id -> closeDrawerThen { onSelectConversation(id) } },
                     onSelectSearchHit = { hit -> closeDrawerThen { onSelectSearchHit(hit) } },
@@ -241,7 +253,7 @@ fun MainShell(
                         if (!ownsPageChrome) {
                             CoastTopBar(
                                 state = state,
-                                onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
+                                onOpenDrawer = { moveDrawer(DrawerValue.Open) },
                                 onBack = onBackToChat,
                                 onOpenModels = onOpenModels,
                                 onRefresh = onRefresh,
@@ -281,7 +293,7 @@ fun MainShell(
             ) { innerPadding ->
                 val fade = remember { Animatable(1f) }
                 val orbit = state.theme == CoastThemePreset.Orbit
-                val route = Triple(state.activeFeature, state.activeRoomType, state.activeConversationId)
+                val route = Triple(state.activeFeature, state.activeRoomType.takeIf { orbit }, state.activeConversationId)
                 var previous by remember { mutableStateOf(route) }
                 var distance by remember { mutableStateOf(0f) }
                 LaunchedEffect(route) {
@@ -291,7 +303,8 @@ fun MainShell(
                         previous = route
                         distance = if (!orbit) 0f else if (back) -12f else if (featureChange) 16f else 8f
                         fade.snapTo(if (orbit) 0f else .86f)
-                        fade.animateTo(1f, tween(if (!orbit) 150 else if (back) 180 else if (featureChange) 205 else 150,
+                        if (!orbit) fade.animateTo(1f, tween(150))
+                        else fade.animateTo(1f, tween(if (back) 180 else if (featureChange) 205 else 150,
                             easing = androidx.compose.animation.core.CubicBezierEasing(.18f,.78f,.23f,1f)))
                     }
                 }

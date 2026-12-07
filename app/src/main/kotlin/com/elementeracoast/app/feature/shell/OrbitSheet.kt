@@ -66,7 +66,7 @@ internal fun OrbitSheet(onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
                     val html = asset("deck.html").replace("/*DECK_CSS*/", asset("coast-deck.css"))
                         .replace("/*MOTION_CSS*/", asset("coast-motion.css"))
                         .replace("/*DECK_JS*/", asset("coast-deck.js"))
-                    loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                    loadDataWithBaseURL("https://appassets.androidplatform.net/orbit/", html, "text/html", "UTF-8", null)
                 }
             },
             onRelease = { it.destroy() },

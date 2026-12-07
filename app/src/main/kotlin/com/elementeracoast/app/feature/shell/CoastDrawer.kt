@@ -245,8 +245,11 @@ internal fun CoastDrawer(
                 verticalArrangement = Arrangement.spacedBy(CoastChatTokens.DrawerItemGap)
             ) {
                 if (state.theme == CoastThemePreset.Orbit) item(key = "orbit-player") {
-                    Row(Modifier.fillMaxWidth().background(orbitCase, RoundedCornerShape(9.dp))
-                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenOrbit)
+                    val source = remember { MutableInteractionSource() }
+                    val pressed by source.collectIsPressedAsState()
+                    val scale by orbitPressScale(pressed, .985f)
+                    Row(Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.background(orbitCase, RoundedCornerShape(9.dp))
+                        .clickable(interactionSource = source, indication = LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenOrbit)
                         .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.foundation.Image(painterResource(R.drawable.orbit_disc), null, Modifier.size(42.dp))
                         Spacer(Modifier.width(9.dp))
@@ -757,7 +760,7 @@ private fun DrawerEntry(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .98f else 1f, label = "drawer press")
+    val scale by if (orbitActive) orbitPressScale(pressed, .985f) else animateFloatAsState(if (pressed) .98f else 1f, label = "drawer press")
     Row(
         modifier = Modifier
             .fillMaxWidth()

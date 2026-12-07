@@ -8,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -37,8 +39,8 @@ internal fun Modifier.orbitPanel(inset: Boolean = false, display: Boolean = fals
 }
 
 @Composable
-internal fun orbitPressScale(pressed: Boolean): State<Float> = animateFloatAsState(
-    if (pressed) .945f else 1f, tween(if (pressed) 55 else 145, easing = CubicBezierEasing(.18f,.82f,.24f,1.22f)),
+internal fun orbitPressScale(pressed: Boolean, down: Float = .945f): State<Float> = animateFloatAsState(
+    if (pressed) down else 1f, tween(if (pressed) 55 else 145, easing = CubicBezierEasing(.18f,.82f,.24f,1.22f)),
     label = "Orbit key"
 )
 
@@ -49,7 +51,9 @@ internal fun OrbitIconButton(onClick: () -> Unit, content: @Composable () -> Uni
     val pressed by source.collectIsPressedAsState()
     val scale by orbitPressScale(pressed)
     CompositionLocalProvider(LocalContentColor provides orbitInk) {
-        IconButton(onClick, Modifier.size(48.dp).graphicsLayer { scaleX = scale; scaleY = scale }
-            .then(Modifier.orbitPanel()), interactionSource = source, content = content)
+        IconButton(onClick, Modifier.size(48.dp), interactionSource = source) {
+            Box(Modifier.size(36.dp).graphicsLayer { scaleX = scale; scaleY = scale }.orbitPanel(),
+                contentAlignment = Alignment.Center) { content() }
+        }
     }
 }
