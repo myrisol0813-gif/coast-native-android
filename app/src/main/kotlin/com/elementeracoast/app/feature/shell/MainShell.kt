@@ -223,7 +223,7 @@ fun MainShell(
                     onRenameConversation = onRenameConversation,
                     onDeleteConversation = onDeleteConversation,
                     onOpenFeature = { destination -> closeDrawerThen { openModelBoxOnLanding = false; openUpdateOnLanding = false; onOpenFeature(destination) } },
-                    onOpenOrbit = { closeDrawerThen { showOrbit = true } },
+                    onOpenOrbit = { showOrbit = true },
                     onCycleTheme = { closeDrawerThen { showThemeWardrobe = true } }
                 )
             }
@@ -280,16 +280,25 @@ fun MainShell(
                 }
             ) { innerPadding ->
                 val fade = remember { Animatable(1f) }
-                var previousPage by remember { mutableStateOf(state.activeFeature to state.activeConversationId) }
-                LaunchedEffect(state.activeFeature, state.activeConversationId) {
-                    val page = state.activeFeature to state.activeConversationId
-                    if (page != previousPage) {
-                        previousPage = page
-                        fade.snapTo(.86f)
-                        fade.animateTo(1f, tween(150))
+                val orbit = state.theme == CoastThemePreset.Orbit
+                val route = Triple(state.activeFeature, state.activeRoomType, state.activeConversationId)
+                var previous by remember { mutableStateOf(route) }
+                var distance by remember { mutableStateOf(0f) }
+                LaunchedEffect(route) {
+                    if (route != previous) {
+                        val featureChange = previous.first != route.first
+                        val back = featureChange && route.first == null
+                        previous = route
+                        distance = if (!orbit) 0f else if (back) -12f else if (featureChange) 16f else 8f
+                        fade.snapTo(if (orbit) 0f else .86f)
+                        fade.animateTo(1f, tween(if (!orbit) 150 else if (back) 180 else if (featureChange) 205 else 150,
+                            easing = androidx.compose.animation.core.CubicBezierEasing(.18f,.78f,.23f,1f)))
                     }
                 }
-                Box(Modifier.fillMaxSize().padding(innerPadding).graphicsLayer { alpha = fade.value }) {
+                Box(Modifier.fillMaxSize().padding(innerPadding).graphicsLayer {
+                    alpha = if (orbit) .5f + .5f * fade.value else fade.value
+                    translationX = distance.dp.toPx() * (1f - fade.value)
+                }) {
                     val feature = state.activeFeature
                     if (feature == null) {
                         ChatWindow(
@@ -384,7 +393,7 @@ fun MainShell(
             )
         }
         if (showOrbit) {
-            OrbitSheet(onDismiss = { showOrbit = false }, onRoom = onOpenRoomType)
+            OrbitSheet(onDismiss = { showOrbit = false }, onRoom = { room -> closeDrawerThen { onOpenRoomType(room) } })
         }
         if (showThemeWardrobe) {
             ThemeWardrobeSheet(

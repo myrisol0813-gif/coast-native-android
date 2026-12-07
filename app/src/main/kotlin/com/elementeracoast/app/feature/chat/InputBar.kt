@@ -6,6 +6,7 @@
  */
 package com.elementeracoast.app.feature.chat
 
+import com.elementeracoast.app.ui.theme.*
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -90,7 +91,7 @@ fun CoastComposer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (orbitActive) androidx.compose.ui.graphics.Color(0xFFE9D8B9) else MaterialTheme.colorScheme.background)
             .navigationBarsPadding()
     ) {
         PendingAttachmentTray(
@@ -298,7 +299,7 @@ private fun RoundComposerButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .94f else 1f, label = "composer press")
+    val scale by if (orbitActive) orbitPressScale(pressed) else animateFloatAsState(if (pressed) .94f else 1f, label = "composer press")
     Box(
         modifier = Modifier
             .size(CoastChatTokens.ComposerTouchTarget)
