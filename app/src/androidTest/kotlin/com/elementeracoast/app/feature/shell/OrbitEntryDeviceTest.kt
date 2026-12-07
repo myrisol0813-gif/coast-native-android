@@ -41,6 +41,13 @@ class OrbitEntryDeviceTest {
             device.waitForIdle()
             assertTrue(device.takeScreenshot(File(images, name + ".png")))
         }
+        val menu = control("打开侧边栏").visibleBounds
+        // Tap the middle of the model display between the menu and three action keys.
+        val keySlot = (48 * context.resources.displayMetrics.density).toInt()
+        val displayCenter = (menu.right + device.displayWidth - 3 * keySlot) / 2
+        device.click(displayCenter, menu.centerY())
+        control("当前模型 · 推理强度")
+        device.pressBack()
         control("打开侧边栏").click()
         val card = control("同轨光碟机")
         assertEquals(1, device.findObjects(By.text("ORBIT  /  EC–0711")).size)
@@ -60,7 +67,17 @@ class OrbitEntryDeviceTest {
         control("进入灯塔来信").click()
         assertTrue(device.wait(Until.gone(By.desc("进入灯塔来信")), 6000))
         control("打开侧边栏")
-        control("灯塔来信")
+        // The single-line LCD exposes the active room as its accessibility state.
+        fun hasLighthouseState(node: android.view.accessibility.AccessibilityNodeInfo?): Boolean {
+            if (node == null) return false
+            if (node.stateDescription?.contains("灯塔来信") == true) return true
+            return (0 until node.childCount).any { hasLighthouseState(node.getChild(it)) }
+        }
+        assertTrue("Active room should be Lighthouse", (0 until 30).any {
+            hasLighthouseState(instrumentation.uiAutomation.rootInActiveWindow).also { found ->
+                if (!found) Thread.sleep(200)
+            }
+        })
         capture("native-room")
         control("打开侧边栏").click()
         control("同轨光碟机").click()

@@ -21,13 +21,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
+internal val orbitKeyHeight = 36.dp
 internal val orbitInk = Color(0xFF203441)
 internal val orbitCream = Color(0xFFFFF5DE)
 internal val orbitCase = Brush.linearGradient(listOf(Color(0xFF395564), Color(0xFF1D3443)))
 internal val orbitActive: Boolean @Composable get() = LocalCoastAppearance.current.preset == CoastThemePreset.Orbit
 
-internal fun Modifier.orbitPanel(inset: Boolean = false, display: Boolean = false): Modifier {
-    val shape = RoundedCornerShape(if (inset) 8.dp else 6.dp)
+internal fun Modifier.orbitPanel(inset: Boolean = false, display: Boolean = false, radius: androidx.compose.ui.unit.Dp = if (inset) 8.dp else 6.dp): Modifier {
+    val shape = RoundedCornerShape(radius)
     val colors = when {
         display -> listOf(Color(0xFF8FBDB6), Color(0xFFC8DED5), Color(0xFFB8DAD2))
         inset -> listOf(Color(0xFFE2D2B7), Color(0xFFFFF9EB), Color(0xFFFFFAEE))
@@ -52,7 +53,7 @@ internal fun OrbitIconButton(onClick: () -> Unit, content: @Composable () -> Uni
     val scale by orbitPressScale(pressed)
     CompositionLocalProvider(LocalContentColor provides orbitInk) {
         IconButton(onClick, Modifier.size(48.dp), interactionSource = source) {
-            Box(Modifier.size(36.dp).graphicsLayer { scaleX = scale; scaleY = scale }.orbitPanel(),
+            Box(Modifier.size(orbitKeyHeight).graphicsLayer { scaleX = scale; scaleY = scale }.orbitPanel(),
                 contentAlignment = Alignment.Center) { content() }
         }
     }

@@ -12,4 +12,14 @@ class ModelDisplayNameTest {
         assertEquals("claude-sonnet", modelDisplayName("anthropic/claude-sonnet"))
         assertEquals("", modelDisplayName("   "))
     }
+
+    @Test
+    fun orbitKeepsRealModelAndProviderForDisplayAndPicker() {
+        assertEquals("demo/示例-123", orbitModelLabel("demo/示例-123", false))
+        assertEquals("vendor/model-123 · 自定义", orbitModelLabel("local:abc/vendor/model-123", true, "自定义"))
+        assertEquals("vendor/model-123 · abc", orbitModelLabel("local:abc/vendor/model-123", true))
+        assertEquals("官端 GPT · o3", orbitModelLabel("chatgpt-plan:o3", true))
+        assertEquals("未选模型", orbitModelLabel("", false))
+        assertEquals("本机模式 · 未选模型", orbitModelLabel("", true))
+    }
 }
