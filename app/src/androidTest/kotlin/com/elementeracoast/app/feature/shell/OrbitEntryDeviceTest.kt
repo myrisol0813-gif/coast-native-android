@@ -67,7 +67,17 @@ class OrbitEntryDeviceTest {
         control("进入灯塔来信").click()
         assertTrue(device.wait(Until.gone(By.desc("进入灯塔来信")), 6000))
         control("打开侧边栏")
-        control("灯塔来信")
+        // The single-line LCD exposes the active room as its accessibility state.
+        fun hasLighthouseState(node: android.view.accessibility.AccessibilityNodeInfo?): Boolean {
+            if (node == null) return false
+            if (node.stateDescription?.contains("灯塔来信") == true) return true
+            return (0 until node.childCount).any { hasLighthouseState(node.getChild(it)) }
+        }
+        assertTrue("Active room should be Lighthouse", (0 until 30).any {
+            hasLighthouseState(instrumentation.uiAutomation.rootInActiveWindow).also { found ->
+                if (!found) Thread.sleep(200)
+            }
+        })
         capture("native-room")
         control("打开侧边栏").click()
         control("同轨光碟机").click()
