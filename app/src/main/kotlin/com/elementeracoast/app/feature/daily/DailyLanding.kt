@@ -47,6 +47,7 @@ import com.elementeracoast.app.feature.shell.FeaturePageTopBar
 import com.elementeracoast.app.ui.theme.SnowLetterSurface
 import com.elementeracoast.app.ui.theme.SnowLetterSurfaceRole
 import kotlinx.coroutines.launch
+import com.elementeracoast.app.feature.daily.resthome.RestHomeObservation
 
 internal data class DailyLandingItem(val title: String, val subtitle: String)
 internal enum class DailyPage { Home, Moments, MomentCompose, Diary, DiaryCompose, Calendar, Library, Vault, Pet }
@@ -153,7 +154,10 @@ fun DailyLanding(
 
         Box(Modifier.weight(1f)) {
             when (page) {
-                DailyPage.Home -> DailyHome(scroll = homeScroll, onOpen = { page = it }, onFutureWidgets = {
+                DailyPage.Home -> DailyHome(scroll = homeScroll, onOpen = {
+                    if(it==DailyPage.Pet)RestHomeObservation.record(0,"none","ENTRY_CLICK")
+                    page = it
+                }, onFutureWidgets = {
                     onSnackbar("未来小组件还没有长出来；这里只保留 PWA 母版入口。")
                 })
                 DailyPage.Moments -> MomentScreen(
@@ -211,18 +215,21 @@ private fun DailyHome(scroll: LazyListState, onOpen: (DailyPage) -> Unit, onFutu
         contentPadding = PaddingValues(horizontal = 28.dp, vertical = 30.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)
     ) {
-        items(mapping) { (destination, item, icon) -> DailyHomeCard(item, icon) { onOpen(destination) } }
-        item { DailyHomeCard(DailyLandingItem("未来小组件", "以后再慢慢长出来"), Icons.Default.Add, onFutureWidgets) }
+        items(mapping, key = { it.first.name }) { (destination, item, icon) ->
+            DailyHomeCard(item, icon, entryDescription = if(destination==DailyPage.Pet)"进入休憩箱" else null) { onOpen(destination) }
+        }
+        item { DailyHomeCard(DailyLandingItem("未来小组件", "以后再慢慢长出来"), Icons.Default.Add, onClick = onFutureWidgets) }
     }
 }
 
 @Composable
-private fun DailyHomeCard(item: DailyLandingItem, icon: ImageVector, onClick: () -> Unit) {
+private fun DailyHomeCard(item: DailyLandingItem, icon: ImageVector, entryDescription: String? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     SnowLetterSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .then(if(entryDescription!=null)Modifier.semantics{contentDescription=entryDescription}else Modifier),
         role = SnowLetterSurfaceRole.StatusCard,
         fallbackColor = MaterialTheme.colorScheme.surfaceVariant,
         fallbackShape = shape

@@ -45,6 +45,17 @@ jobs:
           node reference.mjs
       - name: Build actual product debug route with isolated identity
         run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true -PCOAST_LOCAL_DREAM_EXECUTION_ENABLED=false -PCOAST_LOCAL_DREAM_PLAN_EXECUTION_ENABLED=false
+      - name: Verify actual packaged native entry points
+        run: |
+          set -euo pipefail
+          apk="$(find app/build/outputs/apk/debug -name '*.apk' -type f)"
+          unzip -p "$apk" lib/x86_64/libcoast_original_art.so > "$RUNNER_TEMP/resthome-native.so"
+          nm="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          "$nm" -D --defined-only "$RUNNER_TEMP/resthome-native.so" > "$RUNNER_TEMP/resthome-symbols.txt"
+          for symbol in renderPng lastRenderTimings; do
+            grep -q "Java_com_elementeracoast_app_feature_daily_resthome_NativeRaster_${symbol}$" "$RUNNER_TEMP/resthome-symbols.txt"
+          done
+          echo PRODUCT_REST_HOME_JNI_SYMBOLS_OK
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

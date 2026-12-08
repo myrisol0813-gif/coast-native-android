@@ -35,7 +35,7 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
         if(!closed){closed=true;cache.evictAll();check(cache.size()==0);closedPages.incrementAndGet()}
     }}
     internal fun retainedBytes():Int=synchronized(lock){cache.size()}
-    suspend fun render(room:String,household:RestHomeContract.Household?,width:Int):Frame=withContext(Dispatchers.Default){
+    suspend fun render(room:String,household:RestHomeContract.Household?,width:Int,onProgress:(String,Int)->Unit={_,_->}):Frame=withContext(Dispatchers.Default){
         val start=SystemClock.elapsedRealtimeNanos()
         val plan=art.plan(room,household)
         val planNanos=SystemClock.elapsedRealtimeNanos()-start
@@ -43,7 +43,7 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
         val density=width/plan.width
         val layers=mutableListOf<Layer>();var hits=0;var misses=0
         var paintNanos=0L;var queueNanos=0L;var timings=NativeRaster.Timings()
-        for(layer in plan.layers){
+        for((index,layer) in plan.layers.withIndex()){
             currentCoroutineContext().ensureActive()
             val w=(layer.width*density).roundToInt().coerceAtLeast(1)
             val h=(layer.height*density).roundToInt().coerceAtLeast(1)
@@ -52,13 +52,16 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
             val cached=synchronized(lock){check(!closed);cache.get(key)}
             val bitmap=if(cached!=null){hits++;cached}else{
                 misses++
+                onProgress("LAYER_QUEUE",index)
                 val queued=SystemClock.elapsedRealtimeNanos()
                 val rendered=renderer.withLock{
                     queueNanos+=SystemClock.elapsedRealtimeNanos()-queued
                     currentCoroutineContext().ensureActive()
+                    onProgress("LAYER_SOURCE",index)
                     val p=SystemClock.elapsedRealtimeNanos()
                     val source=art.paint(layer)
                     paintNanos+=SystemClock.elapsedRealtimeNanos()-p
+                    onProgress("LAYER_NATIVE",index)
                     NativeRaster.drawDetailed(source,layer.part,w,h)
                 }
                 val drawn=rendered.bitmap
@@ -74,6 +77,7 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
                 drawn
             }
             layers.add(Layer(layer,bitmap))
+            onProgress("LAYER_DONE",index)
         }
         currentCoroutineContext().ensureActive()
         Frame(plan,layers,hits,misses,(SystemClock.elapsedRealtimeNanos()-start)/1_000_000,planNanos,paintNanos,queueNanos,timings,retainedBytes())

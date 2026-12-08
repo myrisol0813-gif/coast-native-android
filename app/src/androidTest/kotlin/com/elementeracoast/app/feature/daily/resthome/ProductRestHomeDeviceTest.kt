@@ -65,18 +65,34 @@ class ProductRestHomeDeviceTest{
         val device=UiDevice.getInstance(inst)
         val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
         context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        fun trace(reason:String){
+            receipt("PRODUCT_REST_HOME_OBSERVE reason="+reason+" home="+device.hasObject(By.desc("海岸日报首页列表"))+" entry="+device.hasObject(By.desc("进入休憩箱"))+" petBack="+device.hasObject(By.desc("返回海岸日报"))+" status="+device.hasObject(By.desc("休憩箱状态"))+" living="+device.hasObject(By.desc("休憩箱画面 living")))
+            for(e in RestHomeObservation.snapshot())receipt("PRODUCT_REST_HOME_TRACE "+e.line())
+        }
         fun control(label:String,seconds:Long=20):UiObject2{
             val deadline=SystemClock.elapsedRealtime()+seconds*1000
             while(SystemClock.elapsedRealtime()<deadline){
                 (device.findObject(By.desc(label))?:device.findObject(By.text(label)))?.let{return it}
                 SystemClock.sleep(200)
             }
+            trace("missing_control")
             error("missing control: "+label)
         }
         control("打开侧边栏").click();control("海岸日报").click()
-        control("海岸日报首页列表")
-        for(i in 0 until 8){if(device.hasObject(By.text("休憩箱")))break;device.swipe(device.displayWidth/2,device.displayHeight*4/5,device.displayWidth/2,device.displayHeight/3,20)}
-        val firstCard=control("休憩箱")
+        val home=control("海岸日报首页列表")
+        for(i in 0 until 8){
+            val card=device.findObject(By.desc("进入休憩箱"))
+            if(card!=null&&card.isClickable&&card.visibleBounds.height()>0)break
+            val bounds=home.visibleBounds
+            device.swipe(bounds.centerX(),bounds.top+bounds.height()*4/5,bounds.top+bounds.height()/3,20)
+        }
+        fun entry():UiObject2{
+            val card=control("进入休憩箱")
+            assertTrue("actual entry card must be clickable",card.isClickable)
+            assertTrue("actual entry card must be visible",card.visibleBounds.width()>0&&card.visibleBounds.height()>0)
+            return card
+        }
+        val firstCard=entry()
         val entered=SystemClock.elapsedRealtime();firstCard.click()
         fun stateOf(label:String,node:android.view.accessibility.AccessibilityNodeInfo?):String?{
             if(node==null)return null
@@ -89,6 +105,8 @@ class ProductRestHomeDeviceTest{
             val label="休憩箱画面 "+room
             val objectView=control(label,90)
             val state=requireNotNull(stateOf(label,inst.uiAutomation.rootInActiveWindow))
+            val observed=RestHomeObservation.snapshot()
+            assertTrue("actual Canvas draw required",observed.any{it.room==room&&it.stage=="CANVAS_DRAWN"})
             val manifest=json(room+"/manifest.json")
             val expectedLayers=manifest.getValue("layers").jsonArray.size
             assertTrue(state.contains("layers="+expectedLayers+";actors=2;"))
@@ -101,11 +119,35 @@ class ProductRestHomeDeviceTest{
             val expected=bitmap(room+"/room.png")
             val scaled=if(crop.width==expected.width&&crop.height==expected.height)crop else Bitmap.createScaledBitmap(crop,expected.width,expected.height,true)
             val d=compare(scaled,expected)
-            receipt("PRODUCT_REST_HOME_ROUTE room="+room+" phase="+phase+" routeMs="+(SystemClock.elapsedRealtime()-start)+" "+state+" mae="+d.mae+" high="+d.high+" alphaMae="+d.alpha+" viewport="+b.width()+"x"+b.height())
+            receipt("PRODUCT_REST_HOME_ROUTE room="+room+" phase="+phase+" routeMs="+(SystemClock.elapsedRealtime()-start)+" "+state+" "+RestHomeObservation.metrics(room)+" mae="+d.mae+" high="+d.high+" alphaMae="+d.alpha+" viewport="+b.width()+"x"+b.height())
             if(!d.pass())failures.add(room+"/route/"+phase)
             if(scaled!==crop)scaled.recycle();crop.recycle();screen.recycle();expected.recycle()
         }
-        scene("living","first_page",entered)
+        try{
+            // Require the actual page after the real click, separately from the canvas.
+            control("返回海岸日报")
+            control("休憩箱状态")
+            receipt("PRODUCT_REST_HOME_ENTRY actualPage=true")
+            scene("living","first_page",entered)
+        }catch(e:Exception){
+            trace("first_route_failure")
+            // Only after a failed initial observation; never prewarm a successful first page.
+            // The direct test uses the same locked environment and new JNI timing contract.
+            val events=RestHomeObservation.snapshot()
+            val lastStart=events.indexOfLast{it.stage=="RENDER_START"}
+            val terminal=events.indexOfLast{it.stage in setOf("RENDER_ERROR","RENDER_CANCELLED","FRAME_READY")}
+            if(lastStart<0||terminal>lastStart){
+                try{
+                    val layer=art.plan("living",household).layers.first()
+                    val probe=NativeRaster.drawDetailed(art.paint(layer),"whole",720,684)
+                    val expected=bitmap("living/0.png");val d=compare(probe.bitmap,expected)
+                    receipt("PRODUCT_REST_HOME_NATIVE_PROBE result="+(if(d.pass())"PASS"else"PIXEL_FAIL")+" backend="+probe.backend+" mae="+d.mae+" high="+d.high+" alphaMae="+d.alpha+" "+probe.timings.summary())
+                    probe.bitmap.recycle();expected.recycle()
+                }catch(f:Exception){receipt("PRODUCT_REST_HOME_NATIVE_PROBE result=ERROR category="+RestHomeObservation.category(f))}
+                catch(f:LinkageError){receipt("PRODUCT_REST_HOME_NATIVE_PROBE result=ERROR category="+RestHomeObservation.category(f))}
+            }else receipt("PRODUCT_REST_HOME_NATIVE_PROBE result=SKIPPED_ACTIVE_RENDER")
+            throw e
+        }
         var start=SystemClock.elapsedRealtime();control("书房").click();scene("study","first_room",start)
         start=SystemClock.elapsedRealtime();control("卧室").click();scene("bedroom","first_room",start)
         start=SystemClock.elapsedRealtime();control("客厅").click();scene("living","cache_revisit",start,true)
@@ -119,14 +161,15 @@ class ProductRestHomeDeviceTest{
         control("海岸日报首页列表")
         assertTrue(device.wait(Until.gone(By.desc("返回海岸日报")),6000))
         assertTrue(device.wait(Until.gone(By.descContains("休憩箱画面")),6000))
-        val returned=control("休憩箱",20) // no extra swipe: scroll position must survive return
+        val returned=entry() // no extra swipe: scroll position must survive return
         assertTrue("page cache actually closed",RestHomeRenderCache.closedPages.get()>closedBefore)
         receipt("PRODUCT_REST_HOME_RETURN homeVisible=true petCardVisible=true cacheClosed="+(RestHomeRenderCache.closedPages.get()-closedBefore))
-        start=SystemClock.elapsedRealtime();returned.click();scene("living","reopened",start,expectFresh=true)
+        start=SystemClock.elapsedRealtime();returned.click();control("返回海岸日报");control("休憩箱状态");scene("living","reopened",start,expectFresh=true)
         val closeAfter=RestHomeRenderCache.closedPages.get()
         control("返回海岸日报").click();control("海岸日报首页列表")
         assertTrue(device.wait(Until.gone(By.descContains("休憩箱画面")),6000))
         assertTrue("reopened cache disposed",RestHomeRenderCache.closedPages.get()>closeAfter)
+        trace("route_lifecycle_complete")
         receipt("PRODUCT_REST_HOME_ROUTE_LIFECYCLE_OK")
         // Separate exact per-layer gate: uses the product painter, not Web-painted input.
         for(room in listOf("living","study","bedroom")){

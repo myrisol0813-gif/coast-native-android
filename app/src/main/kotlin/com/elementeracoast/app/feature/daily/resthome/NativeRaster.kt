@@ -19,7 +19,7 @@ internal object NativeRaster {
     const val CANDIDATE=50
     fun safeSite():String=lastPanicSite().takeIf{Regex("[A-Za-z0-9_./:-]{1,190}").matches(it)}?:"none"
     // All phase durations are monotonic nanoseconds; no source or user data is logged.
-    private external fun lastRenderTimings():LongArray
+    private external fun lastRenderTimings():LongArray?
     data class Timings(val prepare:Long=0,val primitive:Long=0,val serialize:Long=0,val jni:Long=0,
         val decode:Long=0,val validate:Long=0,val fonts:Long=0,val parse:Long=0,val raster:Long=0,val encode:Long=0){
         operator fun plus(t:Timings)=Timings(prepare+t.prepare,primitive+t.primitive,serialize+t.serialize,jni+t.jni,
@@ -38,8 +38,8 @@ internal object NativeRaster {
         val t1=SystemClock.elapsedRealtimeNanos()
         val png=renderPng(input,width,height,CANDIDATE)
         val t2=SystemClock.elapsedRealtimeNanos()
-        val phases=lastRenderTimings()
-        require(phases.size==5){"NATIVE_TIMING_CONTRACT"}
+        val phases=requireNotNull(lastRenderTimings()){"NATIVE_TIMING_CONTRACT"}
+        require(phases.size==5&&phases.all{it>=0}){"NATIVE_TIMING_CONTRACT"}
         val bitmap=requireNotNull(BitmapFactory.decodeByteArray(png,0,png.size)){"ANDROID_PNG_DECODE"}
         val t3=SystemClock.elapsedRealtimeNanos()
         return Rendered(bitmap,"resvg-0.50.0",prior+Timings(serialize=t1-t0,jni=t2-t1,decode=t3-t2,
