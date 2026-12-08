@@ -84,7 +84,7 @@ class ProductRestHomeDeviceTest{
             val card=device.findObject(By.desc("进入休憩箱"))
             if(card!=null&&card.isClickable&&card.visibleBounds.height()>0)break
             val bounds=home.visibleBounds
-            device.swipe(bounds.centerX(),bounds.top+bounds.height()*4/5,bounds.top+bounds.height()/3,20)
+            device.swipe(bounds.centerX(),bounds.top+bounds.height()*4/5,bounds.centerX(),bounds.top+bounds.height()/3,20)
         }
         fun entry():UiObject2{
             val card=control("进入休憩箱")
