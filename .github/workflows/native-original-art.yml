@@ -24,6 +24,13 @@ jobs:
         run: |
           npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.51.1
           node reference.mjs
+          cp probe.svg src/androidTest/assets/fixtures/probe.svg
+      - name: Reproduce original renderer on non Android host
+        working-directory: validation/original-art
+        run: |
+          set -euo pipefail
+          cargo run --manifest-path rust/Cargo.toml --release --bin host-compare
+          sha256sum rust/Cargo.lock
       - name: Build emulator native renderer
         working-directory: validation/original-art
         run: |
@@ -33,7 +40,7 @@ jobs:
           if [ ! -d "$ndk" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"; fi
           export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"
           export CC_x86_64_linux_android="$CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER"
-          cargo build --manifest-path rust/Cargo.toml --target x86_64-linux-android --release
+          cargo build --manifest-path rust/Cargo.toml --target x86_64-linux-android --release --lib --locked
           sha256sum rust/Cargo.lock
           mkdir -p src/main/jniLibs/x86_64
           cp rust/target/x86_64-linux-android/release/libcoast_original_art.so src/main/jniLibs/x86_64/

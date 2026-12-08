@@ -17,20 +17,34 @@ import javax.xml.transform.stream.StreamResult
 /** Static proof for the audited master subset, not a general SVG/CSS implementation. */
 internal object NativeRaster {
     init { System.loadLibrary("coast_original_art") }
-    private external fun renderPng(input:ByteArray,width:Int,height:Int):ByteArray
+    private external fun renderPng(input:ByteArray,width:Int,height:Int,engine:Int):ByteArray
+    external fun lastPanicSite():String
+    const val BASELINE=45
+    const val CANDIDATE=50
+    fun safeSite():String=lastPanicSite().takeIf{Regex("[A-Za-z0-9_./:-]{1,190}").matches(it)}?:"none"
     fun draw(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Bitmap {
         val prepared=try { prepare(source,part,width,height,filters) }
         catch(e:Exception){throw IllegalArgumentException("PREPARE_"+e.javaClass.simpleName)}
-        val png=renderPng(prepared.encodeToByteArray(),width,height)
+        val png=renderPng(prepared.encodeToByteArray(),width,height,CANDIDATE)
         return requireNotNull(BitmapFactory.decodeByteArray(png,0,png.size)){"ANDROID_PNG_DECODE"}
     }
     /** Isolated comparison of the former transformer and original source on the same device.
      * Return only allowlisted stage codes; never XML or exception details. */
-    fun diagnostic(source:String,part:String,width:Int,height:Int,legacy:Boolean):String {
+    fun diagnostic(source:String,part:String,width:Int,height:Int,mode:String,engine:Int):String {
         return try{
-            val svg=if(legacy)legacySerialize(prepareDocument(source,part,width,height,true))else source
-            val bytes=renderPng(svg.encodeToByteArray(),width,height)
-            if(bytes.isEmpty())"JNI_OUTPUT_EMPTY"else "OK"
+            val svg=when(mode){
+                "legacy"->legacySerialize(prepareDocument(source,part,width,height,true))
+                "prepared"->prepare(source,part,width,height)
+                "raw"->source
+                else->error("DIAGNOSTIC_MODE")
+            }
+            val bytes=renderPng(svg.encodeToByteArray(),width,height,engine)
+            val bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size)
+            if(bitmap==null)"ANDROID_PNG_DECODE"else{
+                val actualSize=bitmap.width==width&&bitmap.height==height
+                bitmap.recycle()
+                if(actualSize)"OK"else "ANDROID_PNG_SIZE"
+            }
         }catch(e:Exception){
             e.message?.takeIf{Regex("[A-Z][A-Z0-9_]{2,64}").matches(it)}?:"DIAGNOSTIC_"+e.javaClass.simpleName
         }
