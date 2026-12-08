@@ -314,7 +314,7 @@ if(offlineTrial.get()){
             val list=layout.buildDirectory.file("offline-trial-dependencies.tsv").get().asFile
             list.parentFile.mkdirs()
             list.writeText(artifacts.sortedBy { it.moduleVersion.id.toString() }.joinToString("\n"){a->
-                a.moduleVersion.id.toString()+"\t"+a.file.absolutePath
+                listOf(a.moduleVersion.id.toString(),a.name,a.type,a.extension,a.classifier.orEmpty(),a.file.absolutePath).joinToString("\t")
             })
             project.exec {
                 commandLine("python3",rootProject.file("validation/product-rest-home/trial-notices.py").absolutePath,

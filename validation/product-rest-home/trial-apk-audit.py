@@ -4,6 +4,7 @@ import hashlib, json, re, subprocess, sys, zipfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from trial_signature import SignatureError, verify_apk
+from trial_notice_inventory import verify_packaged_evidence
 
 apk, abi, analyzer, signer, nm, readelf, expected_cert, temp, master_root, aapt, merge_report, verifier_classpath=sys.argv[1:]
 package="com.elementeracoast.app.resthometrial"
@@ -145,11 +146,7 @@ with zipfile.ZipFile(apk) as z:
     assert sum(r["kind"]=="rust" for r in inventory)==98
     assert len({(r["kind"],r["component"]) for r in inventory})==len(inventory)
     toolchains=json.loads(z.read("assets/trial-notices/toolchain.json"))
-    for record in [*inventory,*toolchains]:
-        for item in record["evidence"]:
-            path=item["path"]
-            assert not path.startswith("/") and ".." not in Path(path).parts
-            assert hashlib.sha256(z.read("assets/trial-notices/"+path)).hexdigest()==item["sha256"], "packaged notice hash mismatch"
+    verify_packaged_evidence(z,[*inventory,*toolchains])
     for row in inventory:
         if row["kind"]=="android":
             actual=[x for x in row["nativeInputs"] if x.split("/")[1]==abi]

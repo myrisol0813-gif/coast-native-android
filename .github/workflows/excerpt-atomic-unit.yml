@@ -29,7 +29,7 @@ jobs:
         working-directory: validation/product-rest-home
         run: |
           set -euo pipefail
-          python3 -m unittest -v test_trial_signature
+          python3 -m unittest -v test_trial_signature test_trial_notice_inventory
           fixture="$(mktemp -d "$RUNNER_TEMP/trial-cert-policy.XXXXXX")"
           trap 'rm -rf "$fixture"' EXIT
           for identity in good wrong; do

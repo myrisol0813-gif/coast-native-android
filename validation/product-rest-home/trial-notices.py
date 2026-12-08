@@ -5,6 +5,7 @@ import concurrent.futures, hashlib, io, json, re, shutil, subprocess, sys, zipfi
 from pathlib import Path
 import urllib.request, urllib.error
 import xml.etree.ElementTree as ET
+from trial_notice_inventory import group_artifacts, require_unique
 
 root, out, listing, gradle_home = map(Path, sys.argv[1:5])
 abi=sys.argv[5]
@@ -82,7 +83,9 @@ for p in meta["packages"]:
     records.append({"kind":"rust","component":key,"scope":"target_normal_input" if p["id"] in normal else "other_locked_host_or_platform_input",
                     "license":declaration,"noticeFiles":len(ev),"evidence":ev,"gaps":gaps,
                     "source":"https://crates.io/crates/"+p["name"]+"/"+p["version"]})
+require_unique(records)
 assert len(records)==98
+print("OFFLINE_TRIAL_RUST_IDENTITIES_OK count="+str(len(records)),flush=True)
 
 def fetch_public(url,limit):
     # No redirects to arbitrary hosts, no credentials, no dynamic versions.
@@ -132,14 +135,24 @@ def archive_evidence(raw,folder,origin,ev,source_archive=False):
                       origin+" (distinct leading source comments)","component_source_headers"))
     return counts,sorted(native)
 
-def android_row(line):
-    coordinate,archive=line.split("\t",1)
-    assert re.fullmatch(r"[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+",coordinate)
+def android_row(grouped):
+    coordinate,inputs=grouped
     group,name,version=coordinate.split(":")
     folder=target/"android"/coordinate.replace(":","@")
-    raw=Path(archive).read_bytes()
-    ev=[]; licenses=[]; gaps=[]
-    counts,native=archive_evidence(raw,folder,"resolved:"+coordinate,ev)
+    ev=[]; licenses=[]; gaps=[]; artifacts=[]; native=set()
+    counts={"classes":0,"resources":0}
+    for artifact in inputs:
+        raw=artifact["file"].read_bytes()
+        if sha(raw)!=artifact["sha256"]:raise ValueError("artifact_changed component="+coordinate)
+        artifact_evidence=[]
+        origin="resolved:"+coordinate+":"+artifact["name"]+":"+artifact["type"]+":"+artifact["extension"]+":"+artifact["classifier"]+":sha256="+artifact["sha256"]
+        # Component metadata is fetched once below; each archive retains its own provenance.
+        ac,an=archive_evidence(raw,folder,origin,artifact_evidence)
+        for item in artifact_evidence:append(ev,item)
+        native.update(an)
+        for key in counts:counts[key]+=ac[key]
+        artifacts.append({**{k:v for k,v in artifact.items() if k!="file"},
+                          "archiveEntries":ac,"nativeInputs":an,"evidence":artifact_evidence})
     # Request exact POM/sources even if Gradle used module metadata and never cached a POM.
     host="https://dl.google.com/dl/android/maven2/" if group.startswith(("androidx.","com.android.")) else "https://repo.maven.apache.org/maven2/"
     prefix=host+group.replace(".","/")+"/"+name+"/"+version+"/"+name+"-"+version
@@ -189,13 +202,25 @@ def android_row(line):
     return {"kind":"android","component":coordinate,"scope":"resolved_runtime_packaging_input",
             "license":[x["name"] or x["url"] for x in licenses],"licenseDeclarations":licenses,
             "noticeFiles":len(component),"sourceHeaders":len(headers),"evidence":ev,"gaps":sorted(set(gaps)),
-            "archiveSha256":sha(raw),"archiveEntries":counts,"nativeInputs":native,
+            "artifacts":artifacts,"archiveEntries":counts,"nativeInputs":sorted(native),
             "pomSource":pom_url,"pomSha256":pom_digest,"sourceArchive":src_url if src else None,"sourceArchiveSha256":src_digest}
 
 lines=listing.read_text().splitlines()
+groups=group_artifacts(lines)
+assert sum(a["occurrences"] for _,items in groups for a in items)==len(lines), "artifact input accounting"
+print("OFFLINE_TRIAL_ARTIFACT_GROUPS abi="+abi+" rows="+str(len(lines))+" coordinates="+str(len(groups))+
+      " distinctArtifacts="+str(sum(len(items) for _,items in groups)),flush=True)
+for coordinate,items in groups:
+    if len(items)>1 or sum(a["occurrences"] for a in items)>1:
+        print("OFFLINE_TRIAL_ARTIFACT_GROUP component="+coordinate+" rows="+str(sum(a["occurrences"] for a in items))+
+              " artifacts="+str(len(items)),flush=True)
+        for a in items:
+            print("OFFLINE_TRIAL_ARTIFACT_ID component="+coordinate+" name="+a["name"]+" type="+a["type"]+
+                  " extension="+a["extension"]+" classifier="+(a["classifier"] or "none")+" filename="+a["filename"]+
+                  " sha256="+a["sha256"]+" occurrences="+str(a["occurrences"]),flush=True)
 with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-    records.extend(pool.map(android_row,lines))
-assert len({(p["kind"],p["component"]) for p in records})==len(records)
+    records.extend(pool.map(android_row,groups))
+require_unique(records)
 # Toolchain runtime notices separately, not misclassified as app dependencies.
 toolchains=[]
 sysroot=Path(subprocess.check_output(["rustc","--print","sysroot"],text=True).strip())
