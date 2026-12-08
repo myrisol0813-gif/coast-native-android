@@ -15,6 +15,8 @@ INV = json.loads(pathlib.Path("scripts/ci/runtime-license-inventory.json").read_
 sha = lambda b: hashlib.sha256(b).hexdigest()
 NOTICE = re.compile(r"(?i)(?:(?:licen[cs]es?|copying|copyright|notice|unlicense|third[-_ ]?party[-_ ]?(?:notices?|licen[cs]es?))(?:[._ -].*)?|AL2\.0|LGPL2\.1|DEPENDENCIES)")
 LIMIT = 8 * 1024 * 1024
+# The aggregate bound is below the APK updater cap; no original is truncated.
+BUNDLE_LIMIT = 128 * 1024 * 1024
 
 def require(ok, reason):
     if not ok:
@@ -23,10 +25,15 @@ def require(ok, reason):
 def output(*args):
     return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL).strip()
 
-def original(path):
-    require(path.is_file() and 0 < path.stat().st_size <= LIMIT, "TOOLCHAIN_NOTICE_SIZE")
+def original(path, label):
+    require(path.is_file(), "TOOLCHAIN_NOTICE_MISSING")
+    size = path.stat().st_size
+    # Public installed license-document identity and length only. Preserve
+    # even zero-length auxiliary placeholders; they do not satisfy a notice.
+    print(f"RELEASE_TOOLCHAIN_SOURCE kind={label} file={path.name} bytes={size}", flush=True)
+    require(size <= BUNDLE_LIMIT, "TOOLCHAIN_NOTICE_SIZE")
     b = path.read_bytes()
-    require(b"\0" not in b, "TOOLCHAIN_NOTICE_FORMAT")
+    require(len(b) == size and b"\0" not in b, "TOOLCHAIN_NOTICE_FORMAT")
     return b
 
 def remote(url):
@@ -46,10 +53,12 @@ def prepare():
     docs = sysroot/"share/doc/rust"
     files = []
     for label, folder in (("Rust installed standard library", docs), ("Android NDK 27.2.12479018", ndk)):
-        found = [(p.name, original(p)) for p in sorted(folder.iterdir()) if p.is_file() and NOTICE.fullmatch(p.name)]
-        require(found, "TOOLCHAIN_NOTICE_MISSING")
+        candidates = [p for p in sorted(folder.iterdir()) if p.is_file() and NOTICE.fullmatch(p.name)]
+        require(sum(p.stat().st_size for p in candidates) + sum(len(data) for _, data in files) <= BUNDLE_LIMIT, "TOOLCHAIN_BUNDLE_LIMIT")
+        found = [(p.name, original(p, "ndk" if folder == ndk else "rust")) for p in candidates]
+        require(any(data for _, data in found), "TOOLCHAIN_NOTICE_MISSING")
         if folder == ndk:
-            require(any(n.upper()=="NOTICE" for n,_ in found) and any("TOOLCHAIN" in n.upper() for n,_ in found), "NDK_RUNTIME_NOTICES")
+            require(any(n.upper()=="NOTICE" and data for n,data in found) and any("TOOLCHAIN" in n.upper() and data for n,data in found), "NDK_RUNTIME_NOTICES")
         files.extend((label+"/"+n, b) for n,b in found)
     base = "https://raw.githubusercontent.com/rust-lang/rust/" + commit.group(1) + "/"
     for name in ("LICENSE-MIT","LICENSE-APACHE"):
@@ -61,7 +70,7 @@ def prepare():
         result.extend(("\n===== "+name+" SHA256 "+sha(b)+" =====\n").encode())
         result.extend(b)
         result.extend(b"\n")
-    require(len(result)<=24*1024*1024, "TOOLCHAIN_BUNDLE_LIMIT")
+    require(len(result)<=BUNDLE_LIMIT, "TOOLCHAIN_BUNDLE_LIMIT")
     DEST.write_bytes(result)
     print(f"RELEASE_TOOLCHAIN_NOTICES_OK originals={len(files)} bytes={len(result)} sha256={sha(result)}")
 
@@ -92,7 +101,7 @@ def verify_inputs():
     print(f"RELEASE_EXACT_RUNTIME_INPUTS_OK android={len(actual)} rust={len(pkgs)}")
 
 def verify_apk(path):
-    require(DEST.is_file() and 0 < DEST.stat().st_size <= 24*1024*1024,"TOOLCHAIN_BUNDLE_LIMIT")
+    require(DEST.is_file() and 0 < DEST.stat().st_size <= BUNDLE_LIMIT,"TOOLCHAIN_BUNDLE_LIMIT")
     b=DEST.read_bytes()
     require(b.startswith(("Actual release toolchain notices\n"+output("rustc","-vV")+"\n").encode()),"TOOLCHAIN_VERSION_DRIFT")
     with zipfile.ZipFile(path) as z:
