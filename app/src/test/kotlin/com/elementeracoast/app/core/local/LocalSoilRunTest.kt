@@ -30,6 +30,7 @@ class LocalSoilRunTest {
         assertTrue(LocalMemoryStore(s).snapshot().entries.isEmpty())
         assertEquals("",LocalPortraitStore(s).body("self_portrait"))
         assertEquals(1,LocalPortraitStore(s).read("self_portrait")!!.candidates.size)
+        assertEquals(1,LocalPortraitStore(s).read("self_portrait")!!.candidates.single().getValue("base_revision").jsonPrimitive.int)
         assertNull(LocalSoilRun.prepare(s,cid,model))
         assertTrue(runCatching{LocalSoilRun.commit(s,p,result)}.isFailure)
         assertEquals(soil,LocalSoilStore(s).read())

@@ -153,7 +153,8 @@ data class RemoteDeskGlobalExcerpt(
     val injection: String = "",
     @SerialName("estimated_tokens") val estimatedTokens: Int = 0,
     val length: Int = 0,
-    val content: String = ""
+    val content: String = "",
+    @SerialName("base_revision") val baseRevision: Int? = null
 )
 
 @Serializable

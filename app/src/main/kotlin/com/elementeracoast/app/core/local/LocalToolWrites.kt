@@ -122,6 +122,7 @@ internal class LocalToolWrites(private val s:LocalPersistence,private val cid:St
                 }
             }
             "global_excerpt_propose","user_portrait_propose"->{
+                if(name=="global_excerpt_propose"&&excerptRevision==null)throw LocalToolFailure("global_excerpt_revision_conflict","没有已交付正文的基准版本，请重新读取。")
                 val body=input.text("proposed_body",10000);val reason=input.text("reason",4000)
                 val kind=input.text("change_kind",40,true).ifBlank{"rewrite"}
                 if(kind !in setOf("append","rewrite","refine"))throw LocalToolFailure("invalid_arguments","请选择 append、rewrite 或 refine。")

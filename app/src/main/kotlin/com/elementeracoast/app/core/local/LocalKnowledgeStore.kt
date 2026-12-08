@@ -69,7 +69,9 @@ internal class LocalKnowledgeStore(private val store:LocalPersistence,private va
         val current=messages.lastOrNull{it.role=="user"}?.content.orEmpty()
         val matches=match(current,messages.dropLast(if(messages.lastOrNull()?.role=="user")1 else 0),surface)
         val userPortrait=portraits.body("user_portrait")
-        val selfPortrait=portraits.body("self_portrait")
+        val selfDocument=portraits.read("self_portrait")
+        val selfPortrait=selfDocument?.root?.get("body")?.jsonPrimitive?.content.orEmpty()
+        val selfRevision=selfDocument?.root?.get("revision")?.jsonPrimitive?.int?:1
         val recall=memory.recallDetailed(current,conversationId)
         val memories=recall.entries
         val memoryText=memories.map{e->listOf("标题："+e.title,"类型："+e.entryType,e.tag.takeIf{it.isNotBlank()}?.let{"标签："+it}.orEmpty(),e.sourceWindow.takeIf{it.isNotBlank()}?.let{"来源窗口："+it}.orEmpty(),"生命核："+e.lifeCore,e.usageHint.takeIf{it.isNotBlank()}?.let{"使用时机："+it}.orEmpty(),e.avoidHint.takeIf{it.isNotBlank()}?.let{"勿误用："+it}.orEmpty(),"内容："+e.content).filter{it.isNotBlank()}.joinToString("\n")}
@@ -112,7 +114,7 @@ internal class LocalKnowledgeStore(private val store:LocalPersistence,private va
             customInstructions=RemoteDeskCustomInstructions(status=if(instructions.isEmpty())"未设置" else "已递给",delivered=instructions.isNotEmpty(),empty=instructions.isEmpty(),length=instructions.length,content=instructions),
             projectInstructions=project?.let{RemoteDeskProjectInstructions(projectId=it.id,name=it.name,mode=it.mode,content=it.instructions.takeIf{v->v.isNotBlank()}.orEmpty(),delivered=it.instructions.isNotBlank(),length=it.instructions.length,estimatedTokens=LocalContextPolicy.estimate(it.instructions),injection=portraitStatus(it.instructions,comfort.over),status=if(it.instructions.isBlank())"未设置" else if(comfort.over)"超出预算但未截断" else "完整注入")},
             userPortrait=portraitReceipt("用户画像",userPortrait,comfort.over),
-            globalExcerpt=portraitReceipt("自我画像",selfPortrait,comfort.over),
+            globalExcerpt=portraitReceipt("自我画像",selfPortrait,comfort.over).copy(baseRevision=selfRevision),
             thinkingSoil=RemoteDeskThinkingSoil(status=if(soilRow!=null&&!soilEnabled)"已关闭" else if(soilContext.isEmpty())"未递给" else "已递给",enabled=soilEnabled,delivered=soilContext.isNotEmpty(),empty=soilContext.isEmpty(),context=soilContext,currentText=keptSoil,afterthoughts=keptAfter,afterthoughtsCount=keptAfter.size),
             worldbook=RemoteDeskWorldbook(status=if(matches.isEmpty())"未命中" else if(deliveredWorld.isEmpty())"预算裁剪"else "已递给",matchedCount=matches.size,deliveredCount=deliveredWorld.size,matchedTitles=matches.map{it.entry.title},deliveredTitles=deliveredWorld.map{it.entry.title},
                 entries=matches.mapIndexed{i,m->RemoteDeskWorldbookItem(title=m.entry.title,id=m.entry.id,matchedKeywords=m.keywords,content=m.entry.content,scope=m.entry.scope,matchedBy=m.by,delivered=i<deliveredWorld.size,deliveredText=if(i<deliveredWorld.size)m.entry.content else "")}),

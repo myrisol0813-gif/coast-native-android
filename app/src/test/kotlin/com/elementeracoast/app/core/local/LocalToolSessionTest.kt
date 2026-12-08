@@ -28,6 +28,28 @@ class LocalToolSessionTest {
         val c=k.context(listOf(RemoteChatMessage("user","现在的问题")),12000,"main_chat","current",crossWindow=req)
         return k.toolSession("current","turn-now",req,c.receipt)
     }
+    @Test fun observedPortraitRevisionIsNotReplacedWhenOpeningToolSession(){
+        val s=fixture(auto=false,tools=true)
+        val cache=RemoteCacheStore(s)
+        val history=cache.history("current")!!
+        cache.putHistory("current",history.copy(contextSettings=history.contextSettings.copy(localModelWriteEnabled=true)))
+        val p=LocalPortraitStore(s)
+        val first=p.propose("self_portrait","synthetic first","rewrite","fixture","current","turn-now","fixture")
+        p.confirm("self_portrait",first,RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
+        val k=LocalKnowledgeStore(s)
+        val req=RemoteCrossWindowRequest("off")
+        val old=k.context(listOf(RemoteChatMessage("user","fixture")),12000,"main_chat","current",crossWindow=req)
+        assertEquals(2,old.receipt.globalExcerpt.baseRevision)
+        assertTrue(old.messages.any{it.content.contains("synthetic first")})
+        val next=p.propose("self_portrait","synthetic next","rewrite","fixture","current","turn-now","fixture")
+        p.confirm("self_portrait",next,RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
+        val stale=old.receipt.copy(thinkingSoil=old.receipt.thinkingSoil.copy(enabled=true))
+        val session=k.toolSession("current","turn-now",req,stale,"local:fixture/model")!!
+        assertEquals(2,session.receipt.globalExcerpt.baseRevision)
+        assertFalse(session.execute("late","global_excerpt_propose","""{"proposed_body":"stale","reason":"fixture"}""").ok)
+        assertEquals("synthetic next",p.body("self_portrait"))
+        assertEquals(0,p.read("self_portrait")!!.candidates.size)
+    }
     @Test fun windowWorkbenchInvitationFollowsActualToolsAndOverrides(){
         val s=fixture();val cache=RemoteCacheStore(s);val history=cache.history("current")!!
         val messages=listOf(RemoteChatMessage("system","system context"),RemoteChatMessage("user","hi"))

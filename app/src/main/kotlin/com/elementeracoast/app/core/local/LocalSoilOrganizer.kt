@@ -294,11 +294,13 @@ internal object LocalSoilRun {
                 val d=portraits.read(module)?:LocalPortraitStore.Document(buildJsonObject{
                     put("id","global");put("body","");put("write_enabled",1);put("revision",1);put("created_at",now);put("updated_at",now)
                 },emptyList(),emptyList())
-                val existing=d.candidates.firstOrNull { it.str("proposed_body")==v.body }
+                val base=p.portraitRoots[module]?.get("revision")?.jsonPrimitive?.int?:1
+                val existing=d.candidates.firstOrNull { it.str("proposed_body")==v.body&&(module!="self_portrait"||it["base_revision"]?.jsonPrimitive?.intOrNull==base) }
                 val id=existing?.str("id")?:UUID.randomUUID().toString()
                 if(existing==null)portraits.write(module,d.copy(candidates=d.candidates+buildJsonObject{
                     put("id",id);put("proposed_body",v.body);put("change_kind","rewrite");put("reason",v.reason)
                     put("source_conversation_id",p.cid);put("source_message_id",latest.assistant.id);put("source_model",p.model.take(200));put("created_at",now)
+                    if(module=="self_portrait")put("base_revision",base)
                 }))
                 buildJsonObject { put("candidate_id",id);put("reason",v.reason);put("source_excerpt",v.excerpt) }
             }
