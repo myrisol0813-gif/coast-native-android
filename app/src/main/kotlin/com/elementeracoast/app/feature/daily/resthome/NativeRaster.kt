@@ -20,17 +20,30 @@ internal object NativeRaster {
     fun safeSite():String=lastPanicSite().takeIf{Regex("[A-Za-z0-9_./:-]{1,190}").matches(it)}?:"none"
     // All phase durations are monotonic nanoseconds; no source or user data is logged.
     private external fun lastRenderTimings():LongArray?
+    data class PrepareStats(val xml:Long=0,val validate:Long=0,val rules:Long=0,val match:Long=0,val apply:Long=0,
+        val elements:Long=0,val selectors:Long=0,val selectorParts:Long=0,val matchChecks:Long=0){
+        operator fun plus(s:PrepareStats)=PrepareStats(xml+s.xml,validate+s.validate,rules+s.rules,match+s.match,apply+s.apply,
+            elements+s.elements,selectors+s.selectors,selectorParts+s.selectorParts,matchChecks+s.matchChecks)
+        fun summary()="prepXmlMs="+xml/1e6+";prepValidateMs="+validate/1e6+";prepRulesMs="+rules/1e6+
+            ";prepMatchMs="+match/1e6+";prepApplyMs="+apply/1e6+";prepElements="+elements+
+            ";prepSelectors="+selectors+";prepSelectorParts="+selectorParts+";prepMatchChecks="+matchChecks
+    }
+    private class PrepareMeasure{
+        var xml=0L;var validate=0L;var rules=0L;var match=0L;var apply=0L
+        var elements=0L;var selectors=0L;var selectorParts=0L;var matchChecks=0L
+        fun stats()=PrepareStats(xml,validate,rules,match,apply,elements,selectors,selectorParts,matchChecks)
+    }
     data class Timings(val prepare:Long=0,val primitive:Long=0,val serialize:Long=0,val jni:Long=0,
-        val decode:Long=0,val validate:Long=0,val fonts:Long=0,val parse:Long=0,val raster:Long=0,val encode:Long=0){
+        val decode:Long=0,val validate:Long=0,val fonts:Long=0,val parse:Long=0,val raster:Long=0,val encode:Long=0,val prep:PrepareStats=PrepareStats()){
         operator fun plus(t:Timings)=Timings(prepare+t.prepare,primitive+t.primitive,serialize+t.serialize,jni+t.jni,
-            decode+t.decode,validate+t.validate,fonts+t.fonts,parse+t.parse,raster+t.raster,encode+t.encode)
+            decode+t.decode,validate+t.validate,fonts+t.fonts,parse+t.parse,raster+t.raster,encode+t.encode,prep+t.prep)
         fun summary():String="prepareMs="+prepare/1e6+";primitiveMs="+primitive/1e6+";serializeMs="+serialize/1e6+
             ";jniMs="+jni/1e6+";decodeMs="+decode/1e6+";nativeValidateMs="+validate/1e6+";nativeFontsMs="+fonts/1e6+
-            ";nativeParseMs="+parse/1e6+";nativeRasterMs="+raster/1e6+";nativeEncodeMs="+encode/1e6
+            ";nativeParseMs="+parse/1e6+";nativeRasterMs="+raster/1e6+";nativeEncodeMs="+encode/1e6+";"+prep.summary()
     }
     data class Rendered(val bitmap:Bitmap,val backend:String,val timings:Timings=Timings())
-    private fun checkedDocument(source:String,part:String,width:Int,height:Int,filters:Boolean):Document =
-        try{prepareDocument(source,part,width,height,filters)}
+    private fun checkedDocument(source:String,part:String,width:Int,height:Int,filters:Boolean,measure:PrepareMeasure=PrepareMeasure()):Document =
+        try{prepareDocument(source,part,width,height,filters,measure)}
         catch(e:Exception){throw IllegalArgumentException("PREPARE_"+e.javaClass.simpleName)}
     private fun resvg(doc:Document,width:Int,height:Int,prior:Timings=Timings()):Rendered{
         val t0=SystemClock.elapsedRealtimeNanos()
@@ -47,13 +60,14 @@ internal object NativeRaster {
     }
     fun drawDetailed(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Rendered{
         val start=SystemClock.elapsedRealtimeNanos()
-        val doc=checkedDocument(source,part,width,height,filters)
+        val measure=PrepareMeasure()
+        val doc=checkedDocument(source,part,width,height,filters,measure)
         val prepared=SystemClock.elapsedRealtimeNanos()
         val primitive=StaticCircleScene.read(doc,width,height)
         return if(primitive!=null){
             val bitmap=primitive.draw()
-            Rendered(bitmap,"android-skia-circle",Timings(prepare=prepared-start,primitive=SystemClock.elapsedRealtimeNanos()-prepared))
-        }else resvg(doc,width,height,Timings(prepare=prepared-start,primitive=SystemClock.elapsedRealtimeNanos()-prepared))
+            Rendered(bitmap,"android-skia-circle",Timings(prepare=prepared-start,primitive=SystemClock.elapsedRealtimeNanos()-prepared,prep=measure.stats()))
+        }else resvg(doc,width,height,Timings(prepare=prepared-start,primitive=SystemClock.elapsedRealtimeNanos()-prepared,prep=measure.stats()))
     }
     fun draw(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Bitmap =
         drawDetailed(source,part,width,height,filters).bitmap
@@ -66,7 +80,7 @@ internal object NativeRaster {
     private fun declarations(css:String):Map<String,String> = css.split(';').mapNotNull { raw ->
         if(raw.isBlank())null else raw.substringBefore(':').trim() to raw.substringAfter(':').trim()
     }.toMap()
-    private data class Rule(val selector:String,val props:Map<String,String>,val weight:Int,val order:Int)
+    private data class Rule(val selector:StaticSelector,val props:Map<String,String>,val weight:Int,val order:Int)
     private fun rules(css:String):List<Rule> {
         val out=mutableListOf<Rule>()
         val s=css.replace(Regex("/\\*[\\s\\S]*?\\*/"),"")
@@ -87,29 +101,10 @@ internal object NativeRaster {
             for(sel in selector.split(',').map{it.trim()}){
                 require(Regex("[A-Za-z0-9_#.*\\- ]+").matches(sel)){"unsupported master selector"}
                 val weight=sel.count{it=='#'}*100+sel.count{it=='.'}*10+sel.split(Regex("\\s+")).count{it.first().isLetter()}
-                out.add(Rule(sel,props,weight,out.size))
+                out.add(Rule(StaticSelector.compile(sel),props,weight,out.size))
             }
         }
         return out
-    }
-    private fun matchesSingle(e:Element,s:String):Boolean {
-        val tag=Regex("^[A-Za-z][A-Za-z0-9-]*").find(s)?.value
-        if(tag!=null&&e.localName!=tag)return false
-        val id=Regex("#([A-Za-z0-9_-]+)").find(s)?.groupValues?.get(1)
-        if(id!=null&&e.getAttribute("id")!=id)return false
-        val classes=e.getAttribute("class").split(Regex("\\s+"))
-        return Regex("\\.([A-Za-z0-9_-]+)").findAll(s).all{it.groupValues[1] in classes}
-    }
-    private fun matches(e:Element,sel:String):Boolean {
-        val pieces=sel.split(Regex("\\s+")).asReversed()
-        if(!matchesSingle(e,pieces.first()))return false
-        var p:Node?=e.parentNode
-        for(piece in pieces.drop(1)){
-            while(p is Element&&!matchesSingle(p,piece))p=p.parentNode
-            if(p !is Element)return false
-            p=p.parentNode
-        }
-        return true
     }
     private fun transform(value:String,origin:String):String {
         if(value=="none")return ""
@@ -134,10 +129,13 @@ internal object NativeRaster {
     fun prepare(source:String,part:String,width:Int,height:Int,filters:Boolean=true):String =
         serializeSvg(prepareDocument(source,part,width,height,filters))
 
-    private fun prepareDocument(source:String,part:String,width:Int,height:Int,filters:Boolean):Document {
+    private fun prepareDocument(source:String,part:String,width:Int,height:Int,filters:Boolean,measure:PrepareMeasure=PrepareMeasure()):Document {
+        val validationStart=SystemClock.elapsedRealtimeNanos()
         require(source.length<=512000&&width in 1..2048&&height in 1..2048)
         require(!Regex("<!DOCTYPE|<!ENTITY|@import",RegexOption.IGNORE_CASE).containsMatchIn(source))
         require(Regex("url\\(([^)]+)\\)",RegexOption.IGNORE_CASE).findAll(source).all{it.groupValues[1].trim().trim('"','\'').startsWith("#")})
+        measure.validate+=SystemClock.elapsedRealtimeNanos()-validationStart
+        val xmlStart=SystemClock.elapsedRealtimeNanos()
         val factory=DocumentBuilderFactory.newInstance().apply{isNamespaceAware=true;isExpandEntityReferences=false}
         val builder=factory.newDocumentBuilder()
         builder.setErrorHandler(object:DefaultHandler(){
@@ -145,6 +143,8 @@ internal object NativeRaster {
             override fun fatalError(e:SAXParseException){throw e}
         })
         val doc=builder.parse(ByteArrayInputStream(source.encodeToByteArray()))
+        measure.xml=SystemClock.elapsedRealtimeNanos()-xmlStart
+        val structureStart=SystemClock.elapsedRealtimeNanos()
         val svg=doc.documentElement
         require(svg.localName=="svg"&&svg.namespaceURI=="http://www.w3.org/2000/svg")
         for(e in elements(svg)){
@@ -160,18 +160,28 @@ internal object NativeRaster {
             require(parts.any{it.getAttribute("data-part")==part})
             parts.filter{it.getAttribute("data-part")!=part}.forEach{it.parentNode.removeChild(it)}
         }
+        measure.validate+=SystemClock.elapsedRealtimeNanos()-structureStart
+        val ruleStart=SystemClock.elapsedRealtimeNanos()
         val all=elements(svg)
         val sheet=all.filter{it.localName=="style"}
         val css=rules(sheet.joinToString("\n"){it.textContent})
+        measure.selectors=css.size.toLong()
+        measure.selectorParts=css.sumOf{it.selector.partCount}.toLong()
         sheet.forEach{it.parentNode.removeChild(it)}
         val scene=all.firstOrNull{it.getAttribute("id")=="scene"}
         val palette=declarations(scene?.getAttribute("style").orEmpty()).filterKeys{it.startsWith("--")}
         fun resolve(v:String)=Regex("var\\((--[A-Za-z0-9_-]+)(?:,\\s*([^)]*))?\\)").replace(v){m->
             palette[m.groupValues[1]]?:m.groupValues[2].takeIf{it.isNotBlank()}?:error("unresolved master color slot")
         }
+        measure.rules=SystemClock.elapsedRealtimeNanos()-ruleStart
         for(e in elements(svg)){
+            measure.elements++
             val static=linkedMapOf<String,String>()
-            for(r in css.filter{matches(e,it.selector)}.sortedWith(compareBy<Rule>{it.weight}.thenBy{it.order}))static.putAll(r.props)
+            val matchStart=SystemClock.elapsedRealtimeNanos()
+            for(r in css.filter{it.selector.matches(e)}.sortedWith(compareBy<Rule>{it.weight}.thenBy{it.order}))static.putAll(r.props)
+            measure.match+=SystemClock.elapsedRealtimeNanos()-matchStart
+            measure.matchChecks+=css.size.toLong()
+            val applyStart=SystemClock.elapsedRealtimeNanos()
             static.putAll(declarations(e.getAttribute("style")).filterKeys{!it.startsWith("--")})
             for(i in 0 until e.attributes.length){val a=e.attributes.item(i);if("var(" in a.nodeValue)a.nodeValue=resolve(a.nodeValue)}
             val motion=static["transform"]?.removeSuffix("!important")?.trim()
@@ -190,6 +200,7 @@ internal object NativeRaster {
             }
             if(!filters)e.removeAttribute("filter")
             e.removeAttribute("style")
+            measure.apply+=SystemClock.elapsedRealtimeNanos()-applyStart
         }
         svg.setAttribute("width",width.toString());svg.setAttribute("height",height.toString())
         return doc
