@@ -36,6 +36,7 @@ class LocalToolSessionTest {
         val p=LocalPortraitStore(s)
         val first=p.propose("self_portrait","synthetic first","rewrite","fixture","current","turn-now","fixture")
         p.confirm("self_portrait",first,RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
+        LocalSoilStore(s).patch("current",buildJsonObject{put("auto_refresh_enabled",true)})
         val k=LocalKnowledgeStore(s)
         val req=RemoteCrossWindowRequest("off")
         val old=k.context(listOf(RemoteChatMessage("user","fixture")),12000,"main_chat","current",crossWindow=req)
@@ -43,10 +44,13 @@ class LocalToolSessionTest {
         assertTrue(old.messages.any{it.content.contains("synthetic first")})
         val next=p.propose("self_portrait","synthetic next","rewrite","fixture","current","turn-now","fixture")
         p.confirm("self_portrait",next,RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
-        val stale=old.receipt.copy(thinkingSoil=old.receipt.thinkingSoil.copy(enabled=true))
+        val stale=old.receipt
         val session=k.toolSession("current","turn-now",req,stale,"local:fixture/model")!!
         assertEquals(2,session.receipt.globalExcerpt.baseRevision)
-        assertFalse(session.execute("late","global_excerpt_propose","""{"proposed_body":"stale","reason":"fixture"}""").ok)
+        assertTrue(session.tools.toString().contains("global_excerpt_propose"))
+        val late=session.execute("late","global_excerpt_propose","""{"proposed_body":"stale","reason":"fixture"}""")
+        assertFalse(late.ok)
+        assertTrue(late.output,late.output.contains("global_excerpt_revision_conflict"))
         assertEquals("synthetic next",p.body("self_portrait"))
         assertEquals(0,p.read("self_portrait")!!.candidates.size)
     }
