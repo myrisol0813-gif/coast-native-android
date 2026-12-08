@@ -485,7 +485,8 @@ data class RemotePlanSoilPrepareResponse(
     @SerialName("expected_assistant_id") val expectedAssistantId: String = "",
     @SerialName("expected_soil_revision") val expectedSoilRevision: Int = 0,
     @SerialName("expected_history_revision") val expectedHistoryRevision:String="",
-    @SerialName("max_result_chars") val maxResultChars: Int = 10000
+    @SerialName("max_result_chars") val maxResultChars: Int = 10000,
+    @SerialName("expected_global_excerpt_revision") val expectedGlobalExcerptRevision: Int? = null
 )
 
 @Serializable

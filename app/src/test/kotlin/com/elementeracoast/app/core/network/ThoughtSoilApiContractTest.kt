@@ -123,6 +123,16 @@ class ThoughtSoilApiContractTest {
         assertTrue(toggleRequest.body.readUtf8().contains("\"auto_refresh_enabled\":false"))
     }
 
+    @Test fun planSoilCommitRetainsThePreparedExcerptRevision()=runBlocking{
+        server.enqueue(jsonResponse("""{"ok":true,"model":"chatgpt-plan:gpt-6-sol","prompt":"synthetic","expected_turn_id":"turn","expected_assistant_id":"assistant","expected_soil_revision":2,"expected_global_excerpt_revision":7}"""))
+        server.enqueue(jsonResponse("""{"ok":true,"soil":{"conversation_id":"c1"}}"""))
+        val prepared=api.preparePlanSoil("c1","chatgpt-plan:gpt-6-sol")
+        assertEquals(7,prepared.expectedGlobalExcerptRevision)
+        api.commitPlanSoil("c1","chatgpt-plan:gpt-6-sol",prepared,"{}",null,null,null)
+        server.takeRequest()
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"expected_global_excerpt_revision\":7"))
+    }
+
     private fun jsonResponse(body: String): MockResponse = MockResponse()
         .setResponseCode(200)
         .setHeader("Content-Type", "application/json")
