@@ -4,25 +4,96 @@ import hashlib, json, re, subprocess, sys, zipfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-apk, abi, analyzer, signer, nm, readelf, expected_cert, temp, master_root=sys.argv[1:]
+apk, abi, analyzer, signer, nm, readelf, expected_cert, temp, master_root, aapt, merge_report=sys.argv[1:]
 package="com.elementeracoast.app.resthometrial"
 ns="{http://schemas.android.com/apk/res/android}"
 manifest=ET.fromstring(subprocess.check_output([analyzer,"manifest","print",apk]))
 assert manifest.attrib["package"]==package
 assert ns+"sharedUserId" not in manifest.attrib
+sdk=manifest.find("uses-sdk")
+assert sdk is not None and int(sdk.attrib[ns+"minSdkVersion"])>=26
 permissions={x.attrib[ns+"name"] for x in manifest if x.tag.startswith("uses-permission")}
 assert permissions <= {package+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}, "unexpected merged permissions"
 app=manifest.find("application")
 assert app is not None and app.attrib.get(ns+"allowBackup")=="false" and app.attrib.get(ns+"usesCleartextTraffic")=="false"
 launcher="com.elementeracoast.app.feature.daily.resthome.OfflineTrialActivity"
-assert not any(x.attrib.get(ns+"name")=="com.elementeracoast.app.MainActivity" for x in app)
-exported=[x.attrib.get(ns+"name") for x in app if x.tag in {"activity","activity-alias","provider","receiver","service"} and x.attrib.get(ns+"exported")=="true"]
-assert exported==[launcher], "unexpected exported components"
+# Android resolves component names relative to the APK's actual manifest
+# package, not the Kotlin namespace. Do not map a wrong relative class to
+# the expected launcher or silently ignore an unknown exported attribute.
+component_types={"activity","activity-alias","provider","receiver","service"}
+def canonical(name):
+    assert name and re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_.$]*|\.[A-Za-z_$][A-Za-z0-9_.$]*",name), "invalid component name"
+    return package+name if name.startswith(".") else (package+"."+name if "." not in name else name)
+
+def merge_sources(path, names):
+    """Only emit fixed local source labels or Maven coordinates from merger report.
+    Never emit file paths, whole manifest, intent extras or report bodies."""
+    report=Path(path)
+    if not report.is_file():
+        print("OFFLINE_TRIAL_MERGE_SOURCES unavailable",flush=True)
+        return
+    relevant=set(names)|{"androidx.compose.ui.tooling.PreviewActivity","com.elementeracoast.app.MainActivity"}
+    current=None; found=set()
+    for line in report.read_text(errors="replace").splitlines():
+        key=re.fullmatch(r"(activity|activity-alias|provider|receiver|service)#([A-Za-z0-9_.$]+)",line.strip())
+        if key:
+            current=(key.group(1),key.group(2)) if key.group(2) in relevant else None
+            continue
+        if line and not line[0].isspace() and not re.match(r"^(ADDED|MERGED|REJECTED|REMOVED|INJECTED|REPLACED)\b",line):
+            current=None
+        if current is None: continue
+        match=re.match(r"^\s*(ADDED|MERGED|REJECTED|REMOVED|INJECTED|REPLACED)\b",line)
+        if not match: continue
+        coordinate=re.search(r"\[([A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+)\]",line)
+        source=coordinate.group(1) if coordinate else (
+            "trial-manifest" if "/src/offlineTrial/AndroidManifest.xml" in line else
+            "main-manifest" if "/src/main/AndroidManifest.xml" in line else
+            "other-manifest")
+        found.add((current[0],current[1],match.group(1),source))
+    for kind,name,decision,source in sorted(found):
+        print("OFFLINE_TRIAL_MERGE_SOURCE type="+kind+" name="+name+" decision="+decision+" source="+source,flush=True)
+    if not found:
+        print("OFFLINE_TRIAL_MERGE_SOURCES no_matching_records",flush=True)
+
+components=[]
+for x in app:
+    if x.tag not in component_types: continue
+    raw=x.attrib.get(ns+"name")
+    name=canonical(raw)
+    attr=x.attrib.get(ns+"exported","absent")
+    has_filter=x.find("intent-filter") is not None
+    # With minSdk >= 26, the no-filter component default is non-exported.
+    # Fail closed for an implicit export on filtered components, or any
+    # unrecognized attribute representation. The launcher must be explicit.
+    effective=attr if attr in {"true","false"} else ("false" if attr=="absent" and not has_filter else "unknown")
+    print("OFFLINE_TRIAL_COMPONENT type="+x.tag+" name="+name+" exported="+attr+
+          " effective="+effective+" filter="+str(has_filter).lower()+
+          " enabled="+x.attrib.get(ns+"enabled","default"),flush=True)
+    components.append((x,name,effective))
+merge_sources(merge_report,[name for _,name,_ in components])
+assert all(effective in {"true","false"} for _,_,effective in components), "ambiguous component exported attribute"
+assert not any(name in {"com.elementeracoast.app.MainActivity",package+".MainActivity"} for _,name,_ in components), "production entry present"
+assert not any(name=="androidx.compose.ui.tooling.PreviewActivity" for _,name,_ in components), "IDE preview entry present"
+exported=[(x.tag,name) for x,name,effective in components if effective=="true"]
+if exported!=[("activity",launcher)]:
+    print("OFFLINE_TRIAL_EXPORT_REJECT reason=expected_exactly_one_launcher actual="+
+          ",".join(kind+":"+name for kind,name in exported),flush=True)
+    raise AssertionError("unexpected exported components")
 for p in app.findall("provider"):
     assert p.attrib[ns+"authorities"].startswith(package+".") and p.attrib.get(ns+"exported")=="false"
-activity=app.find("activity")
-assert activity is not None and activity.attrib[ns+"name"]==launcher
-assert activity.find("intent-filter/action").attrib[ns+"name"]=="android.intent.action.MAIN"
+activity=next(x for x,name,_ in components if x.tag=="activity" and name==launcher)
+assert activity.attrib.get(ns+"exported")=="true" and activity.attrib.get(ns+"enabled","true")=="true"
+filters=activity.findall("intent-filter")
+assert len(filters)==1, "unexpected launcher filter count"
+assert [x.attrib.get(ns+"name") for x in filters[0].findall("action")]==["android.intent.action.MAIN"]
+assert [x.attrib.get(ns+"name") for x in filters[0].findall("category")]==["android.intent.category.LAUNCHER"]
+assert not filters[0].findall("data"), "unexpected launcher data filter"
+# Independent binary manifest badging: confirm Android tooling resolves the
+# same launchable activity, not merely an XML name that looks similar.
+badging=subprocess.check_output([aapt,"dump","badging",apk],text=True)
+launchables=re.findall(r"^launchable-activity: name='([^']+)'",badging,re.M)
+assert len(launchables)==1 and canonical(launchables[0])==launcher, "aapt launcher mismatch"
+print("OFFLINE_TRIAL_ENTRY_ISOLATION_OK exported=1 launcher="+launcher+" aaptMatch=true",flush=True)
 cert=subprocess.check_output([signer,"verify","--print-certs",apk],text=True)
 actual=re.search(r"Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]+)",cert)
 assert actual and actual.group(1).lower()==expected_cert.lower() and "Signer #2" not in cert
