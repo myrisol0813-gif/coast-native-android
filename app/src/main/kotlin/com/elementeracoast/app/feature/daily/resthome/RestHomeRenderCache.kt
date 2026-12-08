@@ -11,6 +11,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 
 /** Retain only bounded, actual-density static layer pixels in memory.
  * A native render already inside JNI finishes one layer; cancellation prevents
@@ -24,14 +26,23 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
     private var closed=false
     private val lock=Any()
     data class Layer(val plan:RestHomeArtwork.PaintLayer,val bitmap:Bitmap)
-    data class Frame(val plan:RestHomeArtwork.PaintPlan,val layers:List<Layer>,val hits:Int,val misses:Int,val elapsedMs:Long)
-    fun close(){synchronized(lock){closed=true;cache.evictAll()}}
+    data class Frame(val plan:RestHomeArtwork.PaintPlan,val layers:List<Layer>,val hits:Int,val misses:Int,val elapsedMs:Long,
+        val planNanos:Long,val paintNanos:Long,val queueNanos:Long,val timings:NativeRaster.Timings,val cacheBytes:Int){
+        fun metrics()="planMs="+planNanos/1e6+";sourcePaintMs="+paintNanos/1e6+";queueMs="+queueNanos/1e6+
+            ";"+timings.summary()+";cacheBytes="+cacheBytes
+    }
+    fun close(){synchronized(lock){
+        if(!closed){closed=true;cache.evictAll();check(cache.size()==0);closedPages.incrementAndGet()}
+    }}
+    internal fun retainedBytes():Int=synchronized(lock){cache.size()}
     suspend fun render(room:String,household:RestHomeContract.Household?,width:Int):Frame=withContext(Dispatchers.Default){
-        val start=SystemClock.elapsedRealtime()
+        val start=SystemClock.elapsedRealtimeNanos()
         val plan=art.plan(room,household)
+        val planNanos=SystemClock.elapsedRealtimeNanos()-start
         require(width in 1..2048){"当前画布宽度超出原生栅格限制。"}
         val density=width/plan.width
         val layers=mutableListOf<Layer>();var hits=0;var misses=0
+        var paintNanos=0L;var queueNanos=0L;var timings=NativeRaster.Timings()
         for(layer in plan.layers){
             currentCoroutineContext().ensureActive()
             val w=(layer.width*density).roundToInt().coerceAtLeast(1)
@@ -41,18 +52,35 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
             val cached=synchronized(lock){check(!closed);cache.get(key)}
             val bitmap=if(cached!=null){hits++;cached}else{
                 misses++
-                val drawn=renderer.withLock{
+                val queued=SystemClock.elapsedRealtimeNanos()
+                val rendered=renderer.withLock{
+                    queueNanos+=SystemClock.elapsedRealtimeNanos()-queued
                     currentCoroutineContext().ensureActive()
-                    NativeRaster.draw(art.paint(layer),layer.part,w,h)
+                    val p=SystemClock.elapsedRealtimeNanos()
+                    val source=art.paint(layer)
+                    paintNanos+=SystemClock.elapsedRealtimeNanos()-p
+                    NativeRaster.drawDetailed(source,layer.part,w,h)
                 }
-                currentCoroutineContext().ensureActive()
-                synchronized(lock){check(!closed);cache.put(key,drawn)}
+                val drawn=rendered.bitmap
+                timings+=rendered.timings
+                // This newly created bitmap is not shared until the cache insert.
+                try{
+                    currentCoroutineContext().ensureActive()
+                    synchronized(lock){
+                        if(closed)throw CancellationException("rest home cache closed")
+                        cache.put(key,drawn)
+                    }
+                }catch(e:CancellationException){drawn.recycle();throw e}
                 drawn
             }
             layers.add(Layer(layer,bitmap))
         }
         currentCoroutineContext().ensureActive()
-        Frame(plan,layers,hits,misses,SystemClock.elapsedRealtime()-start)
+        Frame(plan,layers,hits,misses,(SystemClock.elapsedRealtimeNanos()-start)/1_000_000,planNanos,paintNanos,queueNanos,timings,retainedBytes())
     }
-    companion object{private val renderer=Mutex()}
+    companion object{
+        private val renderer=Mutex()
+        // Lifetime count only, no retained page, image, ID, or user content.
+        internal val closedPages=AtomicLong()
+    }
 }

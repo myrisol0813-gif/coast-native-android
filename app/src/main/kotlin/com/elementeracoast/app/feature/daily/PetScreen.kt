@@ -27,7 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private data class HomeSession(val art:RestHomeArtwork,val household:RestHomeContract.Household?,val cache:RestHomeRenderCache)
+private data class HomeSession(val art:RestHomeArtwork,val household:RestHomeContract.Household?,val cache:RestHomeRenderCache,val catalogMs:Long,val householdMs:Long)
 
 @Composable
 internal fun PetScreen() {
@@ -52,9 +52,12 @@ internal fun PetScreen() {
         error=null
         session?.cache?.close();session=null;frame=null
         try{
+            val start=SystemClock.elapsedRealtime()
             val art=withContext(Dispatchers.IO){RestHomeArtwork(context)}
+            val catalogMs=SystemClock.elapsedRealtime()-start
+            val readStart=SystemClock.elapsedRealtime()
             val household=RestHomeHouseholds.production(context,art.catalog).read()
-            session=HomeSession(art,household,RestHomeRenderCache(art))
+            session=HomeSession(art,household,RestHomeRenderCache(art),catalogMs,SystemClock.elapsedRealtime()-readStart)
         }catch(e:CancellationException){throw e}
         catch(e:Exception){error="形象库或母版读取失败；未写入默认资料。"}
     }
@@ -86,7 +89,8 @@ internal fun PetScreen() {
                 Canvas(Modifier.fillMaxSize().semantics{
                     contentDescription="休憩箱画面 "+room
                     stateDescription="layers="+current.layers.size+";actors="+current.layers.count{it.plan.actor!=null}+
-                        ";hits="+current.hits+";misses="+current.misses+";elapsedMs="+current.elapsedMs
+                        ";hits="+current.hits+";misses="+current.misses+";elapsedMs="+current.elapsedMs+
+                        ";catalogMs="+(active?.catalogMs?:0)+";householdMs="+(active?.householdMs?:0)+";"+current.metrics()
                 }){
                     val sx=size.width/current.plan.width;val sy=size.height/current.plan.height
                     drawRect(Color.White)

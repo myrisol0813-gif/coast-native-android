@@ -2,6 +2,7 @@ package com.elementeracoast.app.feature.daily.resthome
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.xml.sax.SAXParseException
@@ -17,24 +18,47 @@ internal object NativeRaster {
     external fun lastPanicSite():String
     const val CANDIDATE=50
     fun safeSite():String=lastPanicSite().takeIf{Regex("[A-Za-z0-9_./:-]{1,190}").matches(it)}?:"none"
-    data class Rendered(val bitmap:Bitmap,val backend:String)
+    // All phase durations are monotonic nanoseconds; no source or user data is logged.
+    private external fun lastRenderTimings():LongArray
+    data class Timings(val prepare:Long=0,val primitive:Long=0,val serialize:Long=0,val jni:Long=0,
+        val decode:Long=0,val validate:Long=0,val fonts:Long=0,val parse:Long=0,val raster:Long=0,val encode:Long=0){
+        operator fun plus(t:Timings)=Timings(prepare+t.prepare,primitive+t.primitive,serialize+t.serialize,jni+t.jni,
+            decode+t.decode,validate+t.validate,fonts+t.fonts,parse+t.parse,raster+t.raster,encode+t.encode)
+        fun summary():String="prepareMs="+prepare/1e6+";primitiveMs="+primitive/1e6+";serializeMs="+serialize/1e6+
+            ";jniMs="+jni/1e6+";decodeMs="+decode/1e6+";nativeValidateMs="+validate/1e6+";nativeFontsMs="+fonts/1e6+
+            ";nativeParseMs="+parse/1e6+";nativeRasterMs="+raster/1e6+";nativeEncodeMs="+encode/1e6
+    }
+    data class Rendered(val bitmap:Bitmap,val backend:String,val timings:Timings=Timings())
     private fun checkedDocument(source:String,part:String,width:Int,height:Int,filters:Boolean):Document =
         try{prepareDocument(source,part,width,height,filters)}
         catch(e:Exception){throw IllegalArgumentException("PREPARE_"+e.javaClass.simpleName)}
-    private fun resvg(doc:Document,width:Int,height:Int):Bitmap{
-        val png=renderPng(serializeSvg(doc).encodeToByteArray(),width,height,CANDIDATE)
-        return requireNotNull(BitmapFactory.decodeByteArray(png,0,png.size)){"ANDROID_PNG_DECODE"}
+    private fun resvg(doc:Document,width:Int,height:Int,prior:Timings=Timings()):Rendered{
+        val t0=SystemClock.elapsedRealtimeNanos()
+        val input=serializeSvg(doc).encodeToByteArray()
+        val t1=SystemClock.elapsedRealtimeNanos()
+        val png=renderPng(input,width,height,CANDIDATE)
+        val t2=SystemClock.elapsedRealtimeNanos()
+        val phases=lastRenderTimings()
+        require(phases.size==5){"NATIVE_TIMING_CONTRACT"}
+        val bitmap=requireNotNull(BitmapFactory.decodeByteArray(png,0,png.size)){"ANDROID_PNG_DECODE"}
+        val t3=SystemClock.elapsedRealtimeNanos()
+        return Rendered(bitmap,"resvg-0.50.0",prior+Timings(serialize=t1-t0,jni=t2-t1,decode=t3-t2,
+            validate=phases[0],fonts=phases[1],parse=phases[2],raster=phases[3],encode=phases[4]))
     }
     fun drawDetailed(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Rendered{
+        val start=SystemClock.elapsedRealtimeNanos()
         val doc=checkedDocument(source,part,width,height,filters)
+        val prepared=SystemClock.elapsedRealtimeNanos()
         val primitive=StaticCircleScene.read(doc,width,height)
-        return if(primitive!=null)Rendered(primitive.draw(),"android-skia-circle")
-        else Rendered(resvg(doc,width,height),"resvg-0.50.0")
+        return if(primitive!=null){
+            val bitmap=primitive.draw()
+            Rendered(bitmap,"android-skia-circle",Timings(prepare=prepared-start,primitive=SystemClock.elapsedRealtimeNanos()-prepared))
+        }else resvg(doc,width,height,Timings(prepare=prepared-start,primitive=SystemClock.elapsedRealtimeNanos()-prepared))
     }
     fun draw(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Bitmap =
         drawDetailed(source,part,width,height,filters).bitmap
     fun resvgControl(source:String,part:String,width:Int,height:Int):Bitmap =
-        resvg(checkedDocument(source,part,width,height,true),width,height)
+        resvg(checkedDocument(source,part,width,height,true),width,height).bitmap
     fun circlePlan(source:String,part:String,width:Int,height:Int):StaticCircleScene.Plan? =
         StaticCircleScene.read(checkedDocument(source,part,width,height,true),width,height)
     private fun elements(n:Element):List<Element> = listOf(n)+(0 until n.childNodes.length)

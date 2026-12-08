@@ -74,8 +74,10 @@ class ProductRestHomeDeviceTest{
             error("missing control: "+label)
         }
         control("打开侧边栏").click();control("海岸日报").click()
+        control("海岸日报首页列表")
         for(i in 0 until 8){if(device.hasObject(By.text("休憩箱")))break;device.swipe(device.displayWidth/2,device.displayHeight*4/5,device.displayWidth/2,device.displayHeight/3,20)}
-        val entered=SystemClock.elapsedRealtime();control("休憩箱").click()
+        val firstCard=control("休憩箱")
+        val entered=SystemClock.elapsedRealtime();firstCard.click()
         fun stateOf(label:String,node:android.view.accessibility.AccessibilityNodeInfo?):String?{
             if(node==null)return null
             if(node.contentDescription?.toString()==label)return node.stateDescription?.toString()
@@ -83,7 +85,7 @@ class ProductRestHomeDeviceTest{
             return null
         }
         val failures=mutableListOf<String>()
-        fun scene(room:String,phase:String,start:Long,expectCache:Boolean=false){
+        fun scene(room:String,phase:String,start:Long,expectCache:Boolean=false,expectFresh:Boolean=false){
             val label="休憩箱画面 "+room
             val objectView=control(label,90)
             val state=requireNotNull(stateOf(label,inst.uiAutomation.rootInActiveWindow))
@@ -91,6 +93,7 @@ class ProductRestHomeDeviceTest{
             val expectedLayers=manifest.getValue("layers").jsonArray.size
             assertTrue(state.contains("layers="+expectedLayers+";actors=2;"))
             if(expectCache)assertTrue("room revisit should have no misses",state.contains(";misses=0;"))
+            if(expectFresh)assertTrue("reopened page must render new cache",state.contains(";hits=0;misses="+expectedLayers+";"))
             device.waitForIdle()
             val b=objectView.visibleBounds
             val screen=requireNotNull(inst.uiAutomation.takeScreenshot())
@@ -108,9 +111,22 @@ class ProductRestHomeDeviceTest{
         start=SystemClock.elapsedRealtime();control("客厅").click();scene("living","cache_revisit",start,true)
         // Switch quickly, leave and reopen using actual product navigation.
         control("书房").click();control("卧室").click();scene("bedroom","rapid_switch",SystemClock.elapsedRealtime())
-        control("刷新").click();control("返回").click()
+        val closedBefore=RestHomeRenderCache.closedPages.get()
+        control("刷新").click()
+        // Wait until the real old frame is removed, not just a generic back click.
         assertTrue(device.wait(Until.gone(By.descContains("休憩箱画面")),6000))
-        control("休憩箱",20).click();scene("living","reopened",SystemClock.elapsedRealtime())
+        control("返回海岸日报").click()
+        control("海岸日报首页列表")
+        assertTrue(device.wait(Until.gone(By.desc("返回海岸日报")),6000))
+        assertTrue(device.wait(Until.gone(By.descContains("休憩箱画面")),6000))
+        val returned=control("休憩箱",20) // no extra swipe: scroll position must survive return
+        assertTrue("page cache actually closed",RestHomeRenderCache.closedPages.get()>closedBefore)
+        receipt("PRODUCT_REST_HOME_RETURN homeVisible=true petCardVisible=true cacheClosed="+(RestHomeRenderCache.closedPages.get()-closedBefore))
+        start=SystemClock.elapsedRealtime();returned.click();scene("living","reopened",start,expectFresh=true)
+        val closeAfter=RestHomeRenderCache.closedPages.get()
+        control("返回海岸日报").click();control("海岸日报首页列表")
+        assertTrue(device.wait(Until.gone(By.descContains("休憩箱画面")),6000))
+        assertTrue("reopened cache disposed",RestHomeRenderCache.closedPages.get()>closeAfter)
         receipt("PRODUCT_REST_HOME_ROUTE_LIFECYCLE_OK")
         // Separate exact per-layer gate: uses the product painter, not Web-painted input.
         for(room in listOf("living","study","bedroom")){
@@ -126,7 +142,7 @@ class ProductRestHomeDeviceTest{
                 val source=art.paint(layer)
                 val actual=NativeRaster.drawDetailed(source,layer.part,w,h);val expected=bitmap(room+"/"+i+".png")
                 val d=compare(actual.bitmap,expected)
-                receipt("PRODUCT_REST_HOME_LAYER room="+room+" id="+layer.id+" part="+layer.part+" backend="+actual.backend+" mae="+d.mae+" high="+d.high+" alphaMae="+d.alpha+" active="+d.count)
+                receipt("PRODUCT_REST_HOME_LAYER room="+room+" id="+layer.id+" part="+layer.part+" backend="+actual.backend+" mae="+d.mae+" high="+d.high+" alphaMae="+d.alpha+" active="+d.count+" "+actual.timings.summary())
                 if(!d.pass())failures.add(room+"/"+layer.id+"/"+layer.part)
                 if(i==0){
                     val without=NativeRaster.draw(source,layer.part,w,h,false)

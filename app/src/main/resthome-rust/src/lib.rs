@@ -1,10 +1,20 @@
-use jni::{JNIEnv, objects::{JObject,JByteArray}, sys::{jbyteArray,jint,jstring}};
+use jni::{JNIEnv, objects::{JObject,JByteArray}, sys::{jbyteArray,jint,jstring,jlongArray}};
 use std::sync::{Arc,OnceLock};
-use std::cell::RefCell;
+use std::cell::{RefCell,Cell};
+use std::time::Instant;
 use std::panic::{catch_unwind,AssertUnwindSafe};
 
 type Failure = &'static str;
-thread_local!{static SITE:RefCell<String>=RefCell::new(String::from("none"));}
+thread_local!{
+    static SITE:RefCell<String>=RefCell::new(String::from("none"));
+    static TIMINGS:Cell<[i64;5]>=Cell::new([0;5]);
+}
+fn timed<T>(index:usize,f:impl FnOnce()->T)->T{
+    let start=Instant::now();
+    let result=f();
+    TIMINGS.with(|t|{let mut a=t.get();a[index]=start.elapsed().as_nanos().min(i64::MAX as u128) as i64;t.set(a);});
+    result
+}
 pub fn panic_site()->String{SITE.with(|s|s.borrow().clone())}
 fn clear_site(){SITE.with(|s|s.borrow_mut().clear());}
 fn install_hook(){
@@ -69,12 +79,12 @@ macro_rules! engine {
             }
             pub(super) fn render(input:&[u8],w:u32,h:u32)->Result<Vec<u8>,Failure>{
                 let mut opt=usvg::Options::default();
-                opt.fontdb=guarded("FONT_INIT_PANIC",||fonts().clone())?;
-                let tree=guarded("USVG_PARSE_PANIC",||usvg::Tree::from_data(input,&opt))?.map_err(|_|"USVG_PARSE")?;
+                opt.fontdb=timed(1,||guarded("FONT_INIT_PANIC",||fonts().clone()))?;
+                let tree=timed(2,||guarded("USVG_PARSE_PANIC",||usvg::Tree::from_data(input,&opt)))?.map_err(|_|"USVG_PARSE")?;
                 let mut pixmap=guarded("PIXMAP_ALLOC_PANIC",||tiny_skia::Pixmap::new(w,h))?.ok_or("PIXMAP_ALLOC")?;
                 let size=tree.size();
-                guarded("RESVG_RENDER_PANIC",||$renderer::render(&tree,tiny_skia::Transform::from_scale(w as f32/size.width(),h as f32/size.height()),&mut pixmap.as_mut()))?;
-                guarded("PNG_ENCODE_PANIC",||pixmap.encode_png())?.map_err(|_|"PNG_ENCODE")
+                timed(3,||guarded("RESVG_RENDER_PANIC",||$renderer::render(&tree,tiny_skia::Transform::from_scale(w as f32/size.width(),h as f32/size.height()),&mut pixmap.as_mut())))?;
+                timed(4,||guarded("PNG_ENCODE_PANIC",||pixmap.encode_png()))?.map_err(|_|"PNG_ENCODE")
             }
         }
     }
@@ -84,7 +94,8 @@ engine!(candidate,resvg_new);
 /// Select explicitly; never fall back to the other engine or omit an effect.
 pub fn render(input:&[u8],w:u32,h:u32,version:i32)->Result<Vec<u8>,Failure>{
     install_hook();clear_site();
-    validate(input,w,h)?;
+    TIMINGS.with(|t|t.set([0;5]));
+    timed(0,||validate(input,w,h))?;
     match version{
         50=>candidate::render(input,w,h),
         _=>Err("ENGINE_UNKNOWN"),
@@ -112,4 +123,15 @@ pub extern "system" fn Java_com_elementeracoast_app_feature_daily_resthome_Nativ
     env:JNIEnv,_this:JObject
 )->jstring{
     env.new_string(panic_site()).map(|s|s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_elementeracoast_app_feature_daily_resthome_NativeRaster_lastRenderTimings(
+    env:JNIEnv,_this:JObject
+)->jlongArray{
+    let values=TIMINGS.with(|t|t.get());
+    match env.new_long_array(5){
+        Ok(a)=>if env.set_long_array_region(&a,0,&values).is_ok(){a.into_raw()}else{std::ptr::null_mut()},
+        Err(_)=>std::ptr::null_mut(),
+    }
 }

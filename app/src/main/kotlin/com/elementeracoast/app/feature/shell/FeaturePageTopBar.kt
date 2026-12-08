@@ -40,7 +40,8 @@ fun FeaturePageTopBar(
     onAction: (() -> Unit)? = null,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
-    compact: Boolean = false
+    compact: Boolean = false,
+    backDescription: String = "返回"
 ) {
     val minHeight = if (compact) CoastChatTokens.TopBarHeight else 54.dp
     val horizontalPadding = if (compact) CoastChatTokens.TopBarHorizontalPadding else 8.dp
@@ -52,7 +53,7 @@ fun FeaturePageTopBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(backSize)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.size(22.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = backDescription, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(4.dp))
             Column(modifier = Modifier.weight(1f)) {

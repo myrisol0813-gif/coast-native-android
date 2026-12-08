@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -60,6 +64,8 @@ fun DailyLanding(
     onSnackbar: (String) -> Unit
 ) {
     var page by remember { mutableStateOf(DailyPage.Home) }
+    // The list leaves composition in a child page; retain its scroll at this owner.
+    val homeScroll = rememberLazyListState()
     var libraryShelf by remember { mutableStateOf(true) }
     var libraryChromeVisible by remember { mutableStateOf(true) }
     var libraryImportRequest by remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -140,13 +146,14 @@ fun DailyLanding(
                 "休憩箱",
                 "三房与已存形象",
                 { page = DailyPage.Home },
-                compact = true
+                compact = true,
+                backDescription = "返回海岸日报"
             )
         }
 
         Box(Modifier.weight(1f)) {
             when (page) {
-                DailyPage.Home -> DailyHome(onOpen = { page = it }, onFutureWidgets = {
+                DailyPage.Home -> DailyHome(scroll = homeScroll, onOpen = { page = it }, onFutureWidgets = {
                     onSnackbar("未来小组件还没有长出来；这里只保留 PWA 母版入口。")
                 })
                 DailyPage.Moments -> MomentScreen(
@@ -189,7 +196,7 @@ fun DailyLanding(
 }
 
 @Composable
-private fun DailyHome(onOpen: (DailyPage) -> Unit, onFutureWidgets: () -> Unit) {
+private fun DailyHome(scroll: LazyListState, onOpen: (DailyPage) -> Unit, onFutureWidgets: () -> Unit) {
     val mapping = listOf(
         Triple(DailyPage.Moments, DailyLandingItem("碳硅圈", "海岸内部朋友圈"), Icons.Default.FavoriteBorder),
         Triple(DailyPage.Diary, DailyLandingItem("日记", "留下今天的纸页"), Icons.Default.Edit),
@@ -199,6 +206,8 @@ private fun DailyHome(onOpen: (DailyPage) -> Unit, onFutureWidgets: () -> Unit) 
         Triple(DailyPage.Pet, DailyLandingItem("休憩箱", "三房与已存形象"), Icons.Default.Pets)
     )
     LazyColumn(
+        state = scroll,
+        modifier = Modifier.semantics { contentDescription = "海岸日报首页列表" },
         contentPadding = PaddingValues(horizontal = 28.dp, vertical = 30.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)
     ) {
