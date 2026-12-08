@@ -132,6 +132,82 @@ internal class LocalRestJournal(private val store:LocalPersistence){
             }
         }
     }
+    fun archive():JsonObject?{
+        if(store.get(KEY).isEmpty())return null
+        val d=document()
+        return buildJsonObject{
+            put("id","rest-home-owner");put("settings",json.encodeToJsonElement(Settings.serializer(),d.settings));put("active_cycle_id",d.activeId)
+            put("notes",JsonArray(d.notes.map{json.encodeToJsonElement(Note.serializer(),it)}))
+            put("cycles",JsonArray(d.cycles.sortedWith(compareBy<Cycle>{it.started_at}.thenBy{it.id}).map{json.encodeToJsonElement(Cycle.serializer(),it)}))
+            put("events",JsonArray(d.events.map{json.encodeToJsonElement(Event.serializer(),it)}))
+            put("turns",JsonArray(d.counts.map{c->buildJsonObject{
+                put("seq",c.seq);put("conversation_id",c.cid);put("turn_id",c.tid);put("rest",if(c.rest)1 else 0);put("ordinary",if(c.ordinary)1 else 0)
+                put("intent_kind",c.intent?.kind);put("cycle_id",c.intent?.cycle_id);put("user_variant_id",c.uid);put("model",c.model);put("reply_ids_json",JsonArray(c.replyIds.map(::JsonPrimitive)).toString())
+            }}))
+        }
+    }
+    fun restoreArchive(v:JsonObject,write:Boolean):LocalRestoreCount{
+        require(v.keys==setOf("id","settings","active_cycle_id","notes","cycles","events","turns")&&v["id"]==JsonPrimitive("rest-home-owner"))
+        val settings=json.decodeFromJsonElement(Settings.serializer(),v.getValue("settings")).checked()
+        val active=v["active_cycle_id"]?.jsonPrimitive?.contentOrNull
+        val ns=v.getValue("notes").jsonArray.map{json.decodeFromJsonElement(Note.serializer(),it)}
+        val cs=v.getValue("cycles").jsonArray.map{json.decodeFromJsonElement(Cycle.serializer(),it)}.sortedWith(compareBy<Cycle>{it.started_at}.thenBy{it.id})
+        val es=v.getValue("events").jsonArray.map{json.decodeFromJsonElement(Event.serializer(),it)}
+        val ts=v.getValue("turns").jsonArray.map{raw->
+            val t=raw.jsonObject;require(t.keys==setOf("seq","conversation_id","turn_id","rest","ordinary","intent_kind","cycle_id","user_variant_id","model","reply_ids_json"))
+            fun str(k:String)=t.getValue(k).jsonPrimitive.contentOrNull
+            fun bit(k:String)=t.getValue(k).jsonPrimitive.int.also{require(it in 0..1)}==1
+            val kind=str("intent_kind");val cycle=str("cycle_id")
+            require((kind==null)==(cycle==null))
+            val intent=kind?.let{RemoteRestHomeIntent(requireNotNull(cycle),it).also{r->require(r.valid())}}
+            val replies=str("reply_ids_json")?.let{Json.parseToJsonElement(it).jsonArray.map{a->require(a.jsonPrimitive.isString);a.jsonPrimitive.content}}?:emptyList()
+            Count(requireNotNull(str("conversation_id")),requireNotNull(str("turn_id")),t.getValue("seq").jsonPrimitive.long,bit("rest"),bit("ordinary"),intent,str("user_variant_id"),str("model"),replies)
+        }
+        fun ids(vararg values:String?){require(values.all{it==null||safeId.matches(it)})}
+        fun text(v:String,max:Int){require(v.toByteArray().size<=max)}
+        fun seq(values:List<Long>){require(values.all{it>0}&&values.zipWithNext().all{(a,b)->a<b})}
+        seq(ns.map{it.seq});seq(es.map{it.seq});seq(ts.map{it.seq})
+        require(ns.map{it.id}.distinct().size==ns.size&&cs.map{it.id}.distinct().size==cs.size&&es.map{it.id}.distinct().size==es.size&&ts.map{it.cid to it.tid}.distinct().size==ts.size)
+        require(ns.map{Triple(it.conversation_id,it.turn_id,it.call_id)}.distinct().size==ns.size)
+        val ord=ns.filter{it.ordinary==1};require(ord.map{it.conversation_id to it.turn_id}.distinct().size==ord.size)
+        val cycles=cs.associateBy{it.id};val notes=ns.associateBy{it.id}
+        for(n in ns){
+            ids(n.id,n.conversation_id,n.turn_id,n.user_variant_id,n.call_id,n.cycle_id)
+            require(n.created_at>=0&&n.cutoff in 0L..(ts.lastOrNull()?.seq?:0L)&&n.ordinary in 0..1&&n.body.isNotBlank()&&n.input_digest.matches(Regex("[a-f0-9]{64}")))
+            text(n.body,8000);text(n.conversation_title,2000);text(n.model,720);require(n.model.isNotBlank())
+            require(n.kind in setOf("ordinary","enter","leave","extra"))
+            if(n.kind=="ordinary")require(n.cycle_id==null&&n.ordinary==1)else require(n.cycle_id in cycles)
+        }
+        require(cs.filter{it.ended_at==null}.map{it.id}==listOfNotNull(active))
+        for(c in cs){
+            ids(c.id,c.entry_note_id,c.exit_note_id)
+            require(c.started_at>=0&&notes[c.entry_note_id]?.let{it.kind=="enter"&&it.cycle_id==c.id&&it.created_at==c.started_at}==true)
+            text(c.reason,2000);text(c.initial_emotion,400);text(c.initial_energy,400)
+            if(c.ended_at==null)require(c.exit_note_id==null&&c.final_reason==null&&c.final_emotion==null&&c.final_energy==null)
+            else{
+                require(c.ended_at>=c.started_at&&notes[c.exit_note_id]?.let{it.kind=="leave"&&it.cycle_id==c.id&&it.created_at==c.ended_at}==true)
+                text(requireNotNull(c.final_reason),2000);text(requireNotNull(c.final_emotion),400);text(requireNotNull(c.final_energy),400)
+            }
+        }
+        for(n in ns.filter{it.kind in setOf("enter","leave")})require(n.id==cycles.getValue(requireNotNull(n.cycle_id)).let{if(n.kind=="enter")it.entry_note_id else it.exit_note_id})
+        for(e in es){
+            ids(e.id,e.conversation_id,e.cycle_id,e.source_turn_id,e.source_user_id,e.delivered_turn_id,e.delivered_user_id)
+            require(e.cycle_id in cycles&&e.room in rooms&&e.created_at>=0&&e.model.isNotBlank());text(e.model,720);text(e.body,1000)
+            require(when(e.kind){"touch"->e.value in touchLabels&&e.body.isEmpty();"gift"->e.value in giftLabels;"emoji"->validEmoji(e.value)&&e.body.isEmpty();else->false})
+            require(if(e.actor=="human")e.source_turn_id==null&&e.source_user_id==null else e.actor=="model"&&e.kind=="emoji"&&e.source_turn_id!=null&&e.source_user_id!=null&&e.delivered_at==null)
+            require(if(e.delivered_at==null)e.delivered_turn_id==null&&e.delivered_user_id==null else e.delivered_at>=e.created_at&&e.delivered_turn_id!=null&&e.delivered_user_id!=null)
+        }
+        for(t in ts){ids(t.cid,t.tid,t.uid,t.intent?.cycle_id);require(t.intent==null||t.intent.cycle_id in cycles);require(t.replyIds.distinct().size==t.replyIds.size);t.replyIds.forEach{ids(it)};t.model?.let{text(it,720)}}
+        val sourceIds=(ns.map{it.conversation_id}+es.map{it.conversation_id}+ts.map{it.cid}).toSet()
+        require(RemoteCacheStore(store,strictReads=true).conversations().none{it.id in sourceIds&&it.roomType !in setOf("main","radio")})
+        val old=document()
+        val next=Document(revision=1,settings=settings.copy(rest_enabled=false,excerpt_enabled=false,rest_history=false,excerpt_history=false),restEpoch=1,excerptEpoch=1,activeId=active,notes=ns,cycles=cs,counts=ts,events=es)
+        val same=old.copy(revision=1,restEpoch=1,excerptEpoch=1,grants=emptyList(),cycles=old.cycles.sortedWith(compareBy<Cycle>{it.started_at}.thenBy{it.id}))==next
+        require(same||old==Document()){"目标休憩资料已存在且不同；不覆盖。"}
+        val n=1+ns.size+cs.size+es.size+ts.size
+        if(write&&!same)save(next)
+        return LocalRestoreCount(if(same)0 else n,if(same)n else 0,0)
+    }
     fun settings():JsonObject=state(document())
     private fun state(d:Document)=buildJsonObject{
         put("ok",true);put("revision",d.revision);put("settings",json.encodeToJsonElement(Settings.serializer(),d.settings))

@@ -22,7 +22,7 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
         try {
             val manifest=if(local) {
                 require(NativeWorkspace.isLocal)
-                ArchiveV2Local.export(NativeWorkspace.persistence(context),BuildConfig.APPLICATION_ID,file,context.filesDir)
+                ArchiveV2Local.export(NativeWorkspace.persistence(context),BuildConfig.APPLICATION_ID,file,context.filesDir,com.elementeracoast.app.feature.daily.resthome.RestHomeArtwork(context).catalog)
             }else ArchiveV2NativeCollector.collectCloud(api,file,BuildConfig.APPLICATION_ID,progress)
             file to manifest
         }catch(e:Throwable){dir.deleteRecursively();throw e}
@@ -47,10 +47,10 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
         }catch(e:Throwable){dir.deleteRecursively();throw e}
     }
     fun localModules(m:ArchiveV2Manifest):Set<String> =
-        if(local) m.modules.filter { it.coverage!="unavailable" && it.module in (if(m.workspace=="local")ArchiveV2Local.localModules else ArchiveV2Local.cloudModules) && (it.module!="appearance"||m.workspace=="local"&&m.records.any{r->r.module=="appearance"&&r.id==ArchiveV2Appearance.ID}&&m.records.none{r->r.module=="appearance"&&r.id==ArchiveV2Manifests.REST_HOME_ID}) && (it.module!="daily"||m.workspace=="local"||m.applicationId==BuildConfig.APPLICATION_ID) && (it.module !in setOf("custom_instructions","memory_entries","memory_pockets","user_portrait","self_portrait","thinking_soil","thinking_soil_history","tools","vault","dogtalk_records","dogtalk_snapshots")||m.applicationId==BuildConfig.APPLICATION_ID) }.map { it.module }.toSet() else emptySet()
+        if(local) m.modules.filter { it.coverage!="unavailable" && it.module in (if(m.workspace=="local")ArchiveV2Local.localModules else ArchiveV2Local.cloudModules) && (it.module!="appearance"||m.records.any{r->r.module=="appearance"&&(r.id==ArchiveV2Appearance.ID&&m.workspace=="local"||r.id==ArchiveV2Manifests.REST_HOME_ID&&m.applicationId==BuildConfig.APPLICATION_ID)}) && (it.module!="daily"||m.workspace=="local"||m.applicationId==BuildConfig.APPLICATION_ID) && (it.module !in setOf("rest_journal","custom_instructions","memory_entries","memory_pockets","user_portrait","self_portrait","thinking_soil","thinking_soil_history","tools","vault","dogtalk_records","dogtalk_snapshots")||m.applicationId==BuildConfig.APPLICATION_ID) }.map { it.module }.toSet() else emptySet()
     suspend fun localRestore(input:Imported,modules:Set<String>,confirm:Boolean):JsonObject=withContext(Dispatchers.IO){
         require(local&&NativeWorkspace.isLocal)
-        val report=ArchiveV2Local.restore(input.manifest,input.stage,modules,BuildConfig.APPLICATION_ID,NativeWorkspace.persistence(context),confirm,context.filesDir)
+        val report=ArchiveV2Local.restore(input.manifest,input.stage,modules,BuildConfig.APPLICATION_ID,NativeWorkspace.persistence(context),confirm,context.filesDir,com.elementeracoast.app.feature.daily.resthome.RestHomeArtwork(context).catalog)
         buildJsonObject{
             put("committed",confirm)
             report.counts.forEach { (key,value)->putJsonObject(key){put("ready",value.ready);put("existing",value.existing);put("conflicts",value.conflicts);if(value.archivedOnly>0)put("archived_only",value.archivedOnly);if(value.conflictFields.isNotEmpty())putJsonObject("conflict_fields"){value.conflictFields.forEach{(field,count)->put(field,count)}}} }
@@ -66,6 +66,12 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
         val m=input.manifest;val objects=m.objects.associateBy { it.objectSha256 }
         buildList {
             for(r in m.records){
+                if(r.module=="rest_journal"){
+                    if(r.id==ArchiveV2Manifests.REST_HOME_ID&&m.applicationId==BuildConfig.APPLICATION_ID){
+                        val d=objects.getValue(r.recordObject)
+                        add(Choice("rest_journal",r.id,"休憩札记、周期与互动（恢复后需重新启用授权）",m.workspace=="local",blocked=if(d.size>1800000)"超过云端恢复容量；保留原包" else null))
+                    };continue
+                }
                 if(r.module=="appearance"){
                     if(r.id==ArchiveV2Manifests.REST_HOME_ID&&m.applicationId==BuildConfig.APPLICATION_ID){
                         val d=objects.getValue(r.recordObject)

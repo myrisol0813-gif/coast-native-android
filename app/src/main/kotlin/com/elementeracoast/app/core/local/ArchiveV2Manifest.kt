@@ -21,7 +21,7 @@ data class ArchiveV2Manifest(
 )
 data class ArchiveV2ManifestSummary(val bytes: Long, val records: Int, val objects: Int, val declaredComplete: Boolean)
 object ArchiveV2Manifests {
-    val modules = listOf("chat","attachments","dogtalk_records","dogtalk_snapshots","voice","memory_entries","memory_pockets","thinking_soil","thinking_soil_history","calendar","daily","model_profile","user_portrait","self_portrait","worldbook","custom_instructions","vault","library","appearance","tools","chat_layout")
+    val modules = listOf("chat","attachments","dogtalk_records","dogtalk_snapshots","voice","memory_entries","memory_pockets","thinking_soil","thinking_soil_history","calendar","daily","model_profile","user_portrait","self_portrait","worldbook","custom_instructions","vault","library","appearance","tools","chat_layout","rest_journal")
     const val REST_HOME_ID="rest-home-owner"
     private val id = Regex("[A-Za-z0-9_.:-]{1,200}")
     /** Match cloud restore group boundaries, then include declared dependencies.
@@ -66,7 +66,7 @@ object ArchiveV2Manifests {
             m.applicationId in setOf("com.elementeracoast.app","com.elementeracoast.source"))
         require(runCatching { java.time.Instant.parse(m.exportedAt) }.isSuccess)
         val declared=m.modules.map{it.module}.toSet()
-        require(m.modules.size==declared.size&&(declared==modules.toSet()||declared==modules.toSet()-"chat_layout"))
+        require(m.modules.size==declared.size&&(modules.toSet().containsAll(declared)&&declared.containsAll(modules.toSet()-setOf("chat_layout","rest_journal"))))
         require(m.modules.all { it.coverage in setOf("complete","partial","unavailable") && it.count>=0 })
         require(m.objects.size<=maxObjects && m.records.size<=maxRecords)
         val objects=m.objects.associateBy { it.objectSha256 };require(objects.size==m.objects.size)
@@ -83,6 +83,6 @@ object ArchiveV2Manifests {
         }
         require(used.size==objects.size)
         require(m.modules.all { it.count==(counts[it.module]?:0) && (it.coverage!="unavailable"||it.count==0) })
-        return ArchiveV2ManifestSummary(bytes,records.size,objects.size,"chat_layout" in declared&&m.modules.all { it.coverage=="complete" })
+        return ArchiveV2ManifestSummary(bytes,records.size,objects.size,declared.size==modules.size&&m.modules.all { it.coverage=="complete" })
     }
 }

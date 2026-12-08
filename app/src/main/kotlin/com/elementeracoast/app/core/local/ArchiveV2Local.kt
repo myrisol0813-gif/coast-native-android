@@ -11,15 +11,15 @@ import kotlinx.serialization.json.*
 internal object ArchiveV2Local {
     private val json=Json { ignoreUnknownKeys=false }
     private val modules=CoastTransferCodec.supportedModules
-    val localModules=modules+ArchiveV2Knowledge.modules+setOf("attachments","appearance",ArchiveV2ChatLayout.MODULE)+LocalSideRecords.modules+LocalDogtalkStore.modules
-    val cloudModules get()=ArchiveV2CloudToLocal.supportedModules+ArchiveV2Knowledge.modules+setOf("attachments","appearance",ArchiveV2ChatLayout.MODULE)+LocalSideRecords.modules+LocalDogtalkStore.modules
+    val localModules=modules+ArchiveV2Knowledge.modules+setOf("attachments","appearance","rest_journal",ArchiveV2ChatLayout.MODULE)+LocalSideRecords.modules+LocalDogtalkStore.modules
+    val cloudModules get()=ArchiveV2CloudToLocal.supportedModules+ArchiveV2Knowledge.modules+setOf("attachments","appearance","rest_journal",ArchiveV2ChatLayout.MODULE)+LocalSideRecords.modules+LocalDogtalkStore.modules
     private fun describe(bytes:ByteArray):ArchiveV2Object {
         val chunk=ArchiveV2Chunks.CHUNK_BYTES
         val hashes=(bytes.indices step chunk).map { ArchiveV2Chunks.digest(bytes.copyOfRange(it,minOf(it+chunk,bytes.size))) }
         return ArchiveV2Object(bytes.size.toLong(),hashes,ArchiveV2Chunks.fingerprint(bytes.size.toLong(),hashes))
     }
-    fun export(store:LocalPersistence,applicationId:String,output:File,appearanceRoot:File?=null):ArchiveV2Manifest = store.readConsistent { stable -> exportStable(stable,applicationId,output,appearanceRoot) }
-    private fun exportStable(store:LocalPersistence,applicationId:String,output:File,appearanceRoot:File?):ArchiveV2Manifest {
+    fun export(store:LocalPersistence,applicationId:String,output:File,appearanceRoot:File?=null,restCatalog:com.elementeracoast.app.core.model.RestHomeContract.Catalog?=null):ArchiveV2Manifest = store.readConsistent { stable -> exportStable(stable,applicationId,output,appearanceRoot,restCatalog) }
+    private fun exportStable(store:LocalPersistence,applicationId:String,output:File,appearanceRoot:File?,restCatalog:com.elementeracoast.app.core.model.RestHomeContract.Catalog?):ArchiveV2Manifest {
         require(!output.exists()&&output.parentFile?.isDirectory==true)
         require(RemoteCacheStore(store,strictReads=true).conversations().none{LocalReplyRunStore(store).active(it.id)}){"本机有窗口正在连续回复，请结束本组或恢复中断任务后重新导出。"}
         val payload=CoastTransferCodec.decode(LocalBackupArchive.encode(LocalBackupArchive.capture(store,applicationId)))
@@ -77,6 +77,15 @@ internal object ArchiveV2Local {
                     }
                     add(row.module,row.id,row.kind,row.data,media,row.dependencies)
                 }
+                if(applicationId=="com.elementeracoast.app"){
+                    LocalRestJournal(store).archive()?.let{add("rest_journal",ArchiveV2Manifests.REST_HOME_ID,"rest_journal",it)}
+                    store.get(ArchiveV2Manifests.REST_HOME_ID).takeIf{it.isNotEmpty()}?.let{raw->
+                        val catalog=requireNotNull(restCatalog){"居所形象归档需要已验证母版"}
+                        val doc=com.elementeracoast.app.core.model.RestHomeContract.decode(catalog,raw)
+                        val encoded=com.elementeracoast.app.core.model.RestHomeContract.encode(catalog,doc)
+                        add("appearance",ArchiveV2Manifests.REST_HOME_ID,"appearance",buildJsonObject{put("id",ArchiveV2Manifests.REST_HOME_ID);put("household",Json.parseToJsonElement(encoded))})
+                    }
+                }
                 if(appearanceRoot!=null){
                     val appearance=ArchiveV2Appearance.capture(store,appearanceRoot)
                     val media=appearance.originals.map{a->
@@ -87,7 +96,7 @@ internal object ArchiveV2Local {
                 }
                 val counts=records.groupingBy { it.module }.eachCount()
                 val manifest=ArchiveV2Manifest("elementera-coast-archive",2,"local",applicationId,payload.getValue("exportedAt").jsonPrimitive.content,
-                    ArchiveV2Manifests.modules.map { ArchiveV2Coverage(it,if(it in localModules&&(it!="appearance"||appearanceRoot!=null))"partial" else "unavailable",counts[it]?:0) },records,objects.values.toList())
+                    ArchiveV2Manifests.modules.map { ArchiveV2Coverage(it,if(it in localModules&&(it!="appearance"||appearanceRoot!=null||counts[it]!=null)&&(it!="rest_journal"||applicationId=="com.elementeracoast.app"))"partial" else "unavailable",counts[it]?:0) },records,objects.values.toList())
                 ArchiveV2Manifests.validate(manifest);writer.finish(manifest);return manifest
             }
         }catch(e:Throwable){output.delete();throw e}
@@ -133,7 +142,7 @@ internal object ArchiveV2Local {
             put("conversations",JsonArray(chat));put("calendar",JsonArray(calendar));put("moments",JsonArray(moments));put("diaries",JsonArray(diaries));put("profile",profile);put("dailyProfile",daily)
         })
     }
-    fun restore(manifest:ArchiveV2Manifest,stage:ArchiveV2Stage,selection:Set<String>,applicationId:String,store:LocalPersistence,confirm:Boolean,appearanceRoot:File?=null):LocalRestorePreview {
+    fun restore(manifest:ArchiveV2Manifest,stage:ArchiveV2Stage,selection:Set<String>,applicationId:String,store:LocalPersistence,confirm:Boolean,appearanceRoot:File?=null,restCatalog:com.elementeracoast.app.core.model.RestHomeContract.Catalog?=null):LocalRestorePreview {
         require(manifest.workspace!="backend"||"daily" !in selection||manifest.applicationId==applicationId){"日常云端原始记录暂需同版本恢复；本机便携归档仍可跨版本。"}
         ArchiveV2Manifests.validate(manifest)
         require(selection.isNotEmpty()&&(if(manifest.workspace=="local")localModules else cloudModules).containsAll(selection))
@@ -149,7 +158,7 @@ internal object ArchiveV2Local {
             }
         }else emptyList()
         val extra=selection.intersect(ArchiveV2Knowledge.modules)
-        val base=selection-extra-setOf("attachments","appearance",ArchiveV2ChatLayout.MODULE)-LocalSideRecords.modules-LocalDogtalkStore.modules
+        val base=selection-extra-setOf("attachments","appearance","rest_journal",ArchiveV2ChatLayout.MODULE)-LocalSideRecords.modules-LocalDogtalkStore.modules
         val layout=ArchiveV2ChatLayout.read(manifest,stage,selection)
         val incomingChatRows=if("chat" in selection)manifest.records.filter{it.module=="chat"}.map{r->
             val raw=Json.parseToJsonElement(stage.verify(objects.getValue(r.recordObject),CoastTransferCodec.MAX_BYTES.toLong()).readBytes().decodeToString(throwOnInvalidSequence=true)).jsonObject
@@ -157,8 +166,21 @@ internal object ArchiveV2Local {
         }else emptyList()
         val dogtalk=ArchiveV2Dogtalk.read(manifest,stage,selection,applicationId)
         val snapshots=dogtalk.filter{it.module=="dogtalk_snapshots"}.associate{it.id to it.data}
-        require("appearance" !in selection||appearanceRoot!=null){"外观恢复缺少设备文件目录。"}
+        val portable=manifest.records.filter{it.id==ArchiveV2Manifests.REST_HOME_ID&&it.module in selection&&it.module in setOf("appearance","rest_journal")}
+        require(portable.isEmpty()||manifest.applicationId==applicationId&&applicationId=="com.elementeracoast.app")
+        fun portableRecord(module:String):JsonObject?=portable.singleOrNull{it.module==module}?.let{r->
+            require(r.dependencies.isEmpty()&&r.mediaObjects.isEmpty())
+            val raw=Json.parseToJsonElement(stage.verify(objects.getValue(r.recordObject),1800000).readBytes().decodeToString(throwOnInvalidSequence=true)).jsonObject
+            require(raw.keys==setOf("kind","data")&&raw["kind"]==JsonPrimitive(module));raw.getValue("data").jsonObject
+        }
+        val journal=portableRecord("rest_journal")
+        val household=portableRecord("appearance")?.let{v->
+            require(v.keys==setOf("id","household")&&v["id"]==JsonPrimitive(ArchiveV2Manifests.REST_HOME_ID))
+            val catalog=requireNotNull(restCatalog){"居所形象恢复缺少已验证母版"}
+            com.elementeracoast.app.core.model.RestHomeContract.encode(catalog,com.elementeracoast.app.core.model.RestHomeContract.decode(catalog,v.getValue("household").toString()))
+        }
         val appearance=ArchiveV2Appearance.read(manifest,stage,selection)
+        require(appearance==null||appearanceRoot!=null){"外观恢复缺少设备文件目录。"}
         val stickerRecords=if("vault" in selection)manifest.records.filter{it.module=="vault"&&it.id.startsWith("vault_stickers:")}else emptyList()
         val stickers=stickerRecords.map{r->
             val raw=Json.parseToJsonElement(stage.verify(objects.getValue(r.recordObject),1800000).readBytes().decodeToString(throwOnInvalidSequence=true)).jsonObject
@@ -213,8 +235,19 @@ internal object ArchiveV2Local {
                 }else counts
             }else emptyMap()
             val dogtalkCounts=if(selection.any{it in LocalDogtalkStore.modules})ArchiveV2Dogtalk.apply(dogtalk,selection,target,histories,parents?.second.orEmpty(),write)else emptyMap()
-            val appearanceCounts=if("appearance" in selection)mapOf("appearance" to ArchiveV2Appearance.apply(appearance,target,requireNotNull(appearanceRoot),write))else emptyMap()
-            return LocalRestorePreview(manifest.workspace,report?.counts.orEmpty()+extras+files+sideCounts+dogtalkCounts+appearanceCounts+layoutCounts,report?.unsupportedModules.orEmpty())
+            val appearanceCounts=if("appearance" in selection){
+                val device=if(appearance!=null)ArchiveV2Appearance.apply(appearance,target,requireNotNull(appearanceRoot),write)else LocalRestoreCount(0,0,0)
+                val shared=if(household!=null){
+                    val prior=target.get(ArchiveV2Manifests.REST_HOME_ID).takeIf{it.isNotEmpty()}
+                    val same=prior!=null&&Json.parseToJsonElement(prior)==Json.parseToJsonElement(household)
+                    require(prior==null||same){"目标已有不同居所形象；不覆盖。"}
+                    if(write&&!same)target.put(ArchiveV2Manifests.REST_HOME_ID,household)
+                    LocalRestoreCount(if(same)0 else 1,if(same)1 else 0,0)
+                }else LocalRestoreCount(0,0,0)
+                mapOf("appearance" to device.copy(ready=device.ready+shared.ready,existing=device.existing+shared.existing))
+            }else emptyMap()
+            val journalCounts=if(journal!=null)mapOf("rest_journal" to LocalRestJournal(target).restoreArchive(journal,write))else emptyMap()
+            return LocalRestorePreview(manifest.workspace,report?.counts.orEmpty()+extras+files+sideCounts+dogtalkCounts+appearanceCounts+layoutCounts+journalCounts,report?.unsupportedModules.orEmpty())
         }
         return if(confirm)store.atomic{run(it,true)}else store.readConsistent{run(it,false)}
     }
