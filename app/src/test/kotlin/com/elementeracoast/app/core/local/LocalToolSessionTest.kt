@@ -54,6 +54,36 @@ class LocalToolSessionTest {
         assertEquals("synthetic next",p.body("self_portrait"))
         assertEquals(0,p.read("self_portrait")!!.candidates.size)
     }
+    @Test fun actualLocalContextModeAndGrantAreFencedAtToolCommit(){
+        val s=fixture(auto=false,tools=true)
+        val cache=RemoteCacheStore(s)
+        val history=cache.history("current")!!
+        cache.putHistory("current",history.copy(contextSettings=history.contextSettings.copy(localModelWriteEnabled=true)))
+        LocalSoilStore(s).patch("current",buildJsonObject{put("auto_refresh_enabled",true)})
+        val p=LocalPortraitStore(s)
+        val module="self_portrait"
+        fun mode(value:String)=p.patch(module,buildJsonObject{put("write_mode",value);put("confirm_autonomous",value=="autonomous")})
+        val candidate=p.propose(module,"synthetic first","rewrite","fixture","current","turn-now","fixture")
+        p.confirm(module,candidate,RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
+        mode("autonomous")
+        val k=LocalKnowledgeStore(s)
+        val req=RemoteCrossWindowRequest("off")
+        fun context()=k.context(listOf(RemoteChatMessage("user","fixture")),12000,"main_chat","current",crossWindow=req)
+        val old=context()
+        assertTrue(old.messages.any{it.content.contains("synthetic first")})
+        assertEquals("autonomous",old.receipt.globalExcerpt.writeMode)
+        mode("read_only");mode("autonomous")
+        val session=k.toolSession("current","turn-now",req,old.receipt,"local:fixture/model")!!
+        val invalid=session.execute("old","global_excerpt_propose","""{"proposed_body":"stale","reason":"fixture"}""")
+        assertFalse(invalid.ok);assertTrue(invalid.output,invalid.output.contains("global_excerpt_revision_conflict"))
+        val prepared=context()
+        val active=k.toolSession("current","turn-now",req,prepared.receipt,"local:fixture/model")!!
+        val result=active.execute("actual","global_excerpt_propose","""{"proposed_body":"synthetic new","reason":"fixture"}""")
+        assertTrue(result.output,result.ok);assertTrue(result.output.contains("applied"))
+        assertEquals("synthetic new",p.body(module));assertEquals(0,p.read(module)!!.candidates.size)
+        assertFalse(active.execute("duplicate","global_excerpt_propose","""{"proposed_body":"duplicate","reason":"fixture"}""").ok)
+        assertEquals(2,p.read(module)!!.revisions.size)
+    }
     @Test fun windowWorkbenchInvitationFollowsActualToolsAndOverrides(){
         val s=fixture();val cache=RemoteCacheStore(s);val history=cache.history("current")!!
         val messages=listOf(RemoteChatMessage("system","system context"),RemoteChatMessage("user","hi"))

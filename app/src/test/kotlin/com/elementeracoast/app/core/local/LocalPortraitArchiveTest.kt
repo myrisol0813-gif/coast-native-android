@@ -67,7 +67,7 @@ class LocalPortraitArchiveTest {
             assertNull(LocalPortraitStore(target).read(module))
             ArchiveV2Local.restore(manifest.copy(workspace="backend"),stage,selected,app,target,true)
             val local=LocalPortraitStore(target)
-            assertEquals(document,local.read(module))
+            assertEquals(LocalPortraitStore.normalize(module,document),local.read(module))
             assertEquals(source.read("user_portrait"),local.read("user_portrait"))
             assertEquals(3,ArchiveV2Local.restore(manifest,stage,selected,app,target,true).counts.getValue(module).existing)
             val context=LocalKnowledgeStore(target).context(listOf(RemoteChatMessage("user","hello")),1800,"main_chat")
