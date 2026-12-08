@@ -141,5 +141,32 @@ class LocalRestJournalTest{
         assertEquals(5,events().size)
         assertTrue(events().filter{it["actor"]?.jsonPrimitive?.content=="human"}.all{it["delivered_turn_id"]?.jsonPrimitive?.content=="actual-visit"})
         assertTrue(LocalToolAudit(store).read().any{it["tool_key"]?.jsonPrimitive?.content=="rest_home.emoji"})
+        // Same real tool-created data through the actual ZIP writer, staged reader,
+        // local restore preview and confirmed canonical store.
+        val dir=java.nio.file.Files.createTempDirectory("rest-journal-zip").toFile()
+        try{
+            val file=java.io.File(dir,"archive.zip")
+            val app="com.elementeracoast.app"
+            val portable=requireNotNull(journal.archive())
+            assertFalse(portable.containsKey("grants"))
+            val m=ArchiveV2Local.export(store,app,file)
+            assertTrue(m.records.any{it.module=="rest_journal"&&it.id=="rest-home-owner"})
+            val stage=ArchiveV2Stage(dir,"rest-stage")
+            assertEquals(m,ArchiveV2ZipReader.stage(file,stage))
+            val target=MemoryLocalPersistence()
+            val selection=setOf("rest_journal")
+            val preview=ArchiveV2Local.restore(m,stage,selection,app,target,false)
+            assertTrue(preview.counts.getValue("rest_journal").ready>0)
+            assertNull(LocalRestJournal(target).archive())
+            ArchiveV2Local.restore(m,stage,selection,app,target,true)
+            val restored=requireNotNull(LocalRestJournal(target).archive())
+            for(k in listOf("notes","cycles","events","turns","active_cycle_id"))assertEquals(k,portable[k],restored[k])
+            assertFalse(restored.getValue("settings").jsonObject.getValue("rest_enabled").jsonPrimitive.boolean)
+            assertEquals(0,ArchiveV2Local.restore(m,stage,selection,app,target,true).counts.getValue("rest_journal").ready)
+            val changed=JsonObject(portable+("notes" to JsonArray(portable.getValue("notes").jsonArray.mapIndexed{i,v->if(i==0)JsonObject(v.jsonObject+("body" to JsonPrimitive("different")))else v})))
+            assertTrue(runCatching{LocalRestJournal(target).restoreArchive(changed,true)}.isFailure)
+            assertEquals(restored,LocalRestJournal(target).archive())
+        }finally{dir.deleteRecursively()}
+
     }
 }
