@@ -68,6 +68,7 @@ internal fun FeatureLandingScreen(
                 openPendingInitially = openMemoryPending,
                 onPendingOpenConsumed = onMemoryPendingConsumed,
                 onBackToChat = onBackToChat,
+                onOpenSource = onOpenSearchHit,
                 onActionLogged = onLocalActionLogged,
                 onSnackbar = onPlaceholder
             )

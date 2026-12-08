@@ -65,7 +65,8 @@ fun UserPortraitScreen(
 @Composable
 fun GlobalExcerptScreen(
     repository: MemoryRepository,
-    onSnackbar: (String) -> Unit
+    onSnackbar: (String) -> Unit,
+    onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={}
 ) {
     val snapshot by repository.snapshot.collectAsState()
     PortraitScreen(
@@ -76,6 +77,7 @@ fun GlobalExcerptScreen(
         setAutoOrganize = repository::setGlobalExcerptWriteEnabled,
         setMode = repository::setGlobalExcerptMode,
         restore = repository::restoreGlobalExcerpt,
+        onOpenSource=onOpenSource,
         clear = repository::clearGlobalExcerpt,
         confirm = repository::confirmGlobalExcerptCandidate,
         discard = repository::discardGlobalExcerptCandidate,
@@ -95,7 +97,8 @@ private fun PortraitScreen(
     discard: suspend (String) -> Unit,
     onSnackbar: (String) -> Unit,
     setMode: (suspend (String)->Unit)?=null,
-    restore: (suspend (Int,Int)->Unit)?=null
+    restore: (suspend (Int,Int)->Unit)?=null,
+    onOpenSource:((com.elementeracoast.app.core.model.ChatSearchHit)->Unit)?=null
 ) {
     val scope = rememberCoroutineScope()
     var guidanceOpen by remember(title) { mutableStateOf(false) }
@@ -283,12 +286,13 @@ private fun PortraitScreen(
                         Text(candidate.reason.ifBlank { "这一轮形成了新的认识。" }, fontWeight = FontWeight.SemiBold)
                         val source = listOfNotNull(
                             candidate.sourceModel.takeIf(String::isNotBlank),
-                            candidate.sourceConversationId?.takeIf(String::isNotBlank),
+                            candidate.sourceConversationId?.takeIf{!versionedCandidates&&it.isNotBlank()},
                             candidate.createdAt?.takeIf(String::isNotBlank)
                         ).joinToString(" · ")
                         if (source.isNotBlank()) {
                             Text(source, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         }
+                        if(onOpenSource!=null)candidate.sourceTarget?.let{target->TextButton(onClick={onOpenSource(target)}){Text(if(target.kind=="message")"查看来源轮次 / 消息" else "打开来源窗口")}}
                         Spacer(Modifier.height(10.dp))
                         Text("候选完整正文", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.height(5.dp))
@@ -393,12 +397,13 @@ private fun PortraitScreen(
                                             revision.confirmationMode.ifBlank { "confirm" },
                                             revision.operator.ifBlank { "user" },
                                             revision.sourceModel,
-                                            revision.sourceConversationId.orEmpty()
+                                            if(versionedCandidates)"" else revision.sourceConversationId.orEmpty()
                                         ).filter(String::isNotBlank).joinToString(" · "),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                     if (open) {
+                                        if(onOpenSource!=null)revision.sourceTarget?.let{target->TextButton(onClick={onOpenSource(target)}){Text(if(target.kind=="message")"查看来源轮次 / 消息" else "打开来源窗口")}}
                                         if (revision.modelReason.isNotBlank()) {
                                             Spacer(Modifier.height(5.dp))
                                             Text("模型理由：${revision.modelReason}", style = MaterialTheme.typography.bodySmall)

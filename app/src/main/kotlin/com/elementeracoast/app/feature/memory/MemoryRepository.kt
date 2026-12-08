@@ -364,7 +364,8 @@ class DefaultMemoryRepository(
             sourceMessageId = value.sourceMessageId,
             sourceModel = value.sourceModel,
             createdAt = value.createdAt,
-            baseRevision = value.baseRevision
+            baseRevision = value.baseRevision,
+            sourceTarget=value.sourceTarget?.let{com.elementeracoast.app.core.model.ChatSearchHit.fromJson(it)}
         )
 
         fun toGlobalExcerptRevision(value: RemoteGlobalExcerptRevision) = GlobalExcerptRevision(
@@ -378,7 +379,8 @@ class DefaultMemoryRepository(
             confirmationMode = value.confirmationMode,
             operator = value.operator,
             createdAt = value.createdAt,
-            sourceModel = value.sourceModel
+            sourceModel = value.sourceModel,
+            sourceTarget=value.sourceTarget?.let{com.elementeracoast.app.core.model.ChatSearchHit.fromJson(it)}
         )
 
         fun toInstructions(value: RemoteCustomInstructions) = CustomInstructions(

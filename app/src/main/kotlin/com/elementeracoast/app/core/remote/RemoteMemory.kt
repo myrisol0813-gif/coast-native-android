@@ -2,6 +2,7 @@ package com.elementeracoast.app.core.remote
 
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -212,7 +213,8 @@ data class RemoteGlobalExcerptCandidate(
     @SerialName("source_message_id") val sourceMessageId: String? = null,
     @SerialName("source_model") val sourceModel: String = "",
     @SerialName("created_at") val createdAt: String? = null,
-    @SerialName("base_revision") val baseRevision: Int? = null
+    @SerialName("base_revision") val baseRevision: Int? = null,
+    @SerialName("source_target") val sourceTarget:JsonObject?=null
 )
 
 @Serializable
@@ -227,7 +229,8 @@ data class RemoteGlobalExcerptRevision(
     @SerialName("confirmation_mode") val confirmationMode: String = "",
     val operator: String = "",
     @SerialName("created_at") val createdAt: String? = null,
-    @SerialName("source_model") val sourceModel: String = ""
+    @SerialName("source_model") val sourceModel: String = "",
+    @SerialName("source_target") val sourceTarget:JsonObject?=null
 )
 
 @Serializable

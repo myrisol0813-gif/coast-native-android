@@ -12,6 +12,21 @@ import java.util.concurrent.Executors
 class ExcerptModesTest {
     private val module="self_portrait"
     private fun set(p:LocalPortraitStore,mode:String)=p.patch(module,buildJsonObject{put("write_mode",mode);put("confirm_autonomous",mode=="autonomous")})
+    @Test fun sourceLinksOnlyUseVisibleLocalEvidence(){
+        val s=MemoryLocalPersistence();val p=LocalPortraitStore(s);val cache=RemoteCacheStore(s)
+        cache.putConversations(listOf(RemoteConversation("synthetic-window","fixture")))
+        cache.putHistory("synthetic-window",RemoteHistory(conversationId="synthetic-window",turns=listOf(RemoteTurn("synthetic-turn",user=RemoteUserBranch(variants=listOf(RemoteVariant("synthetic-user","fixture")))))))
+        val c=p.propose(module,"synthetic source body","rewrite","fixture","synthetic-window","synthetic-turn","synthetic-model")
+        p.confirm(module,c,RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
+        val shown=p.response(module).getValue("revisions").jsonArray.single().jsonObject
+        assertEquals("synthetic-user",shown.getValue("source_target").jsonObject.getValue("message_id").jsonPrimitive.content)
+        cache.putConversations(emptyList())
+        val hidden=p.response(module).getValue("revisions").jsonArray.single().jsonObject
+        assertFalse(hidden.containsKey("source_target"))
+        assertEquals(JsonNull,hidden["source_conversation_id"])
+        assertEquals(JsonNull,hidden["source_message_id"])
+        assertEquals("synthetic-window",p.read(module)!!.revisions.single().getValue("source_conversation_id").jsonPrimitive.content)
+    }
     @Test fun ownerModeAndRestoreRemainAtomicAndArchiveNeverGrantsAutonomous(){
         val store=MemoryLocalPersistence();val p=LocalPortraitStore(store)
         fun root()=p.read(module)?.root

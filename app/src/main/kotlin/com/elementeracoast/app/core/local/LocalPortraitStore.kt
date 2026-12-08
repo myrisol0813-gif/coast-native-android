@@ -70,9 +70,26 @@ internal class LocalPortraitStore(private val store:LocalPersistence) {
     }
     private fun visibleSource(row:JsonObject,module:String):JsonObject {
         if(module!="self_portrait")return row
-        val cid=row["source_conversation_id"]?.jsonPrimitive?.contentOrNull?:return row
-        val exists=RemoteCacheStore(store,strictReads=true).conversations().any{it.id==cid}
-        return if(exists)row else JsonObject(row+mapOf("source_conversation_id" to JsonNull,"source_message_id" to JsonNull))
+        val cid=row["source_conversation_id"]?.jsonPrimitive?.contentOrNull?:return JsonObject(row+("source_message_id" to JsonNull))
+        val cache=RemoteCacheStore(store,strictReads=true)
+        val source=cache.conversations().firstOrNull{it.id==cid&&it.deletedAt==null&&it.roomType in setOf("main","radio","lighthouse")}
+            ?:return JsonObject(row+mapOf("source_conversation_id" to JsonNull,"source_message_id" to JsonNull))
+        val base=buildJsonObject{put("kind","conversation");put("conversation_id",cid);put("conversation_title",source.title)}
+        val mid=row["source_message_id"]?.jsonPrimitive?.contentOrNull
+        val history=cache.history(cid)
+        fun target(turn:RemoteTurn,message:RemoteVariant,role:String)=JsonObject(base+mapOf("kind" to JsonPrimitive("message"),"turn_id" to JsonPrimitive(turn.id),"message_id" to JsonPrimitive(message.id),"role" to JsonPrimitive(role)))
+        for(t in history?.turns.orEmpty()){
+            for((i,user) in t.user.variants.withIndex()){
+                if(user.hidden)continue
+                if(user.id==mid||t.id==mid&&t.user.active==i)return JsonObject(row+("source_target" to target(t,user,"user")))
+                for(a in t.assistant.variantsByUserVariant[i.toString()].orEmpty())if(!a.hidden&&a.id==mid)return JsonObject(row+("source_target" to target(t,a,"assistant")))
+            }
+            if(t.turnType=="dream_tide"&&t.user.variants.isEmpty()&&!t.wakeActivityId.isNullOrBlank()){
+                val a=t.assistant.variantsByUserVariant["0"].orEmpty().firstOrNull{!it.hidden&&it.id==mid}
+                if(a!=null)return JsonObject(row+("source_target" to target(t,a,"assistant")))
+            }
+        }
+        return JsonObject(row+mapOf("source_message_id" to JsonNull,"source_target" to base))
     }
     fun patch(module:String,request:JsonObject):JsonObject=store.readConsistent {
         val original=System.currentTimeMillis();val d=read(module)?:blank(original)

@@ -25,7 +25,8 @@ fun MemoryLanding(
     onPendingOpenConsumed: () -> Unit,
     onBackToChat: () -> Unit,
     onActionLogged: (String, String, String) -> Unit,
-    onSnackbar: (String) -> Unit
+    onSnackbar: (String) -> Unit,
+    onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={}
 ) {
     var tab by remember { mutableStateOf(MemoryTab.Memory) }
     var pendingCreate by remember { mutableStateOf<MemoryTab?>(null) }
@@ -136,7 +137,7 @@ fun MemoryLanding(
                 }
                 MemoryTab.GlobalExcerpt -> Column(Modifier.fillMaxSize()) {
                     MemoryTabs(tab, selectTab)
-                    GlobalExcerptScreen(repository = repository, onSnackbar = onSnackbar)
+                    GlobalExcerptScreen(repository = repository, onSnackbar = onSnackbar,onOpenSource=onOpenSource)
                 }
                 MemoryTab.Instructions -> Column(Modifier.fillMaxSize()) {
                     MemoryTabs(tab, selectTab)

@@ -63,7 +63,8 @@ data class GlobalExcerptCandidate(
     val sourceMessageId: String? = null,
     val sourceModel: String = "",
     val createdAt: String? = null,
-    val baseRevision: Int? = null
+    val baseRevision: Int? = null,
+    val sourceTarget:com.elementeracoast.app.core.model.ChatSearchHit?=null
 )
 
 data class GlobalExcerptRevision(
@@ -77,7 +78,8 @@ data class GlobalExcerptRevision(
     val confirmationMode: String = "",
     val operator: String = "",
     val createdAt: String? = null,
-    val sourceModel: String = ""
+    val sourceModel: String = "",
+    val sourceTarget:com.elementeracoast.app.core.model.ChatSearchHit?=null
 )
 
 data class GlobalExcerpt(
