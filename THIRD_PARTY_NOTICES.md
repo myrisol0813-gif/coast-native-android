@@ -54,3 +54,17 @@ reserved-name and redistribution conditions. Refer to the upstream README for fu
 
 Pixelify Sans is used for the ORBIT toolbar model display. The bundled font
 is licensed under the SIL Open Font License 1.1 (third_party/PixelifySans-OFL.txt).
+
+
+## Exact-version notice evidence (candidate 0.1.151)
+
+- Zhuque Fangsong v0.212: [upstream OFL](https://github.com/TrionesType/zhuque/blob/v0.212/LICENSE.txt), blob 1091c8f8b724daaa25b0c941ae3115217744c6c6. Existing packaged OFL matches the text after trimming boundary whitespace.
+- Nano Old Song A v1.3: [upstream authorization](https://github.com/Hansha2011/NanoOldSong/blob/v1.3/README.md), README blob 54bb675b81d0d965d75e7134ac9e7a3841a48c2d. The original authorization section is packaged, without unrelated contact information.
+- Chill Huo Song HuoSongv1.000: [upstream OFL](https://github.com/Warren2060/ChillMovableType/blob/HuoSongv1.000/LICENSE), blob e0230000abcd90b444e5089a63d50d57f95febbf.
+- ONNX Runtime Android 1.20.0: [MIT](https://github.com/microsoft/onnxruntime/blob/v1.20.0/LICENSE) and [ThirdPartyNotices](https://github.com/microsoft/onnxruntime/blob/v1.20.0/ThirdPartyNotices.txt), blobs 48bc6bb4996ac924359e8e28b9ae88970e5ed3fc and 6a11f414361bdab073199488d946c69461d93f94. Both original texts are packaged.
+- MiniiChat: existing repository MIT notice is also packaged.
+- Pixelify Sans: exact bundled binary provenance and corresponding original OFL text still require verification; the existing notice references a missing file.
+- Runtime inventory: the normal debugRuntimeClasspath and locked Rust source metadata are audited by the bundled inference check. The inventory is not a determination of what individual objects survived linking, nor a substitute for packaging all applicable attribution and license texts.
+- Original rest-home masters: private-workshop design acceptance does not by itself establish public binary redistribution rights. This document grants no new rights.
+
+Status: redistribution NOT_CLEARED. The source/version evidence above is not a complete distribution license audit.

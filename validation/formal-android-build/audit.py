@@ -16,7 +16,7 @@ def require(ok, code):
 def main():
     apk = pathlib.Path(sys.argv[1])
     require(apk.stat().st_size <= 256 * 1024 * 1024, "UPDATER_SIZE_LIMIT")
-    print(f"FORMAL_IDENTITY_OK versionCode=153 versionName=0.1.151 debugCertificate=true bytes={apk.stat().st_size}")
+    print(f"FORMAL_APK_SIZE_OK bytes={apk.stat().st_size}")
     root = pathlib.Path("app/src/main/assets/rest-home/masters")
     lock_bytes = (root / "source-lock.json").read_bytes()
     lock = json.loads(lock_bytes)["files"]

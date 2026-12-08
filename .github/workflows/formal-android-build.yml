@@ -2,6 +2,12 @@ name: Isolated formal Android build
 on:
   push:
     branches: [validation/formal-android-build]
+    paths-ignore:
+      - '.github/workflows/**'
+      - 'scripts/ci/**'
+      - 'app/src/main/assets/licenses/**'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'validation/formal-android-build/audit.py'
 permissions:
   contents: read
 jobs:

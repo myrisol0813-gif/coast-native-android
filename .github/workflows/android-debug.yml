@@ -2,20 +2,23 @@ name: Android native single-source
 
 on:
   push:
-    branches: [main, coast-v1-final-closeout]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    if: github.event_name != 'push' || github.ref_name == 'main' || contains(github.event.head_commit.message, '[apk-release]')
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -27,6 +30,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      - name: Prepare pinned renderer NDK
+        run: bash scripts/ci/prepare-renderer-ndk.sh
 
       - name: Read app version
         id: app_version
@@ -48,7 +54,14 @@ jobs:
             echo "version_name=$version_name"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Configure stable Android signing when secrets exist
+      - name: Reject occupied release code before signing
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/assert-release-unused.sh "coast-v1-closeout-native-${COAST_VERSION_CODE}"
+
+      - name: Configure stable Android signing for release
+        if: github.event_name == 'push' && github.ref_name == 'main'
         shell: bash
         env:
           COAST_ANDROID_KEYSTORE_B64: ${{ secrets.COAST_ANDROID_KEYSTORE_B64 }}
@@ -73,283 +86,12 @@ jobs:
             } >> "$GITHUB_ENV"
             echo "Stable signing: configured from repository secrets."
           else
-            echo "COAST_STABLE_SIGNING=false" >> "$GITHUB_ENV"
-            echo "Stable signing: not configured; artifact will use the runner debug key and overwrite compatibility is NOT guaranteed."
-          fi
-
-      - name: Verify Native single-source structure
-        shell: bash
-        run: |
-          set -euo pipefail
-          root=app/src/main/kotlin/com/elementeracoast/app
-          network="$root/core/network"
-          auth="$root/core/auth"
-          remote="$root/core/remote"
-          model="$root/core/model"
-          chat="$root/feature/chat"
-          daily="$root/feature/daily"
-          dogtalk="$root/feature/dogtalk"
-          memory="$root/feature/memory"
-          shell="$root/feature/shell"
-          gate="$root/feature/gate"
-          wolf="$root/feature/wolf"
-          theme="$root/ui/theme"
-
-          test -f "$auth/AuthSession.kt"
-          test -f "$auth/AuthStore.kt"
-          test -f "$auth/AuthRepository.kt"
-          test -f "$network/CoastApiConfig.kt"
-          test -f "$network/CoastHttpClient.kt"
-          test -f "$network/CoastApiError.kt"
-          test -f "$network/SseParser.kt"
-          test -f "$remote/RemoteModels.kt"
-          test -f "$remote/RemoteDaily.kt"
-          test -f "$remote/RemoteDogtalk.kt"
-          test -f "$remote/RemoteCrossWindow.kt"
-          test -f "$remote/RemoteMemory.kt"
-          test -f "$remote/RemoteCacheStore.kt"
-          test -f "$remote/RemoteTurnContext.kt"
-          test -f "$model/ModelDisplayName.kt"
-          test -f "$model/CrossWindowModels.kt"
-          test -f "$chat/ChatRepository.kt"
-          test -f "$chat/ChatSyncMapper.kt"
-          test -f "$chat/ChatHistoryMutations.kt"
-          test -f "$chat/TurnDeskMapper.kt"
-          test -f "$chat/TurnDeskSheet.kt"
-          test -f "$daily/DailyCanonicalModels.kt"
-          test -f "$daily/DailyRepository.kt"
-          test -f "$daily/DailyImageCodec.kt"
-          test -f "$dogtalk/DogtalkRepository.kt"
-          test -f "$dogtalk/DogtalkUiState.kt"
-          test -f "$dogtalk/CrossWindowRepository.kt"
-          test -f "$dogtalk/CrossWindowUiState.kt"
-          test -f "$memory/MemoryCanonicalModels.kt"
-          test -f "$memory/MemoryRemoteDataSource.kt"
-          test -f "$memory/MemoryRepository.kt"
-          test -f "$memory/PendingPocketsScreen.kt"
-          test -f "$memory/GlobalExcerptScreen.kt"
-          grep -q '/api/memory/user-portrait' "$memory/MemoryRemoteDataSource.kt"
-          grep -q '/api/memory/global-excerpt' "$memory/MemoryRemoteDataSource.kt"
-          grep -q 'UserPortrait("用户画像")' "$memory/MemorySurface.kt"
-          grep -q 'GlobalExcerpt("自我画像")' "$memory/MemorySurface.kt"
-          grep -q '/api/export/v1-snapshot' "$network/CoastApiClient.kt"
-          test -f "$wolf/GlobalArchiveRepository.kt"
-          grep -q 'until_logout' "$root/core/remote/RemoteModels.kt"
-          grep -q 'WolfDestination.Account' "$wolf/WolfScreen.kt"
-          test -f "$shell/ConversationRepository.kt"
-          test -f "$shell/ConversationTitleRemoteDataSource.kt"
-          test -f "$shell/ProfileRepository.kt"
-          test -f "$shell/CoastBackendGraph.kt"
-          test -f "$shell/ThemeWardrobeSheet.kt"
-          test -f "$theme/CoastThemePresets.kt"
-          test -f app/src/main/res/mipmap-nodpi/ic_launcher_coast.png
-          test ! -e app/src/main/res/drawable/ic_launcher_coast.xml
-          test ! -e app/src/main/res/mipmap-nodpi/ic_launcher_coast.webp
-          test ! -e "$remote/RemoteRikkaHub.kt"
-
-          grep -q '<uses-permission android:name="android.permission.INTERNET"' app/src/main/AndroidManifest.xml
-          grep -q 'android:usesCleartextTraffic="false"' app/src/main/AndroidManifest.xml
-          grep -q 'android:icon="@mipmap/ic_launcher_coast"' app/src/main/AndroidManifest.xml
-          grep -q 'android:roundIcon="@mipmap/ic_launcher_coast"' app/src/main/AndroidManifest.xml
-          grep -q 'applicationId = "com.elementeracoast.app"' app/build.gradle.kts
-          grep -Fq "versionCode = ${COAST_VERSION_CODE}" app/build.gradle.kts
-          grep -Fq "versionName = \"${COAST_VERSION_NAME}\"" app/build.gradle.kts
-          grep -q 'COAST_API_BASE_URL' app/build.gradle.kts
-          grep -q 'https://app.elementeracoast.com' app/build.gradle.kts
-          grep -q '__Host-coast_session' "$auth/AuthStore.kt"
-          grep -q 'AndroidKeyStore' "$auth/AuthStore.kt"
-          grep -q 'builder.header("Origin", config.origin)' "$network/CoastHttpClient.kt"
-          grep -q '/api/chat/conversations' "$network/CoastApiClient.kt"
-          grep -q '/api/chat/history' "$network/CoastApiClient.kt"
-          grep -q '/api/chat/profile' "$network/CoastApiClient.kt"
-          grep -q '/api/chat' "$network/CoastApiClient.kt"
-          grep -q '/api/daily/moments' "$network/CoastApiClient.kt"
-          grep -q '/api/daily/diaries' "$network/CoastApiClient.kt"
-          grep -q '/api/daily/profile' "$network/CoastApiClient.kt"
-          grep -q '/api/dogtalk' "$dogtalk/DogtalkRepository.kt"
-          grep -q 'DefaultDogtalkRepository' "$shell/CoastBackendGraph.kt"
-          grep -q '/api/chat/cross-window/messages' "$dogtalk/CrossWindowRepository.kt"
-          grep -q 'DefaultCrossWindowRepository' "$shell/CoastBackendGraph.kt"
-          grep -q '/api/chat/title' "$shell/ConversationTitleRemoteDataSource.kt"
-          grep -q 'backend.conversations.generateTitle' "$shell/CoastShellViewModel.kt"
-          grep -q '/api/memory/entries' "$memory/MemoryRemoteDataSource.kt"
-          grep -q '/api/memory/pockets' "$memory/MemoryRemoteDataSource.kt"
-          grep -q '/api/memory/custom-instructions' "$memory/MemoryRemoteDataSource.kt"
-          grep -q '/api/worldbook' "$memory/MemoryRemoteDataSource.kt"
-          grep -q 'backend.daily.refreshProfile()' "$shell/CoastShellViewModel.kt"
-          grep -q 'backend.daily.cachedProfile()' "$shell/CoastShellViewModel.kt"
-          grep -q 'backend.profile.setAssistantAvatar' "$shell/CoastShellViewModel.kt"
-          grep -q 'assistantAvatarDataUrl' "$shell/CoastShellViewModel.kt"
-          grep -q 'suspend fun setAssistantAvatar' "$shell/ProfileRepository.kt"
-          grep -q 'val memory: MemoryRepository get() = backend.memory' "$shell/CoastShellViewModel.kt"
-          grep -q 'val memory: MemoryRepository' "$shell/CoastBackendGraph.kt"
-          grep -q 'backend.memory.refresh(memoryConversationId)' "$shell/CoastShellViewModel.kt"
-          grep -q 'fun refreshCoast' "$shell/CoastShellViewModel.kt"
-          grep -q 'fun sendMessage(' "$shell/CoastShellViewModel.kt"
-          grep -q 'SessionRestoreResult.Offline' "$shell/CoastShellViewModel.kt"
-          grep -q 'MessageAction.Retry' "$shell/CoastShellViewModel.kt"
-          grep -q 'ChatHistoryMutations' "$shell/CoastShellViewModel.kt"
-          grep -q 'backend.chat.persistHistory' "$shell/CoastShellViewModel.kt"
-          grep -q 'val source: String = "coast"' "$remote/RemoteModels.kt"
-          grep -q 'SerialName("message_source")' "$remote/RemoteModels.kt"
-          grep -q 'source = value.source' "$shell/ConversationRepository.kt"
-          ! grep -q 'MAX_CONTEXT_MESSAGES = 16' "$chat/ChatSyncMapper.kt"
-          ! grep -q 'MAX_TURNS = 400' "$chat/ChatSyncMapper.kt"
-          grep -q 'fun contextMessages(history: RemoteHistory, targetTurnId: String, recentTurns: Int)' "$chat/ChatSyncMapper.kt"
-          grep -q 'ChatSyncMapper.contextMessages(historyWithUser, turnId, normalizedRecentTurns)' "$chat/ChatRepository.kt"
-          grep -q 'ModelUsageFooter(' "$chat/ChatTimeline.kt"
-          ! grep -q 'messageSource != "rikkahub"' "$chat/ChatSyncMapper.kt"
-          grep -q 'modelDisplayName(state.currentModel)' "$shell/CoastTopBar.kt"
-          grep -q '"RikkaHub"' "$shell/CoastDrawer.kt"
-          grep -q '还没有导入 RikkaHub 窗口' "$shell/CoastDrawer.kt"
-          ! grep -R -q 'DogtalkFixtureState' "$dogtalk"
-          ! grep -q 'GateSmallEntry("更新"' "$gate/GateScreen.kt"
-          grep -q 'GateSmallEntry("海岸信箱"' "$gate/GateScreen.kt"
-          test -f "$gate/MailboxNativeSurface.kt"
-          test -f "$gate/MailboxRepository.kt"
-          test -f "$gate/MailboxSessionStore.kt"
-          test -f "$gate/MailboxModels.kt"
-          grep -q '/api/mailbox/login' "$gate/MailboxRepository.kt"
-          grep -q '/api/mailbox/messages' "$gate/MailboxRepository.kt"
-          grep -q '/api/mailbox/memory' "$gate/MailboxRepository.kt"
-          grep -q '__Host-coast_mailbox' "$gate/MailboxSessionStore.kt"
-          grep -q 'AndroidKeyStore' "$gate/MailboxSessionStore.kt"
-          grep -q 'X-Coast-Client", "native-android-mailbox"' "$gate/MailboxRepository.kt"
-          grep -q 'MailboxNativeSurface' "$root/MainActivity.kt"
-          test ! -e "$gate/MailboxWebSurface.kt"
-          test ! -e "$gate/MailboxEntryDialog.kt"
-          test ! -e "$gate/MailboxEntryState.kt"
-          ! grep -R -q 'android.webkit' "$gate"
-          ! grep -R -q 'MailboxWebSurface' "$gate" "$root/MainActivity.kt"
-          ! grep -R -q 'AndroidKeystoreAuthStore.COOKIE_NAME' "$gate/MailboxRepository.kt"
-          ! grep -R -q '海岸信箱后续接入' "$gate"
-          grep -q 'title = "版本与更新"' "$wolf/WolfScreen.kt"
-          grep -q 'BuildConfig.VERSION_NAME' "$wolf/WolfScreen.kt"
-
-          # Context-label and turn-desk contract: all current source sections remain explicit and inspectable.
-          grep -q 'SerialName("external_tide")' "$remote/RemoteTurnContext.kt"
-          grep -q 'ifBlank { "当前消息" }' "$chat/TurnDeskMapper.kt"
-          grep -q 'ifBlank { "最近上下文" }' "$chat/TurnDeskMapper.kt"
-          grep -q 'ifBlank { "核心自定义" }' "$chat/TurnDeskMapper.kt"
-          grep -q 'ifBlank { "思维壤" }' "$chat/TurnDeskMapper.kt"
-          grep -q 'ifBlank { "相关记忆" }' "$chat/TurnDeskMapper.kt"
-          grep -q 'ifBlank { "世界书" }' "$chat/TurnDeskMapper.kt"
-          grep -q 'ifBlank { "狗话" }' "$chat/TurnDeskMapper.kt"
-          grep -q 'ifBlank { "跨窗口取信" }' "$chat/TurnDeskMapper.kt"
-          grep -q 'ifBlank { "工作台 / 工具回执" }' "$chat/TurnDeskMapper.kt"
-          grep -q 'ifBlank { "外来潮汐" }' "$chat/TurnDeskMapper.kt"
-          grep -q 'TurnDeskSectionCard' "$chat/TurnDeskSheet.kt"
-          grep -q 'mutableStateOf<Set<Int>>(emptySet())' "$chat/TurnDeskSheet.kt"
-
-          # V1 closeout polish: thought-soil cards and Snow Letter composer glyphs stay centralized.
-          grep -q '"当前"' "$chat/SoilSheet.kt"
-          grep -q '"余思"' "$chat/SoilSheet.kt"
-          grep -q '"去处"' "$chat/SoilSheet.kt"
-          grep -q '"来源 / 更新时间"' "$chat/SoilSheet.kt"
-          grep -q 'SnowLetterSurfaceRole.StatusCard' "$chat/SoilSheet.kt"
-          grep -q 'snowLetterComposerGlyphColor' "$chat/InputBar.kt"
-          grep -q 'fun snowLetterComposerGlyphColor' "$theme/SnowLetterSkins.kt"
-
-          # Theme wardrobe keeps one persisted Native owner and the original Coast default as a preset.
-          grep -q 'enum class CoastThemePreset' "$theme/CoastThemePresets.kt"
-          grep -q 'CoastDefault("默认海岸", "原始默认")' "$theme/CoastThemePresets.kt"
-          grep -q 'PurpleDreamTide("紫色梦潮", "紫蓝梦感")' "$theme/CoastThemePresets.kt"
-          grep -q 'data class CoastThemePalette' "$theme/CoastThemePresets.kt"
-          grep -q 'CoastThemePreset.entries' "$shell/ThemeWardrobeSheet.kt"
-          grep -q 'ModalBottomSheet' "$shell/ThemeWardrobeSheet.kt"
-          grep -q 'KEY_THEME_PRESET' "$wolf/WolfStore.kt"
-          grep -q 'fun setTheme(theme: CoastThemePreset)' "$wolf/WolfStore.kt"
-
-          test ! -e "$chat/LocalChatStore.kt"
-          test ! -e "$chat/LocalFurnitureOrchestrator.kt"
-          test ! -e "$network/CoastGatewayClient.kt"
-          test ! -e "$daily/DailyStore.kt"
-          test ! -e "$daily/DailyModels.kt"
-          test ! -e "$memory/MemoryStore.kt"
-          test ! -e "$memory/MemoryModels.kt"
-          test ! -e app/src/test/kotlin/com/elementeracoast/app/feature/daily/DailyLocalStoreTest.kt
-          test ! -e app/src/test/kotlin/com/elementeracoast/app/feature/memory/MemoryLocalStoreTest.kt
-          ! grep -q 'feature.daily.DailyStore' "$shell/LocalFeatureServices.kt"
-          ! grep -q 'val daily' "$shell/LocalFeatureServices.kt"
-          ! grep -q 'feature.memory.MemoryStore' "$shell/LocalFeatureServices.kt"
-          ! grep -q 'val memory' "$shell/LocalFeatureServices.kt"
-
-          if grep -Eq 'RemoteDailyProfile|cachedDailyProfile|refreshDailyProfile|getDailyProfile|putDailyProfile' "$shell/ProfileRepository.kt"; then
-            echo 'Daily profile ownership returned to ProfileRepository.'
-            exit 1
-          fi
-          if grep -Eq 'daily\.myriAvatarDataUrl\.ifBlank|profile\.myriAvatarDataUrl' "$shell/CoastShellViewModel.kt" "$chat/ChatScreen.kt"; then
-            echo 'Myri avatar ownership drifted back to Daily profile data.'
-            exit 1
-          fi
-          if grep -Eq 'backend\.profile\.(cachedDailyProfile|refreshDailyProfile)' "$shell/CoastShellViewModel.kt"; then
-            echo 'Shell bypassed DailyRepository for Daily profile data.'
-            exit 1
-          fi
-          if grep -RIE 'daily\.moments|daily\.diaries|daily\.profile\.avatar|daily\.profile\.myri-avatar|daily\.cover' "$daily" "$shell/LocalFeatureServices.kt"; then
-            echo 'Formal Daily data returned to a Native local owner.'
-            exit 1
-          fi
-          if grep -RIE '"memory\.(entries|seeds|worldbook|customInstructions)"' "$memory" "$shell"; then
-            echo 'Formal Memory data returned to retired Native local persistence keys.'
-            exit 1
-          fi
-          if grep -RIE 'MemoryStore|LocalMemoryEntry|LocalSeed|LocalWorldbookEntry|MemoryState' "$memory" "$shell/LocalFeatureServices.kt"; then
-            echo 'Retired local Memory owner or models returned.'
-            exit 1
-          fi
-          if grep -RIE 'sendFakeMessage|fakeChunks|local-mock|fake generation|fake generation' \
-            "$root/MainActivity.kt" "$shell" "$chat"; then
-            echo 'Retired fake chat/generation path returned.'
-            exit 1
-          fi
-          if grep -RIE 'main-luna|main-o3|main-55t' "$root/core/model" "$shell" "$chat"; then
-            echo 'Hard-coded fake conversations returned.'
-            exit 1
-          fi
-          if grep -RIE 'Authorization:|Bearer [A-Za-z0-9_-]{12,}|OPENROUTER_API_KEY|COAST_SESSION_SECRET|COAST_PASSWORD_HASH' app/src/main; then
-            echo 'A backend secret or provider credential appears to be embedded in Native source.'
-            exit 1
-          fi
-          if grep -RIE 'println\(.*(Cookie|Authorization)|Log\.[divew].*(Cookie|Authorization)' app/src/main/kotlin; then
-            echo 'Sensitive auth logging found.'
-            exit 1
-          fi
-          if grep -R 'https://app.elementeracoast.com' app/src/main/kotlin; then
-            echo 'Coast base URL must stay centralized in BuildConfig, not Kotlin source.'
-            exit 1
-          fi
-          if find app/src -type f \( -name '*.ts' -o -name '*.tsx' -o -name 'package.json' \) | grep -q .; then
-            echo 'TypeScript/React material found in Native source.'
-            exit 1
-          fi
-          if find app/src/main/kotlin -type d | grep -Ei '/(legacy|compat|bridge|temp|misc)(/|$)'; then
-            echo 'Forbidden legacy/compat/bridge/temp/misc source directory found.'
-            exit 1
-          fi
-          if find app/src/main/kotlin -type f | grep -Ei '/[^/]*(legacy|compat|bridge|temp|misc)[^/]*\.kt$'; then
-            echo 'Forbidden legacy/compat/bridge/temp/misc Kotlin file found.'
+            echo 'Stable signing is required for release.' >&2
             exit 1
           fi
 
-      - name: Verify public repository hygiene
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          # Reject common real credential/key formats. Variable names such as
-          # COAST_ANDROID_KEYSTORE_PASSWORD are allowed; credential values are not.
-          secret_pattern='-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|(^|[^A-Za-z0-9_])(ghp_|github_pat_)[A-Za-z0-9_]{20,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[pbar]-[A-Za-z0-9-]{20,}|https?://[^[:space:]/:@]+:[^[:space:]/@]+@'
-          if git grep -I -n -E -- "$secret_pattern" -- .; then
-            echo 'A credential-like literal was found in tracked repository text.'
-            exit 1
-          fi
-
-          # Sensitive signing material must never be tracked.
-          if git ls-files | grep -Ei '(^|/)(\.env($|\.)|.*\.(jks|keystore|p12|pfx|pem|key)$|service[-_]?account.*\.json$)'; then
-            echo 'A secret-bearing file type is tracked by git.'
-            exit 1
-          fi
+      - name: Verify Native single-source structure and public hygiene
+        run: bash scripts/ci/verify-native-structure.sh
 
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
@@ -361,6 +103,7 @@ jobs:
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Sign and verify distributable APK
+        if: github.event_name == 'push' && github.ref_name == 'main'
         shell: bash
         run: |
           set -euo pipefail
@@ -370,7 +113,7 @@ jobs:
 
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
           test -n "$sdk_root"
-          build_tools_dir=$(find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          build_tools_dir="$sdk_root/build-tools/37.0.0"
           apksigner="$build_tools_dir/apksigner"
           test -x "$apksigner"
 
@@ -396,6 +139,7 @@ jobs:
           unzip -Z1 "$apk" | grep -Eq '^META-INF/.*\.(SF|RSA|DSA|EC)$'
 
       - name: Stage signed APK receipts
+        if: github.event_name == 'push' && github.ref_name == 'main'
         shell: bash
         run: |
           set -euo pipefail
@@ -409,8 +153,14 @@ jobs:
           printf 'stable_signing=true\nsignature_verified=true\nv1_signature_file=true\n' > artifact/BUILD_INFO.txt
           printf 'versionName=%s\nversionCode=%s\napplicationId=com.elementeracoast.app\n' "$COAST_VERSION_NAME" "$COAST_VERSION_CODE" >> artifact/BUILD_INFO.txt
 
+      - name: Verify signed APK and update continuity
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/verify-release-signer.sh "artifact/CoastGPT-native-${COAST_VERSION_NAME}-debug.apk"
+
       - name: Publish closeout APK as prerelease asset
-        if: github.event_name == 'push' && (github.ref_name == 'main' || (github.ref_name == 'coast-v1-final-closeout' && contains(github.event.head_commit.message, '[apk-release]')))
+        if: github.event_name == 'push' && github.ref_name == 'main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -423,31 +173,9 @@ jobs:
           if [[ -s "docs/release-notes/${COAST_VERSION_NAME}.md" ]]; then
             notes="$(cat "docs/release-notes/${COAST_VERSION_NAME}.md")"
           fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            # Keep already published version bytes immutable. Repair legacy receipts
-            # only after checking the original APK digest and build identity.
-            receipt_dir=$(mktemp -d)
-            trap 'rm -rf "$receipt_dir"' EXIT
-            name=$(basename "$apk")
-            gh release download "$tag" --pattern "$name" --pattern SHA256SUMS.txt --pattern BUILD_INFO.txt --dir "$receipt_dir"
-            cmp artifact/BUILD_INFO.txt "$receipt_dir/BUILD_INFO.txt"
-            published_sha=$(sha256sum "$receipt_dir/$name" | cut -d' ' -f1)
-            api_sha=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq ".assets[] | select(.name == \"$name\") | .digest")
-            [[ "$api_sha" == "sha256:$published_sha" ]]
-            old_receipt=$(cat "$receipt_dir/SHA256SUMS.txt")
-            [[ "$old_receipt" == "$published_sha  artifact/$name" || "$old_receipt" == "$published_sha  $name" ]]
-            verify_output=$("$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$receipt_dir/$name")
-            grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$verify_output"
-            grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' <<<"$verify_output"
-            (cd "$receipt_dir" && sha256sum "$name" > SHA256SUMS.txt && sha256sum --check SHA256SUMS.txt)
-            if [[ "$old_receipt" != "$published_sha  $name" ]]; then
-              gh release upload "$tag" "$receipt_dir/SHA256SUMS.txt" --clobber
-            fi
-            echo "Existing APK left unchanged; canonical checksum verified."
-          else
-            gh release create "$tag" "$apk" artifact/SHA256SUMS.txt artifact/BUILD_INFO.txt \
-              --target "$GITHUB_SHA" \
-              --title "$title" \
-              --notes "$notes" \
-              --prerelease
-          fi
+          bash scripts/ci/assert-release-unused.sh "$tag"
+          gh release create "$tag" "$apk" artifact/SHA256SUMS.txt artifact/BUILD_INFO.txt \
+            --target "$GITHUB_SHA" \
+            --title "$title" \
+            --notes "$notes" \
+            --prerelease

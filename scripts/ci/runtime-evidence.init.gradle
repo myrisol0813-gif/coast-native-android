@@ -1,0 +1,19 @@
+// Read the exact normal product runtime artifacts; never print local file paths.
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    app.tasks.register('coastRuntimeEvidence') {
+        doLast {
+            def target = new File(System.getenv('RUNNER_TEMP'), 'runtime-artifacts.tsv')
+            def artifacts = app.configurations.getByName('debugRuntimeClasspath').resolvedConfiguration.resolvedArtifacts
+            assert !artifacts.empty
+            target.withWriter('UTF-8') { out ->
+                artifacts.each { a ->
+                    def id = a.moduleVersion.id
+                    def fields = [id.group, id.name, id.version, a.name, a.type, a.extension, a.classifier ?: '', a.file.absolutePath]
+                    assert fields.every { it != null && !it.contains('\t') && !it.contains('\n') }
+                    out.writeLine(fields.join('\t'))
+                }
+            }
+        }
+    }
+}
