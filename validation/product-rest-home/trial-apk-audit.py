@@ -3,6 +3,7 @@
 import hashlib, json, re, subprocess, sys, zipfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
+from trial_signature import SignatureError, verify_apk
 
 apk, abi, analyzer, signer, nm, readelf, expected_cert, temp, master_root, aapt, merge_report=sys.argv[1:]
 package="com.elementeracoast.app.resthometrial"
@@ -94,9 +95,26 @@ badging=subprocess.check_output([aapt,"dump","badging",apk],text=True)
 launchables=re.findall(r"^launchable-activity: name='([^']+)'",badging,re.M)
 assert len(launchables)==1 and canonical(launchables[0])==launcher, "aapt launcher mismatch"
 print("OFFLINE_TRIAL_ENTRY_ISOLATION_OK exported=1 launcher="+launcher+" aaptMatch=true",flush=True)
-cert=subprocess.check_output([signer,"verify","--print-certs",apk],text=True)
-actual=re.search(r"Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]+)",cert)
-assert actual and actual.group(1).lower()==expected_cert.lower() and "Signer #2" not in cert
+try:
+    actual=verify_apk(signer,apk,expected_cert)
+except SignatureError as e:
+    print("OFFLINE_TRIAL_SIGNATURE_REJECT abi="+abi+" reason="+e.reason+
+          (" "+e.detail if e.detail else ""),flush=True)
+    raise
+print("OFFLINE_TRIAL_SIGNATURE_OK abi="+abi+" signerCount=1 certificateSha256="+actual,flush=True)
+# Real negative control: the independently built normal debug specimen is
+# cryptographically valid but MUST NOT be accepted under the trial key.
+normal=Path(temp)/"normal.apk"
+assert normal.is_file(), "missing normal signing negative control"
+try:
+    verify_apk(signer,str(normal),expected_cert)
+except SignatureError as e:
+    if e.reason!="digest_mismatch":
+        print("OFFLINE_TRIAL_NEGATIVE_CONTROL_REJECT reason="+e.reason,flush=True)
+        raise
+    print("OFFLINE_TRIAL_SIGNATURE_NEGATIVE_OK normalCertificateRejected=true "+e.detail,flush=True)
+else:
+    raise AssertionError("normal signing certificate equals trial certificate")
 with zipfile.ZipFile(apk) as z:
     names=set(z.namelist())
     libs={x.split("/")[1] for x in names if x.startswith("lib/") and x.endswith(".so")}

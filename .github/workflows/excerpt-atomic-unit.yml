@@ -25,6 +25,9 @@ jobs:
       - name: Prepare pinned NDK
         run: |
           if [ ! -d "$ANDROID_HOME/ndk/27.2.12479018" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"; fi
+      - name: Verify fail-closed trial signature parser
+        working-directory: validation/product-rest-home
+        run: python3 -m unittest -v test_trial_signature
       - name: Run existing Native debug unit tests (synthetic data, no signing or publication)
         env:
           COAST_SYNTHETIC_ZIP_OUT: ${{ runner.temp }}/synthetic-native-portrait.zip
@@ -68,6 +71,8 @@ jobs:
           gradle :app:assembleDebug --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64
           cp "$(find app/build/outputs/apk/debug -name '*.apk' -type f)" "$RUNNER_TEMP/resthome/normal.apk"
           keytool -genkeypair -keystore "$RUNNER_TEMP/resthome/trial.jks" -storepass android -keypass android -alias resthome-trial -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=Offline Rest Home Test' >/dev/null 2>&1
+          keytool -exportcert -keystore "$RUNNER_TEMP/resthome/trial.jks" -storepass android -alias resthome-trial -file "$RUNNER_TEMP/resthome/trial-cert.der" >/dev/null 2>&1
+          test -s "$RUNNER_TEMP/resthome/trial-cert.der"
           export COAST_TRIAL_KEYSTORE_PATH="$RUNNER_TEMP/resthome/trial.jks"
           gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace -PcoastOfflineTrial=true -PcoastRestHomeAbis=x86_64
           cp "$(find app/build/outputs/apk/debug -name '*.apk' -type f)" "$RUNNER_TEMP/resthome/trial-x86.apk"
