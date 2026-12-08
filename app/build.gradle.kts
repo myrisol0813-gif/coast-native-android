@@ -33,8 +33,15 @@ val chillHuoSongVersion = "HuoSongv1.000"
 val chillHuoSongZipUrl = "https://github.com/Warren2060/ChillMovableType/releases/download/$chillHuoSongVersion/ChillHuoSong_F.zip"
 val chillHuoSongTarget = layout.projectDirectory.file("src/main/res/font/chill_huo_song_regular.ttf")
 
+// Explicit, debug-only offline trial; normal and regression defaults stay unchanged.
+val offlineTrial = providers.gradleProperty("coastOfflineTrial").map { it == "true" }.orElse(false)
 val restHomeValidation = providers.gradleProperty("coastRestHomeValidation").map { it == "true" }.orElse(false)
 val restHomeAbis = providers.gradleProperty("coastRestHomeAbis").orElse("arm64-v8a,x86_64")
+if (offlineTrial.get()) {
+    check(!restHomeValidation.get() && !stableSigningConfigured) { "Trial and product validation/stable signing are mutually exclusive." }
+    check(restHomeAbis.get() in setOf("arm64-v8a", "x86_64")) { "Trial requires one explicit ABI." }
+}
+val trialNoticeAssets = layout.buildDirectory.dir("generated/offline-trial-notices")
 
 android {
     namespace = "com.elementeracoast.app"
@@ -47,14 +54,24 @@ android {
         targetSdk = 34
         versionCode = 152
         versionName = "0.1.150"
-        buildConfigField("String", "COAST_API_BASE_URL", "\"https://app.elementeracoast.com\"")
+        buildConfigField("boolean", "REST_HOME_OFFLINE_TRIAL", offlineTrial.get().toString())
+        buildConfigField("String", "COAST_API_BASE_URL", if(offlineTrial.get()) "\"https://offline.invalid\"" else "\"https://app.elementeracoast.com\"")
+        if(offlineTrial.get()) ndk { abiFilters.add(restHomeAbis.get()) }
         // Feature availability is on; each window must still explicitly authorize execution.
         // Build overrides remain available for diagnostic or restricted distributions.
-        buildConfigField("boolean", "LOCAL_DREAM_EXECUTION_ENABLED", providers.gradleProperty("COAST_LOCAL_DREAM_EXECUTION_ENABLED").orElse("true").map { it.equals("true",ignoreCase=true) }.get().toString())
-        buildConfigField("boolean", "LOCAL_DREAM_PLAN_EXECUTION_ENABLED", providers.gradleProperty("COAST_LOCAL_DREAM_PLAN_EXECUTION_ENABLED").orElse("true").map { it.equals("true",ignoreCase=true) }.get().toString())
+        buildConfigField("boolean", "LOCAL_DREAM_EXECUTION_ENABLED", (!offlineTrial.get() && providers.gradleProperty("COAST_LOCAL_DREAM_EXECUTION_ENABLED").orElse("true").map { it.equals("true",ignoreCase=true) }.get()).toString())
+        buildConfigField("boolean", "LOCAL_DREAM_PLAN_EXECUTION_ENABLED", (!offlineTrial.get() && providers.gradleProperty("COAST_LOCAL_DREAM_PLAN_EXECUTION_ENABLED").orElse("true").map { it.equals("true",ignoreCase=true) }.get()).toString())
     }
 
     signingConfigs {
+        if(offlineTrial.get()){
+            create("restHomeTrial"){
+                storeFile=file(requireNotNull(providers.environmentVariable("COAST_TRIAL_KEYSTORE_PATH").orNull){"Dedicated trial test key required."})
+                storePassword="android"
+                keyAlias="resthome-trial"
+                keyPassword="android"
+            }
+        }
         if (stableSigningConfigured) {
             create("coastStable") {
                 storeFile = file(signingPath.get())
@@ -67,6 +84,10 @@ android {
 
     buildTypes {
         debug {
+            if(offlineTrial.get()){
+                applicationIdSuffix=".resthometrial"
+                signingConfig=signingConfigs.getByName("restHomeTrial")
+            }
             if (restHomeValidation.get()) {
                 check(!stableSigningConfigured) { "Isolated validation cannot use stable signing." }
                 applicationIdSuffix = ".resthomevalidation"
@@ -81,6 +102,12 @@ android {
         }
     }
 
+    if(offlineTrial.get()){
+        sourceSets.getByName("debug").manifest.srcFile("src/offlineTrial/AndroidManifest.xml")
+        sourceSets.getByName("debug").java.srcDir("src/offlineTrial/kotlin")
+        sourceSets.getByName("debug").assets.srcDir("src/offlineTrial/assets")
+        sourceSets.getByName("debug").assets.srcDir(trialNoticeAssets)
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -96,6 +123,10 @@ android {
         jniLibs.useLegacyPackaging = true
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/DEPENDENCIES")
     }
+}
+
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
+    if(offlineTrial.get()) it.enable=false
 }
 
 fun sha256(file: File): String = MessageDigest.getInstance("SHA-256")
@@ -247,9 +278,12 @@ val prepareCoastEmbedding by tasks.registering {
         }
     }
 }
-android.sourceSets.getByName("main").assets.srcDir(coastEmbeddingAssets)
-tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach {
-    dependsOn(prepareCoastEmbedding)
+// Trial has no chat/memory inference entry point and does not package model weights.
+if(!offlineTrial.get()){
+    android.sourceSets.getByName("main").assets.srcDir(coastEmbeddingAssets)
+    tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach {
+        dependsOn(prepareCoastEmbedding)
+    }
 }
 
 val restHomeRust = layout.projectDirectory.dir("src/main/resthome-rust")
@@ -266,4 +300,28 @@ val prepareRestHomeNative by tasks.registering(Exec::class) {
 android.sourceSets.getByName("main").jniLibs.srcDir(restHomeJni)
 tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach {
     dependsOn(prepareRestHomeNative)
+}
+
+if(offlineTrial.get()){
+    // Generate private-build notice evidence from the exact locked Rust and resolved
+    // Android runtime archives. No APK or dependency bytes are written to CI logs.
+    val prepareTrialNotices by tasks.registering {
+        dependsOn(prepareRestHomeNative)
+        outputs.dir(trialNoticeAssets)
+        outputs.upToDateWhen { false }
+        doLast {
+            val artifacts=configurations.getByName("debugRuntimeClasspath").resolvedConfiguration.resolvedArtifacts
+            val list=layout.buildDirectory.file("offline-trial-dependencies.tsv").get().asFile
+            list.parentFile.mkdirs()
+            list.writeText(artifacts.sortedBy { it.moduleVersion.id.toString() }.joinToString("\n"){a->
+                a.moduleVersion.id.toString()+"\t"+a.file.absolutePath
+            })
+            project.exec {
+                commandLine("python3",rootProject.file("validation/product-rest-home/trial-notices.py").absolutePath,
+                    rootProject.projectDir.absolutePath,trialNoticeAssets.get().asFile.absolutePath,list.absolutePath,
+                    gradle.gradleUserHomeDir.absolutePath)
+            }
+        }
+    }
+    tasks.matching { it.name=="preDebugBuild" }.configureEach { dependsOn(prepareTrialNotices) }
 }

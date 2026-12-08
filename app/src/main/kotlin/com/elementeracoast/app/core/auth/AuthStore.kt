@@ -1,6 +1,7 @@
 package com.elementeracoast.app.core.auth
 
 import android.content.Context
+import com.elementeracoast.app.BuildConfig
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -29,6 +30,7 @@ class AndroidKeystoreAuthStore(context: Context) : AuthStore {
         .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     override fun load(): AuthSession? {
+        if(BuildConfig.REST_HOME_OFFLINE_TRIAL)return null
         val encoded = preferences.getString(KEY_SESSION, null) ?: return null
         return runCatching {
             val payload = Base64.decode(encoded, Base64.NO_WRAP)
@@ -51,6 +53,7 @@ class AndroidKeystoreAuthStore(context: Context) : AuthStore {
     }
 
     override fun save(session: AuthSession) {
+        check(!BuildConfig.REST_HOME_OFFLINE_TRIAL){"Login unavailable in offline trial."}
         require(session.cookieHeader.startsWith("$COOKIE_NAME="))
         val plaintext = "${session.expiresAtEpochSeconds}\n${session.cookieHeader}"
             .toByteArray(StandardCharsets.UTF_8)

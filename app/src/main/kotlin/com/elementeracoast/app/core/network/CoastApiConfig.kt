@@ -5,6 +5,7 @@ import com.elementeracoast.app.core.local.NativeWorkspace
 import com.elementeracoast.app.core.local.LocalCoastTransport
 
 data class CoastApiConfig(val baseUrl: String, val localTransport: LocalCoastTransport? = null) {
+    init { check(!BuildConfig.REST_HOME_OFFLINE_TRIAL) { "Network API unavailable in offline trial." } }
     val normalizedBaseUrl: String = baseUrl.trimEnd('/')
     val origin: String = normalizedBaseUrl
     fun url(path: String): String = "$normalizedBaseUrl/${path.trimStart('/')}"

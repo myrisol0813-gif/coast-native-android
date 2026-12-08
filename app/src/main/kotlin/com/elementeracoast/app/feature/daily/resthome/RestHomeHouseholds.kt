@@ -1,6 +1,9 @@
 package com.elementeracoast.app.feature.daily.resthome
 
 import android.content.Context
+import com.elementeracoast.app.BuildConfig
+import com.elementeracoast.app.core.local.FileLocalPersistence
+import java.io.File
 import com.elementeracoast.app.core.auth.AndroidKeystoreAuthStore
 import com.elementeracoast.app.core.local.LocalPersistence
 import com.elementeracoast.app.core.local.NativeWorkspace
@@ -43,6 +46,10 @@ internal class RestHomeHouseholds(private val catalog:RestHomeContract.Catalog,
         const val KEY="rest-home-owner"
         fun production(context:Context,catalog:RestHomeContract.Catalog):RestHomeHouseholds{
             val app=context.applicationContext
+            if(BuildConfig.REST_HOME_OFFLINE_TRIAL){
+                check(app.packageName=="com.elementeracoast.app.resthometrial")
+                return RestHomeHouseholds(catalog,FileLocalPersistence(File(app.noBackupFilesDir,"rest-home-trial-v1")),null)
+            }
             val config=CoastApiConfig.production()
             return if(config.localTransport!=null)RestHomeHouseholds(catalog,NativeWorkspace.persistence(app),null)
             else RestHomeHouseholds(catalog,null,CoastApiClient(config,CoastHttpClient(config,AndroidKeystoreAuthStore(app)).client))

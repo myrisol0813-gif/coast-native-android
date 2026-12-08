@@ -59,6 +59,20 @@ jobs:
             grep -q "Java_com_elementeracoast_app_feature_daily_resthome_NativeRaster_${symbol}$" "$RUNNER_TEMP/resthome-symbols.txt"
           done
           echo PRODUCT_REST_HOME_JNI_SYMBOLS_OK
+      - name: Build independent offline trial and non-launched normal coexistence specimen
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/resthome"
+          cp "$(find app/build/outputs/apk/debug -name '*.apk' -type f)" "$RUNNER_TEMP/resthome/regression.apk"
+          cp "$(find app/build/outputs/apk/androidTest/debug -name '*.apk' -type f)" "$RUNNER_TEMP/resthome/regression-test.apk"
+          gradle :app:assembleDebug --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64
+          cp "$(find app/build/outputs/apk/debug -name '*.apk' -type f)" "$RUNNER_TEMP/resthome/normal.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/resthome/trial.jks" -storepass android -keypass android -alias resthome-trial -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=Offline Rest Home Test' >/dev/null 2>&1
+          export COAST_TRIAL_KEYSTORE_PATH="$RUNNER_TEMP/resthome/trial.jks"
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace -PcoastOfflineTrial=true -PcoastRestHomeAbis=x86_64
+          cp "$(find app/build/outputs/apk/debug -name '*.apk' -type f)" "$RUNNER_TEMP/resthome/trial-x86.apk"
+          cp "$(find app/build/outputs/apk/androidTest/debug -name '*.apk' -type f)" "$RUNNER_TEMP/resthome/trial-test.apk"
+          bash validation/product-rest-home/trial-audit.sh "$RUNNER_TEMP/resthome/trial-x86.apk" x86_64 "$RUNNER_TEMP/resthome"
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -77,10 +91,33 @@ jobs:
             adb shell svc data disable;
             adb shell wm size 720x1280;
             adb shell wm density 320;
-            adb install -r "$(find app/build/outputs/apk/debug -name '*.apk' -type f)";
-            adb install -r "$(find app/build/outputs/apk/androidTest/debug -name '*.apk' -type f)";
+            adb install -r "$RUNNER_TEMP/resthome/regression.apk";
+            adb install -r "$RUNNER_TEMP/resthome/regression-test.apk";
             result="$(adb shell am instrument -w -r -e class com.elementeracoast.app.feature.daily.resthome.ProductRestHomeDeviceTest com.elementeracoast.app.resthomevalidation.test/androidx.test.runner.AndroidJUnitRunner)";
             printf '%s\n' "$result";
             printf '%s\n' "$result" | grep -F 'OK (1 test)';
             printf '%s\n' "$result" | grep -F 'PRODUCT_REST_HOME_THREE_ROOMS_OK';
+            if printf '%s\n' "$result" | grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed'; then exit 1; fi;
+            adb install "$RUNNER_TEMP/resthome/normal.apk";
+            adb install "$RUNNER_TEMP/resthome/trial-x86.apk";
+            adb install "$RUNNER_TEMP/resthome/trial-test.apk";
+            normal_uid="$(adb shell cmd package list packages -U com.elementeracoast.app | tr -d '\r' | grep '^package:com.elementeracoast.app uid:' | cut -d: -f3)";
+            trial_uid="$(adb shell cmd package list packages -U com.elementeracoast.app.resthometrial | tr -d '\r' | grep '^package:com.elementeracoast.app.resthometrial uid:' | cut -d: -f3)";
+            test -n "$normal_uid" && test -n "$trial_uid" && test "$normal_uid" != "$trial_uid";
+            echo OFFLINE_TRIAL_COINSTALL_OK;
+            result="$(adb shell am instrument -w -r -e class com.elementeracoast.app.feature.daily.resthome.OfflineTrialDeviceTest com.elementeracoast.app.resthometrial.test/androidx.test.runner.AndroidJUnitRunner)";
+            printf '%s\n' "$result";
+            printf '%s\n' "$result" | grep -F 'OK (1 test)';
+            printf '%s\n' "$result" | grep -F 'OFFLINE_TRIAL_ORDINARY_LAUNCH_OK';
             if printf '%s\n' "$result" | grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed'; then exit 1; fi
+      - name: Build ARM64 offline trial and inspect actual APK (no upload)
+        run: |
+          set -euo pipefail
+          export COAST_TRIAL_KEYSTORE_PATH="$RUNNER_TEMP/resthome/trial.jks"
+          gradle :app:assembleDebug --no-daemon --stacktrace -PcoastOfflineTrial=true -PcoastRestHomeAbis=arm64-v8a
+          bash validation/product-rest-home/trial-audit.sh "$(find app/build/outputs/apk/debug -name '*.apk' -type f)" arm64-v8a "$RUNNER_TEMP/resthome"
+          echo OFFLINE_TRIAL_ARM64_BUILD_INSPECTED_NOT_DEVICE_TESTED
+      - name: Remove temporary trial APKs and test key
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/resthome" app/build/outputs/apk
