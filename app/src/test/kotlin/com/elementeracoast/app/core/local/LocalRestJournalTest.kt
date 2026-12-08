@@ -14,6 +14,11 @@ class LocalRestJournalTest{
     private val histories=mutableMapOf<String,RemoteHistory>()
     init{
         cache.putConversations(listOf(RemoteConversation("a","Fixture A"),RemoteConversation("b","Fixture B",roomType="radio"),RemoteConversation("l","Fixture Lighthouse",roomType="lighthouse")))
+        // All listed windows own a real (possibly empty) history before export.
+        for(cid in listOf("a","b","l")){
+            val h=RemoteHistory(conversationId=cid,contextSettings=ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true))
+            histories[cid]=h;cache.putHistory(cid,h)
+        }
     }
     private fun begin(cid:String,tid:String,intent:RemoteRestHomeIntent?=null):LocalToolSession{
         val h=histories[cid]?:RemoteHistory(conversationId=cid,contextSettings=ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true))
