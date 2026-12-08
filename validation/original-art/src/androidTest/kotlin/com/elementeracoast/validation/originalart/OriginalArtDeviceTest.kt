@@ -51,17 +51,35 @@ class OriginalArtDeviceTest {
         val list=JSONObject(bytes("manifest.json").decodeToString()).getJSONArray("layers")
         val layers=mutableListOf<ArtLayer>();val failures=mutableListOf<String>()
         val timings=mutableListOf<Double>();var filterNative=0.0;var filterBrowser=0.0
+        assertEquals("environment",list.getJSONObject(0).getString("id"))
+        // Replay the failed first layer via both input paths using the same
+        // instrumented device and native engine. The legacy result is evidence,
+        // not a fallback; only the new pipeline can satisfy the visual gate.
+        val first=list.getJSONObject(0)
+        val firstRaw=bytes("0.svg").decodeToString()
+        val oldResult=NativeRaster.diagnostic(firstRaw,first.getString("part"),first.getInt("width"),first.getInt("height"),true)
+        val rawResult=NativeRaster.diagnostic(firstRaw,first.getString("part"),first.getInt("width"),first.getInt("height"),false)
+        receipt("ORIGINAL_ART_REPRO id=environment legacy="+oldResult+" raw="+rawResult)
         for(i in 0 until list.length()){
             val item=list.getJSONObject(i);val id=item.getString("id");val w=item.getInt("width");val h=item.getInt("height")
             val raw=bytes(i.toString()+".svg").decodeToString();val part=item.getString("part")
             val start=SystemClock.elapsedRealtimeNanos()
-            val actual=NativeRaster.draw(raw,part,w,h)
+            receipt("ORIGINAL_ART_BEGIN id="+id+" part="+part+" px="+w+"x"+h)
+            val actual=try{NativeRaster.draw(raw,part,w,h)}catch(e:Exception){
+                val category=e.message?.takeIf{Regex("[A-Z][A-Z0-9_]{2,64}").matches(it)}?:"RASTER_"+e.javaClass.simpleName
+                receipt("ORIGINAL_ART_FAILURE id="+id+" part="+part+" category="+category)
+                throw AssertionError("original art raster failed: "+id+"/"+part+" "+category)
+            }
             val elapsed=(SystemClock.elapsedRealtimeNanos()-start)/1e6;timings.add(elapsed)
             val expected=bitmap(i.toString()+".png");val delta=difference(actual,expected)
             receipt("ORIGINAL_ART_LAYER id="+id+" part="+part+" px="+w+"x"+h+" mae="+delta.mae+" high="+delta.high+" alphaMae="+delta.alphaMae+" foreground="+delta.count+" rasterMs="+elapsed)
             if(delta.mae>8.0||delta.high>.10||delta.alphaMae>8.0)failures.add(id+"/"+part)
             if(i==0){
-                val noFilter=NativeRaster.draw(raw,part,w,h,false)
+                val noFilter=try{NativeRaster.draw(raw,part,w,h,false)}catch(e:Exception){
+                    val category=e.message?.takeIf{Regex("[A-Z][A-Z0-9_]{2,64}").matches(it)}?:"RASTER_"+e.javaClass.simpleName
+                    receipt("ORIGINAL_ART_FAILURE id="+id+" part="+part+" control=unfiltered category="+category)
+                    throw AssertionError("filter control failed: "+category)
+                }
                 filterNative=difference(actual,noFilter).mae;filterBrowser=difference(expected,bitmap("unfiltered.png")).mae
                 noFilter.recycle();receipt("ORIGINAL_ART_FILTER_CONTROL nativeMae="+filterNative+" browserMae="+filterBrowser)
             }

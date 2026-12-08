@@ -2,7 +2,10 @@ package com.elementeracoast.validation.originalart
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import org.w3c.dom.Document
 import org.w3c.dom.Element
+import org.xml.sax.SAXParseException
+import org.xml.sax.helpers.DefaultHandler
 import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
 import java.io.StringWriter
@@ -16,9 +19,21 @@ internal object NativeRaster {
     init { System.loadLibrary("coast_original_art") }
     private external fun renderPng(input:ByteArray,width:Int,height:Int):ByteArray
     fun draw(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Bitmap {
-        val prepared=prepare(source,part,width,height,filters)
+        val prepared=try { prepare(source,part,width,height,filters) }
+        catch(e:Exception){throw IllegalArgumentException("PREPARE_"+e.javaClass.simpleName)}
         val png=renderPng(prepared.encodeToByteArray(),width,height)
-        return requireNotNull(BitmapFactory.decodeByteArray(png,0,png.size))
+        return requireNotNull(BitmapFactory.decodeByteArray(png,0,png.size)){"ANDROID_PNG_DECODE"}
+    }
+    /** Isolated comparison of the former transformer and original source on the same device.
+     * Return only allowlisted stage codes; never XML or exception details. */
+    fun diagnostic(source:String,part:String,width:Int,height:Int,legacy:Boolean):String {
+        return try{
+            val svg=if(legacy)legacySerialize(prepareDocument(source,part,width,height,true))else source
+            val bytes=renderPng(svg.encodeToByteArray(),width,height)
+            if(bytes.isEmpty())"JNI_OUTPUT_EMPTY"else "OK"
+        }catch(e:Exception){
+            e.message?.takeIf{Regex("[A-Z][A-Z0-9_]{2,64}").matches(it)}?:"DIAGNOSTIC_"+e.javaClass.simpleName
+        }
     }
     private fun elements(n:Element):List<Element> = listOf(n)+(0 until n.childNodes.length)
         .mapNotNull{n.childNodes.item(it) as? Element}.flatMap(::elements)
@@ -90,12 +105,20 @@ internal object NativeRaster {
         }
         return "translate("+xy[0]+" "+xy[1]+") "+body+" translate("+(-xy[0])+" "+(-xy[1])+")"
     }
-    fun prepare(source:String,part:String,width:Int,height:Int,filters:Boolean=true):String {
+    fun prepare(source:String,part:String,width:Int,height:Int,filters:Boolean=true):String =
+        serializeSvg(prepareDocument(source,part,width,height,filters))
+
+    private fun prepareDocument(source:String,part:String,width:Int,height:Int,filters:Boolean):Document {
         require(source.length<=512000&&width in 1..2048&&height in 1..2048)
         require(!Regex("<!DOCTYPE|<!ENTITY|@import",RegexOption.IGNORE_CASE).containsMatchIn(source))
         require(Regex("url\\(([^)]+)\\)",RegexOption.IGNORE_CASE).findAll(source).all{it.groupValues[1].trim().trim('"','\'').startsWith("#")})
         val factory=DocumentBuilderFactory.newInstance().apply{isNamespaceAware=true;isExpandEntityReferences=false}
-        val doc=factory.newDocumentBuilder().parse(ByteArrayInputStream(source.encodeToByteArray()))
+        val builder=factory.newDocumentBuilder()
+        builder.setErrorHandler(object:DefaultHandler(){
+            override fun error(e:SAXParseException){throw e}
+            override fun fatalError(e:SAXParseException){throw e}
+        })
+        val doc=builder.parse(ByteArrayInputStream(source.encodeToByteArray()))
         val svg=doc.documentElement
         require(svg.localName=="svg"&&svg.namespaceURI=="http://www.w3.org/2000/svg")
         for(e in elements(svg)){
@@ -143,6 +166,69 @@ internal object NativeRaster {
             e.removeAttribute("style")
         }
         svg.setAttribute("width",width.toString());svg.setAttribute("height",height.toString())
-        return StringWriter().also{TransformerFactory.newInstance().newTransformer().transform(DOMSource(doc),StreamResult(it))}.toString()
+        return doc
+    }
+
+    private fun legacySerialize(doc:Document):String =
+        StringWriter().also{TransformerFactory.newInstance().newTransformer().transform(DOMSource(doc),StreamResult(it))}.toString()
+
+    /** The approved subset has only SVG elements and local references. Emit the
+     * validated DOM directly, retaining qualified attributes and namespaces,
+     * without platform transformer namespace fixup or encoding declarations.
+     * The source master and every drawing attribute remain unchanged. */
+    private fun serializeSvg(doc:Document):String {
+        val namespace="http://www.w3.org/2000/svg"
+        val xmlns="http://www.w3.org/2000/xmlns/"
+        val xml="http://www.w3.org/XML/1998/namespace"
+        val xlink="http://www.w3.org/1999/xlink"
+        val root=doc.documentElement
+        require(root.nodeName=="svg"&&root.namespaceURI==namespace)
+        val out=StringBuilder()
+        fun escape(s:String,attribute:Boolean){
+            for(c in s)when(c){
+                '&'->out.append("&amp;")
+                '<'->out.append("&lt;")
+                '>'->out.append("&gt;")
+                '"'->if(attribute)out.append("&quot;")else out.append(c)
+                '\r'->out.append("&#13;")
+                '\n'->if(attribute)out.append("&#10;")else out.append(c)
+                '\t'->if(attribute)out.append("&#9;")else out.append(c)
+                else->out.append(c)
+            }
+        }
+        fun emit(e:Element){
+            require(e.namespaceURI==namespace&&e.prefix.isNullOrEmpty()){"SVG_ELEMENT_NAMESPACE"}
+            require(Regex("[A-Za-z_][A-Za-z0-9_.-]*").matches(e.nodeName))
+            out.append('<').append(e.nodeName)
+            // Declare SVG exactly once at the root. Any nested redundant SVG
+            // declarations are semantically identical; xlink and xml prefixes
+            // are explicitly supported. No foreign namespace is accepted.
+            if(e===root)out.append(" xmlns=\"").append(namespace).append("\" xmlns:xlink=\"").append(xlink).append('"')
+            for(i in 0 until e.attributes.length){
+                val a=e.attributes.item(i);val name=a.nodeName
+                if(name=="xmlns"){require(a.nodeValue==namespace);continue}
+                if(name=="xmlns:xlink"){require(a.nodeValue==xlink);continue}
+                if(name=="xmlns:xml"){require(a.nodeValue==xml);continue}
+                require(a.namespaceURI!=xmlns&&
+                    (a.namespaceURI.isNullOrEmpty()&&!name.contains(':')||
+                     a.namespaceURI==xlink&&name.startsWith("xlink:")||
+                     a.namespaceURI==xml&&name.startsWith("xml:"))){"SVG_ATTRIBUTE_NAMESPACE"}
+                require(Regex("[A-Za-z_][A-Za-z0-9_.:-]*").matches(name))
+                out.append(' ').append(name).append("=\"");escape(a.nodeValue,true);out.append('"')
+            }
+            out.append('>')
+            for(i in 0 until e.childNodes.length){
+                val child=e.childNodes.item(i)
+                when(child.nodeType){
+                    Node.ELEMENT_NODE->emit(child as Element)
+                    Node.TEXT_NODE,Node.CDATA_SECTION_NODE->escape(child.nodeValue.orEmpty(),false)
+                    Node.COMMENT_NODE->Unit // comments do not affect drawing
+                    else->error("SVG_UNSUPPORTED_NODE")
+                }
+            }
+            out.append("</").append(e.nodeName).append('>')
+        }
+        emit(root)
+        return out.toString()
     }
 }
