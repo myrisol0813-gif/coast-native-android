@@ -319,7 +319,7 @@ if(offlineTrial.get()){
             project.exec {
                 commandLine("python3",rootProject.file("validation/product-rest-home/trial-notices.py").absolutePath,
                     rootProject.projectDir.absolutePath,trialNoticeAssets.get().asFile.absolutePath,list.absolutePath,
-                    gradle.gradleUserHomeDir.absolutePath)
+                    gradle.gradleUserHomeDir.absolutePath,restHomeAbis.get())
             }
         }
     }

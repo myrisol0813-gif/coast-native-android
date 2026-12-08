@@ -143,6 +143,22 @@ with zipfile.ZipFile(apk) as z:
         assert notice in names, "notice missing"
     inventory=json.loads(z.read("assets/trial-notices/inventory.json"))
     assert sum(r["kind"]=="rust" for r in inventory)==98
+    assert len({(r["kind"],r["component"]) for r in inventory})==len(inventory)
+    toolchains=json.loads(z.read("assets/trial-notices/toolchain.json"))
+    for record in [*inventory,*toolchains]:
+        for item in record["evidence"]:
+            path=item["path"]
+            assert not path.startswith("/") and ".." not in Path(path).parts
+            assert hashlib.sha256(z.read("assets/trial-notices/"+path)).hexdigest()==item["sha256"], "packaged notice hash mismatch"
+    for row in inventory:
+        if row["kind"]=="android":
+            actual=[x for x in row["nativeInputs"] if x.split("/")[1]==abi]
+            for x in actual:
+                assert "lib/"+abi+"/"+Path(x).name in names, "declared native input missing from APK"
+    print("OFFLINE_TRIAL_PACKAGED_LICENSE_INPUTS abi="+abi+" nativeLibraries="+
+          ",".join(sorted(Path(x).name for x in names if x.startswith("lib/"+abi+"/") and x.endswith(".so")))+
+          " noticeHashesVerified=true runtimeInputs="+str(sum(r["kind"]=="android" for r in inventory))+
+          " rustTargetNormalInputs="+str(sum(r["scope"]=="target_normal_input" for r in inventory)),flush=True)
     # Enumerate actual assets and forbid private/credential-like payloads. Known
     # orbit UI and model NOTICE (not model weights) are preexisting public assets.
     allowed=("assets/rest-home/masters/","assets/licenses/","assets/trial-notices/","assets/orbit/","assets/coast-embedding/NOTICE.txt","assets/dexopt/")
@@ -150,5 +166,5 @@ with zipfile.ZipFile(apk) as z:
     assert not unknown, "unexpected packaged asset category"
     assert not any(re.search(r"(^|/)(\.env[^/]*|[^/]+\.(jks|keystore|pem|key|db|sqlite|sqlite3|apk))$",n,re.I) for n in names)
     print("OFFLINE_TRIAL_APK_OK abi="+abi+" package="+package+" permissions="+str(len(permissions))+" exported=1 originalMasters=69 modelWeights=false signature=test-only noticeInventory="+str(len(inventory)))
-    missing=[r for r in inventory if r["noticeFiles"]==0 or not r["license"] or r["license"]=="UNDECLARED"]
+    missing=[r for r in inventory if r["gaps"] or r["noticeFiles"]==0 or not r["license"] or r["license"]=="UNDECLARED"]
     print("OFFLINE_TRIAL_LICENSE_EVIDENCE unresolved="+str(len(missing))+" redistribution=NOT_CLEARED")
