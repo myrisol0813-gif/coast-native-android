@@ -11,11 +11,11 @@ import kotlinx.serialization.json.Json
 internal object RestHomeContract {
     const val DOCUMENT_BYTES=1700000
     private val wireJson=Json{encodeDefaults=true;explicitNulls=true;ignoreUnknownKeys=false}
-    val roles=setOf("model","human")
+    val roles=linkedSetOf("model","human")
     private val stableId=Regex("[A-Za-z0-9_-]{1,100}")
     private val hex=Regex("#[0-9a-fA-F]{6}")
-    data class Body(val palettes:Set<String>,val variants:Set<String> = emptySet(),val slots:Set<String> = emptySet(),val neck:Boolean=false)
-    data class Anchor(val id:String,val x:Double,val y:Double)
+    data class Body(val palettes:Set<String>,val variants:Set<String> = emptySet(),val slots:Set<String> = emptySet(),val neck:Boolean=false,val viewWidth:Double?=null,val viewHeight:Double?=null)
+    data class Anchor(val id:String,val x:Double,val y:Double,val action:String="idle",val scale:Double=1.0)
     data class Furniture(val width:Double,val height:Double,val front:Boolean=false,val anchors:List<Anchor> = emptyList())
     data class Room(val width:Double,val height:Double)
     data class Catalog(val version:String,val bodies:Map<String,Body>,val furniture:Map<String,Furniture>,val rooms:Map<String,Room>)
@@ -88,10 +88,13 @@ internal object RestHomeContract {
     }
     @Serializable data class Instance(val id:String,val assetId:String,val assetVersion:String,val x:Double,val y:Double,
         val scale:Double=1.0,val mirror:Boolean=false,val visible:Boolean=true)
-    data class WorldAnchor(val id:String,val x:Double,val y:Double)
-    data class Layer(val instance:Instance,val part:String,val width:Double,val height:Double,val anchors:List<WorldAnchor>)
+    data class WorldAnchor(val id:String,val x:Double,val y:Double,val action:String="idle",val scale:Double=1.0)
+    data class Actor(val role:String,val appearance:Appearance,val anchorId:String,val pose:String,val x:Double,val y:Double) {
+        val id:String get()="actor:$role"
+    }
+    data class Layer(val instance:Instance,val part:String,val width:Double,val height:Double,val anchors:List<WorldAnchor>,val actor:Actor?=null)
     data class Scene(val roomId:String,val width:Double,val height:Double,val layers:List<Layer>)
-    fun scene(catalog:Catalog,roomId:String,instances:List<Instance>):Scene {
+    fun scene(catalog:Catalog,roomId:String,instances:List<Instance>,household:Household?=null):Scene {
         val room=requireNotNull(catalog.rooms[roomId]);require(room.width.isFinite()&&room.height.isFinite()&&room.width>0&&room.height>0)
         val ids=mutableSetOf<String>()
         val layers=instances.flatMap{i->
@@ -104,11 +107,38 @@ internal object RestHomeContract {
                 val anchors=a.anchors.map{p->
                     val x=i.x+(if(i.mirror)a.width-p.x else p.x)*i.scale
                     val y=i.y+p.y*i.scale
-                    require(x.isFinite()&&y.isFinite());WorldAnchor(p.id,x,y)
+                    require(x.isFinite()&&y.isFinite()&&p.scale.isFinite()&&p.scale>0);WorldAnchor(p.id,x,y,p.action,p.scale)
                 }
                 (if(a.front)listOf("back","front")else listOf("whole")).map{Layer(i,it,w,h,anchors)}
             }
         }
-        return Scene(roomId,room.width,room.height,layers)
+        if(household==null)return Scene(roomId,room.width,room.height,layers)
+        val doc=validate(catalog,household)
+        // Match the approved workshop presentation, not a rest cycle or event.
+        val prefer=when(roomId){
+            "living"->listOf("living-nest","living-sofa")
+            "study"->listOf("study-chair","study-cushion")
+            "bedroom"->listOf("bedroom-bed","bedroom-nest")
+            else->emptyList()
+        }
+        val slots=layers.filter{it.part!="front"}.flatMap{layer->layer.anchors.map{layer to it}}
+            .sortedBy{(layer,_)->prefer.indexOf(layer.instance.assetId).takeIf{it>=0}?:100}.iterator()
+        val occupants=mutableMapOf<String,MutableList<Layer>>()
+        for(role in roles){
+            if(role=="human"&&!doc.humanEnabled)continue
+            if(!slots.hasNext())break
+            val (layer,anchor)=slots.next()
+            val appearance=doc.appearances.single{it.id==doc.bindings.getValue(role)}
+            val body=catalog.bodies.getValue(appearance.bodyId)
+            val vw=requireNotNull(body.viewWidth);val vh=requireNotNull(body.viewHeight)
+            require(vw.isFinite()&&vh.isFinite()&&vw>0&&vh>0)
+            val h=118.0*anchor.scale*layer.instance.scale;val w=h*vw/vh
+            val x=anchor.x-w/2;val y=anchor.y-h*.84
+            require(listOf(w,h,x,y).all{it.isFinite()})
+            val actor=Actor(role,appearance,anchor.id,anchor.action,x,y)
+            occupants.getOrPut(layer.instance.id){mutableListOf()}.add(Layer(layer.instance,"actor",w,h,emptyList(),actor))
+        }
+        val paint=layers.flatMap{layer->if(layer.part=="front")listOf(layer)else listOf(layer)+occupants[layer.instance.id].orEmpty()}
+        return Scene(roomId,room.width,room.height,paint)
     }
 }

@@ -1,0 +1,1994 @@
+{
+  "version": 1,
+  "source": "Wardrobe V0.5 approved body SVGs and palette definitions; literal color selectors for wolf/snake",
+  "bodies": {
+    "wolf": {
+      "id": "wolf",
+      "defaultPalette": "default",
+      "palettes": {
+        "default": {
+          "fur": "#fcfaff",
+          "body": "#e5e0ed",
+          "inner": "#e6b2c6",
+          "tail": "#d9d5e3",
+          "paw": "#f9f6fc",
+          "eye": "#555269",
+          "blush": "#e8b2c8",
+          "tip": "#fcfaff",
+          "nose": "#555269",
+          "mouth": "#555269"
+        },
+        "gold": {
+          "fur": "#fcfaff",
+          "body": "#e5e0ed",
+          "inner": "#edc06b",
+          "tail": "#d9d5e3",
+          "paw": "#f9f6fc",
+          "eye": "#edc06b",
+          "blush": "#e8b2c8",
+          "tip": "#edc06b",
+          "nose": "#edc06b",
+          "mouth": "#edc06b"
+        },
+        "silver": {
+          "fur": "#aeb6c8",
+          "body": "#929aad",
+          "inner": "#d4a9be",
+          "tail": "#8994ac",
+          "paw": "#c1c8d5",
+          "eye": "#48566b",
+          "blush": "#e8b2c8",
+          "tip": "#e9ecf5",
+          "nose": "#48566b",
+          "mouth": "#48566b"
+        },
+        "night": {
+          "fur": "#454453",
+          "body": "#343340",
+          "inner": "#8d708d",
+          "tail": "#353440",
+          "paw": "#555367",
+          "eye": "#edc372",
+          "blush": "#e8b2c8",
+          "tip": "#858294",
+          "nose": "#edc372",
+          "mouth": "#edc372"
+        },
+        "sand": {
+          "fur": "#e9d5b6",
+          "body": "#cdbb9f",
+          "inner": "#d6a6a1",
+          "tail": "#c8b18e",
+          "paw": "#f0e0c8",
+          "eye": "#79614d",
+          "blush": "#e8b2c8",
+          "tip": "#fff1dc",
+          "nose": "#79614d",
+          "mouth": "#79614d"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "literal",
+          "base": "#fcfaff"
+        },
+        "body": {
+          "kind": "literal",
+          "base": "#e5e0ed"
+        },
+        "inner": {
+          "kind": "literal",
+          "base": "#e6b2c6"
+        },
+        "tail": {
+          "kind": "literal",
+          "base": "#d9d5e3"
+        },
+        "paw": {
+          "kind": "literal",
+          "base": "#f9f6fc"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#555269"
+        },
+        "blush": {
+          "kind": "literal",
+          "base": "#e8b2c8"
+        },
+        "tip": {
+          "kind": "variable",
+          "base": "#fcfaff"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#555269"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#555269"
+        }
+      },
+      "hasBodyClip": true,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "cat": {
+      "id": "cat",
+      "defaultPalette": "default",
+      "palettes": {
+        "default": {
+          "fur": "#fcfaff",
+          "body": "#eeeaf3",
+          "hand": "#fcfaff",
+          "inner": "#e6b2c6",
+          "tail": "#d9d5e3",
+          "tip": "#fcfaff",
+          "eye": "#77718c",
+          "blush": "#e8b2c8",
+          "pad": "#dc99b1",
+          "mark": "#fffaff",
+          "nose": "#555269",
+          "mouth": "#555269"
+        },
+        "black": {
+          "fur": "#45414e",
+          "body": "#34323e",
+          "hand": "#504b59",
+          "inner": "#98758c",
+          "tail": "#36333f",
+          "tip": "#696477",
+          "eye": "#e9c16c",
+          "blush": "#e8b2c8",
+          "pad": "#dc99b1",
+          "mark": "#5d5768",
+          "nose": "#555269",
+          "mouth": "#555269"
+        },
+        "cream": {
+          "fur": "#eacb9e",
+          "body": "#d8b88f",
+          "hand": "#f4ddb8",
+          "inner": "#d99e9e",
+          "tail": "#c5a17a",
+          "tip": "#fff1d7",
+          "eye": "#79594b",
+          "blush": "#e8b2c8",
+          "pad": "#dc99b1",
+          "mark": "#fff1d7",
+          "nose": "#555269",
+          "mouth": "#555269"
+        },
+        "silver": {
+          "fur": "#aeb7c9",
+          "body": "#959fb4",
+          "hand": "#c4cad6",
+          "inner": "#d4a9be",
+          "tail": "#838da4",
+          "tip": "#e6ebf5",
+          "eye": "#52667f",
+          "blush": "#e8b2c8",
+          "pad": "#dc99b1",
+          "mark": "#edf0f8",
+          "nose": "#555269",
+          "mouth": "#555269"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#fcfaff"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#eeeaf3"
+        },
+        "hand": {
+          "kind": "variable",
+          "base": "#fcfaff"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#e6b2c6"
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#d9d5e3"
+        },
+        "tip": {
+          "kind": "variable",
+          "base": "#fcfaff",
+          "hidden": true
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#77718c"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#e8b2c8"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#dc99b1"
+        },
+        "mark": {
+          "kind": "variable",
+          "base": "#fffaff",
+          "hidden": true
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#555269"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#555269"
+        }
+      },
+      "hasBodyClip": true,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "fox": {
+      "id": "fox",
+      "defaultPalette": "default",
+      "palettes": {
+        "default": {
+          "fur": "#cf906f",
+          "body": "#cf906f",
+          "hand": "#b9795e",
+          "inner": "#dfaca9",
+          "tail": "#c78363",
+          "tip": "#fff3e8",
+          "eye": "#645365",
+          "blush": "#d99ba7",
+          "pad": "#dc99b1",
+          "mark": "#fff3e8",
+          "belly": "#fff3e8",
+          "nose": "#645365",
+          "mouth": "#645365"
+        },
+        "snow": {
+          "fur": "#f4f1f6",
+          "body": "#e4e0ea",
+          "hand": "#b7b0c1",
+          "inner": "#d6b2c5",
+          "tail": "#d6d0df",
+          "tip": "#fffafd",
+          "eye": "#555269",
+          "blush": "#d99ba7",
+          "pad": "#dc99b1",
+          "mark": "#fffafd",
+          "belly": "#f5eff6",
+          "nose": "#555269",
+          "mouth": "#555269"
+        },
+        "night": {
+          "fur": "#555160",
+          "body": "#484451",
+          "hand": "#34313e",
+          "inner": "#a68399",
+          "tail": "#484451",
+          "tip": "#d3cbdc",
+          "eye": "#e9bd77",
+          "blush": "#d99ba7",
+          "pad": "#dc99b1",
+          "mark": "#b7aebe",
+          "belly": "#a59bac",
+          "nose": "#e9bd77",
+          "mouth": "#e9bd77"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#cf906f"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#cf906f"
+        },
+        "hand": {
+          "kind": "variable",
+          "base": "#b9795e"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#dfaca9"
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#c78363"
+        },
+        "tip": {
+          "kind": "variable",
+          "base": "#fff3e8"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#645365"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#d99ba7"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#dc99b1"
+        },
+        "mark": {
+          "kind": "variable",
+          "base": "#fff3e8"
+        },
+        "belly": {
+          "kind": "variable",
+          "base": "#fff3e8"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#645365"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#645365"
+        }
+      },
+      "hasBodyClip": true,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "rabbit": {
+      "id": "rabbit",
+      "defaultPalette": "default",
+      "palettes": {
+        "default": {
+          "fur": "#fff8f7",
+          "body": "#f0e6e9",
+          "hand": "#fff8f7",
+          "inner": "#e4b2c5",
+          "tail": "#f8edef",
+          "tip": "#fff8f7",
+          "eye": "#716479",
+          "blush": "#e4afc3",
+          "pad": "#dc99b1",
+          "mark": "#fff8f7",
+          "belly": "#f9efee",
+          "nose": "#716479",
+          "mouth": "#716479"
+        },
+        "cream": {
+          "fur": "#efd9ba",
+          "body": "#d9c3aa",
+          "hand": "#f4e2ca",
+          "inner": "#d7a2a2",
+          "tail": "#ecd7bf",
+          "tip": "#f4e2ca",
+          "eye": "#725e58",
+          "blush": "#e4afc3",
+          "pad": "#dc99b1",
+          "mark": "#f4e2ca",
+          "belly": "#e5cdb5",
+          "nose": "#725e58",
+          "mouth": "#725e58"
+        },
+        "moon": {
+          "fur": "#c9c2dd",
+          "body": "#aba4c0",
+          "hand": "#d8d0e8",
+          "inner": "#d6abc9",
+          "tail": "#bcb3d4",
+          "tip": "#e5dff0",
+          "eye": "#5b5478",
+          "blush": "#e4afc3",
+          "pad": "#dc99b1",
+          "mark": "#e5dff0",
+          "belly": "#c6bbd8",
+          "nose": "#5b5478",
+          "mouth": "#5b5478"
+        },
+        "cocoa": {
+          "fur": "#a7877c",
+          "body": "#8e7067",
+          "hand": "#b99586",
+          "inner": "#ce9c9b",
+          "tail": "#9a796d",
+          "tip": "#dec2aa",
+          "eye": "#58454a",
+          "blush": "#e4afc3",
+          "pad": "#dc99b1",
+          "mark": "#e2c7b3",
+          "belly": "#c4a492",
+          "nose": "#58454a",
+          "mouth": "#58454a"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#fff8f7"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#f0e6e9"
+        },
+        "hand": {
+          "kind": "variable",
+          "base": "#fff8f7"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#e4b2c5"
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#f8edef"
+        },
+        "tip": {
+          "kind": "variable",
+          "base": "#fff8f7",
+          "hidden": true
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#716479"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#e4afc3"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#dc99b1"
+        },
+        "mark": {
+          "kind": "variable",
+          "base": "#fff8f7",
+          "hidden": true
+        },
+        "belly": {
+          "kind": "variable",
+          "base": "#f9efee"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#716479"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#716479"
+        }
+      },
+      "hasBodyClip": true,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "bear": {
+      "id": "bear",
+      "defaultPalette": "default",
+      "palettes": {
+        "default": {
+          "fur": "#a68a80",
+          "body": "#a68a80",
+          "hand": "#94776d",
+          "inner": "#d6adae",
+          "tail": "#a68a80",
+          "tip": "#f1dfca",
+          "eye": "#584b52",
+          "blush": "#dba0a0",
+          "pad": "#c99297",
+          "mark": "#d5bfb2",
+          "belly": "#d5bfb2",
+          "nose": "#584b52",
+          "mouth": "#584b52",
+          "muzzle": "#ecdbca"
+        },
+        "honey": {
+          "fur": "#d2a774",
+          "body": "#c69a69",
+          "hand": "#b3875b",
+          "inner": "#deb6a1",
+          "tail": "#c69a69",
+          "tip": "#f0d7ae",
+          "eye": "#6a5145",
+          "blush": "#dba0a0",
+          "pad": "#c99297",
+          "mark": "#ead0a8",
+          "belly": "#e4c59b",
+          "nose": "#6a5145",
+          "mouth": "#6a5145",
+          "muzzle": "#f1d7b2"
+        },
+        "snow": {
+          "fur": "#f2eff5",
+          "body": "#e4e0e9",
+          "hand": "#d5cfdc",
+          "inner": "#dcb6c7",
+          "tail": "#e4e0e9",
+          "tip": "#fffafd",
+          "eye": "#565267",
+          "blush": "#dba0a0",
+          "pad": "#c99297",
+          "mark": "#fcf8ff",
+          "belly": "#f5eff8",
+          "nose": "#565267",
+          "mouth": "#565267",
+          "muzzle": "#e7e0ed"
+        },
+        "night": {
+          "fur": "#4b4551",
+          "body": "#403a46",
+          "hand": "#37323d",
+          "inner": "#8e7288",
+          "tail": "#403a46",
+          "tip": "#a49baa",
+          "eye": "#efc47d",
+          "blush": "#dba0a0",
+          "pad": "#c99297",
+          "mark": "#716777",
+          "belly": "#68606f",
+          "nose": "#25232d",
+          "mouth": "#25232d",
+          "muzzle": "#807485"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#a68a80"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#a68a80"
+        },
+        "hand": {
+          "kind": "variable",
+          "base": "#94776d"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#d6adae"
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#a68a80"
+        },
+        "tip": {
+          "kind": "variable",
+          "base": "#f1dfca",
+          "hidden": true
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#584b52"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#dba0a0"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#c99297"
+        },
+        "mark": {
+          "kind": "variable",
+          "base": "#d5bfb2",
+          "hidden": true
+        },
+        "belly": {
+          "kind": "variable",
+          "base": "#d5bfb2"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#584b52"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#584b52"
+        },
+        "muzzle": {
+          "kind": "variable",
+          "base": "#ecdbca"
+        }
+      },
+      "hasBodyClip": true,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "deer": {
+      "id": "deer",
+      "defaultPalette": "default",
+      "palettes": {
+        "default": {
+          "fur": "#bc9886",
+          "body": "#bc9886",
+          "hand": "#a5806d",
+          "inner": "#e3b6ba",
+          "tail": "#9b7b71",
+          "tip": "#f7e6d6",
+          "eye": "#685359",
+          "blush": "#dda6a4",
+          "pad": "#c29199",
+          "mark": "#f7e6d6",
+          "belly": "#f7e6d6",
+          "nose": "#685359",
+          "mouth": "#685359"
+        },
+        "snow": {
+          "fur": "#e6e0ed",
+          "body": "#d9d1e0",
+          "hand": "#aaa0b4",
+          "inner": "#d9b2c7",
+          "tail": "#b8adbf",
+          "tip": "#fff9f5",
+          "eye": "#655a72",
+          "blush": "#dda6a4",
+          "pad": "#c29199",
+          "mark": "#f8f1f7",
+          "belly": "#f3eaf1",
+          "nose": "#655a72",
+          "mouth": "#655a72"
+        },
+        "honey": {
+          "fur": "#d0aa75",
+          "body": "#c49b69",
+          "hand": "#a68058",
+          "inner": "#e3b6aa",
+          "tail": "#a68058",
+          "tip": "#fff0d0",
+          "eye": "#725644",
+          "blush": "#dda6a4",
+          "pad": "#c29199",
+          "mark": "#fff0d0",
+          "belly": "#f4e0bc",
+          "nose": "#725644",
+          "mouth": "#725644"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#bc9886"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#bc9886"
+        },
+        "hand": {
+          "kind": "variable",
+          "base": "#a5806d"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#e3b6ba"
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#9b7b71"
+        },
+        "tip": {
+          "kind": "variable",
+          "base": "#f7e6d6",
+          "hidden": true
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#685359"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#dda6a4"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#c29199"
+        },
+        "mark": {
+          "kind": "variable",
+          "base": "#f7e6d6",
+          "hidden": true
+        },
+        "belly": {
+          "kind": "variable",
+          "base": "#f7e6d6"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#685359"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#685359"
+        }
+      },
+      "hasBodyClip": true,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "lion": {
+      "id": "lion",
+      "defaultPalette": "default",
+      "palettes": {
+        "default": {
+          "fur": "#36353e",
+          "body": "#36353e",
+          "hand": "#44424d",
+          "inner": "#806675",
+          "tail": "#36353e",
+          "tip": "#24232c",
+          "eye": "#edc372",
+          "blush": "#a57185",
+          "pad": "#c68fa4",
+          "mark": "#494651",
+          "belly": "#494651",
+          "nose": "#191820",
+          "mouth": "#191820",
+          "eyeSleep": "#c9aa75",
+          "mane": "#27262f",
+          "streak": "#caa05f",
+          "whisker": "#a398a5"
+        },
+        "honey": {
+          "fur": "#d3a369",
+          "body": "#c69b65",
+          "hand": "#e0b77e",
+          "inner": "#d7a396",
+          "tail": "#bf915e",
+          "tip": "#9b6849",
+          "eye": "#674b40",
+          "blush": "#d49a89",
+          "pad": "#d9a28e",
+          "mark": "#f4d8ac",
+          "belly": "#efd0a1",
+          "nose": "#49332e",
+          "mouth": "#49332e",
+          "eyeSleep": "#76503e",
+          "mane": "#95603f",
+          "streak": "#d8a66b",
+          "whisker": "#a87960"
+        },
+        "snow": {
+          "fur": "#e7e1ed",
+          "body": "#d5cddd",
+          "hand": "#f3edf7",
+          "inner": "#d9acc6",
+          "tail": "#d0c7da",
+          "tip": "#aaa0b7",
+          "eye": "#65566e",
+          "blush": "#d4a5be",
+          "pad": "#d2a6be",
+          "mark": "#f8f1f8",
+          "belly": "#f1eaf4",
+          "nose": "#51475e",
+          "mouth": "#51475e",
+          "eyeSleep": "#776a89",
+          "mane": "#b6acc4",
+          "streak": "#eee6f2",
+          "whisker": "#a49ab6"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#36353e"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#36353e"
+        },
+        "hand": {
+          "kind": "variable",
+          "base": "#44424d"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#806675"
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#36353e"
+        },
+        "tip": {
+          "kind": "variable",
+          "base": "#24232c"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#edc372"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#a57185"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#c68fa4"
+        },
+        "mark": {
+          "kind": "variable",
+          "base": "#494651",
+          "hidden": true
+        },
+        "belly": {
+          "kind": "variable",
+          "base": "#494651"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#191820"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#191820"
+        },
+        "eyeSleep": {
+          "kind": "variable",
+          "base": "#c9aa75"
+        },
+        "mane": {
+          "kind": "variable",
+          "base": "#27262f"
+        },
+        "streak": {
+          "kind": "variable",
+          "base": "#caa05f"
+        },
+        "whisker": {
+          "kind": "variable",
+          "base": "#a398a5"
+        }
+      },
+      "hasBodyClip": true,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true,
+      "maneStreaks": true
+    },
+    "tiger": {
+      "id": "tiger",
+      "defaultPalette": "default",
+      "palettes": {
+        "default": {
+          "fur": "#e1a267",
+          "body": "#e1a267",
+          "hand": "#c98c5c",
+          "inner": "#c78f79",
+          "tail": "#e1a267",
+          "tip": "#51413d",
+          "eye": "#695044",
+          "blush": "#db9286",
+          "pad": "#dea397",
+          "mark": "#f8dfba",
+          "belly": "#f8dfba",
+          "nose": "#44342e",
+          "mouth": "#44342e",
+          "bodyStripe": "#996c50",
+          "whisker": "#695044"
+        },
+        "snow": {
+          "fur": "#f2eff4",
+          "body": "#e8e3ed",
+          "hand": "#ccc6d5",
+          "inner": "#d5aec2",
+          "tail": "#e7e1eb",
+          "tip": "#464353",
+          "eye": "#657c9e",
+          "blush": "#d5a6bd",
+          "pad": "#d2a9c1",
+          "mark": "#fffbf8",
+          "belly": "#f9f5f8",
+          "nose": "#4d4859",
+          "mouth": "#4d4859",
+          "bodyStripe": "#777181",
+          "whisker": "#777185"
+        },
+        "night": {
+          "fur": "#686272",
+          "body": "#5c5665",
+          "hand": "#4d4757",
+          "inner": "#a17f98",
+          "tail": "#5c5665",
+          "tip": "#302e39",
+          "eye": "#e4bd72",
+          "blush": "#ba90a8",
+          "pad": "#c29bb5",
+          "mark": "#aaa0b5",
+          "belly": "#a097ab",
+          "nose": "#35313f",
+          "mouth": "#35313f",
+          "bodyStripe": "#302e39",
+          "whisker": "#8e8498"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#e1a267"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#e1a267"
+        },
+        "hand": {
+          "kind": "variable",
+          "base": "#c98c5c"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#c78f79"
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#e1a267"
+        },
+        "tip": {
+          "kind": "variable",
+          "base": "#51413d"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#695044"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#db9286"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#dea397"
+        },
+        "mark": {
+          "kind": "variable",
+          "base": "#f8dfba"
+        },
+        "belly": {
+          "kind": "variable",
+          "base": "#f8dfba"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#44342e"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#44342e"
+        },
+        "bodyStripe": {
+          "kind": "variable",
+          "base": "#996c50"
+        },
+        "whisker": {
+          "kind": "variable",
+          "base": "#695044"
+        }
+      },
+      "hasBodyClip": true,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "bird": {
+      "id": "bird",
+      "defaultPalette": "tern",
+      "palettes": {
+        "tern": {
+          "head": "#fcfaff",
+          "body": "#eeebf3",
+          "wing": "#a4acbe",
+          "cap": "#41414d",
+          "beak": "#da9278",
+          "eye": "#555269",
+          "feet": "#d69b87",
+          "blush": "#e4aec2"
+        },
+        "chick": {
+          "head": "#f7df94",
+          "body": "#eed08a",
+          "wing": "#e4bf71",
+          "cap": "#f7df94",
+          "beak": "#df9269",
+          "eye": "#66534d",
+          "feet": "#d99a63",
+          "blush": "#e8a18c"
+        },
+        "blue": {
+          "head": "#b0c9e7",
+          "body": "#dae6f3",
+          "wing": "#849fc9",
+          "cap": "#7694c0",
+          "beak": "#e1b779",
+          "eye": "#495970",
+          "feet": "#c6a17e",
+          "blush": "#e0acbf"
+        },
+        "crow": {
+          "head": "#454450",
+          "body": "#514f5d",
+          "wing": "#34333e",
+          "cap": "#2b2a35",
+          "beak": "#a58e72",
+          "eye": "#efc77a",
+          "feet": "#827064",
+          "blush": "#92768d"
+        },
+        "rose": {
+          "head": "#e8b9c5",
+          "body": "#f2d4da",
+          "wing": "#c88eaa",
+          "cap": "#b87996",
+          "beak": "#d69a73",
+          "eye": "#76596e",
+          "feet": "#c98c86",
+          "blush": "#d88ea8"
+        }
+      },
+      "slots": {
+        "head": {
+          "kind": "variable",
+          "base": "#fcfaff"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#eeebf3"
+        },
+        "wing": {
+          "kind": "variable",
+          "base": "#a4acbe"
+        },
+        "cap": {
+          "kind": "variable",
+          "base": "#41414d"
+        },
+        "beak": {
+          "kind": "variable",
+          "base": "#da9278"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#555269"
+        },
+        "feet": {
+          "kind": "variable",
+          "base": "#d69b87"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#e4aec2"
+        }
+      },
+      "hasBodyClip": false,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": false
+    },
+    "snake": {
+      "id": "snake",
+      "defaultPalette": "default",
+      "palettes": {
+        "default": {
+          "fur": "#36353e",
+          "belly": "#49464f",
+          "coil": "#403e49",
+          "gold": "#edc372",
+          "eye": "#191820",
+          "blush": "#a57185",
+          "iris": "#edc372",
+          "mouth": "#191820",
+          "tongueColor": "#edc372",
+          "eyeSleep": "#b99e6b"
+        },
+        "snow": {
+          "fur": "#f3edf5",
+          "belly": "#ddd5e6",
+          "coil": "#e3dbe9",
+          "gold": "#d1c0de",
+          "eye": "#51445f",
+          "blush": "#e3b1c5",
+          "iris": "#85a4c9",
+          "mouth": "#65566f",
+          "tongueColor": "#d7a2b5",
+          "eyeSleep": "#7186a8"
+        },
+        "jade": {
+          "fur": "#547d70",
+          "belly": "#7da18b",
+          "coil": "#648e7c",
+          "gold": "#d8c38c",
+          "eye": "#253f36",
+          "blush": "#c99b9c",
+          "iris": "#c9dc9e",
+          "mouth": "#233e38",
+          "tongueColor": "#d5b997",
+          "eyeSleep": "#a4bc7d"
+        },
+        "moon": {
+          "fur": "#817795",
+          "belly": "#a99ab8",
+          "coil": "#9385a7",
+          "gold": "#c6b8e2",
+          "eye": "#49365f",
+          "blush": "#d9a9c4",
+          "iris": "#d8b8ec",
+          "mouth": "#433b57",
+          "tongueColor": "#d9aacb",
+          "eyeSleep": "#b39acb"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "literal",
+          "base": "#36353e"
+        },
+        "belly": {
+          "kind": "literal",
+          "base": "#49464f"
+        },
+        "coil": {
+          "kind": "literal",
+          "base": "#403e49"
+        },
+        "gold": {
+          "kind": "variable",
+          "base": "#edc372"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#191820"
+        },
+        "blush": {
+          "kind": "literal",
+          "base": "#a57185"
+        },
+        "iris": {
+          "kind": "variable",
+          "base": "#edc372"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#191820"
+        },
+        "tongueColor": {
+          "kind": "variable",
+          "base": "#edc372"
+        },
+        "eyeSleep": {
+          "kind": "variable",
+          "base": "#b99e6b"
+        }
+      },
+      "hasBodyClip": false,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": true,
+      "sleepHat": true
+    },
+    "puppy": {
+      "id": "puppy",
+      "defaultPalette": "gold",
+      "palettes": {
+        "gold": {
+          "fur": "#eac68d",
+          "body": "#dfb77d",
+          "inner": "#d2a56a",
+          "tail": "#d2a56a",
+          "cheek": "#f5dbb1",
+          "belly": "#dfb77d",
+          "paw": "#efd0a0",
+          "eye": "#665044",
+          "ink": "#665044",
+          "pad": "#d4a09b",
+          "blush": "#dfa39c",
+          "ear": "#d2a56a",
+          "nose": "#665044",
+          "eyeSleep": "#77738d"
+        },
+        "cocoa": {
+          "fur": "#a77e68",
+          "body": "#926c5b",
+          "inner": "#785549",
+          "tail": "#785549",
+          "cheek": "#e8c8a6",
+          "belly": "#bd977b",
+          "paw": "#c9a28a",
+          "eye": "#513d39",
+          "ink": "#513d39",
+          "pad": "#d4a09b",
+          "blush": "#dfa39c",
+          "ear": "#785549",
+          "nose": "#513d39",
+          "eyeSleep": "#77738d"
+        },
+        "snow": {
+          "fur": "#f2eef5",
+          "body": "#ddd6e4",
+          "inner": "#b6adbf",
+          "tail": "#c7bdce",
+          "cheek": "#fffbf8",
+          "belly": "#ece4ee",
+          "paw": "#f9f5fa",
+          "eye": "#5a5368",
+          "ink": "#5a5368",
+          "pad": "#d4a09b",
+          "blush": "#dfa39c",
+          "ear": "#c5bacb",
+          "nose": "#5a5368",
+          "eyeSleep": "#77738d"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#eac68d"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#dfb77d"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#d2a56a",
+          "hidden": true
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#d2a56a"
+        },
+        "cheek": {
+          "kind": "variable",
+          "base": "#f5dbb1"
+        },
+        "belly": {
+          "kind": "variable",
+          "base": "#dfb77d",
+          "hidden": true
+        },
+        "paw": {
+          "kind": "variable",
+          "base": "#efd0a0"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#665044"
+        },
+        "ink": {
+          "kind": "variable",
+          "base": "#665044"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#d4a09b"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#dfa39c"
+        },
+        "ear": {
+          "kind": "variable",
+          "base": "#d2a56a"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#665044"
+        },
+        "eyeSleep": {
+          "kind": "variable",
+          "base": "#77738d"
+        }
+      },
+      "hasBodyClip": true,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "dog": {
+      "id": "dog",
+      "defaultPalette": "collie",
+      "palettes": {
+        "collie": {
+          "fur": "#41404b",
+          "body": "#383741",
+          "inner": "#a7889b",
+          "tail": "#41404b",
+          "cheek": "#fffaf4",
+          "belly": "#f0eae4",
+          "paw": "#e2dce0",
+          "eye": "#ad8e65",
+          "ink": "#35333d",
+          "pad": "#d5a0ae",
+          "blush": "#d5a0ae",
+          "nose": "#ad8e65",
+          "eyeSleep": "#77738d"
+        },
+        "tan": {
+          "fur": "#393640",
+          "body": "#32303a",
+          "inner": "#b58b83",
+          "tail": "#393640",
+          "cheek": "#d3a06e",
+          "belly": "#b17e55",
+          "paw": "#bd895c",
+          "eye": "#d8ba86",
+          "ink": "#292630",
+          "pad": "#bf8d99",
+          "blush": "#be8d8c",
+          "nose": "#302a31",
+          "eyeSleep": "#77738d"
+        },
+        "shepherd": {
+          "fur": "#494036",
+          "body": "#41392f",
+          "inner": "#d7ae78",
+          "tail": "#494036",
+          "cheek": "#ddb27b",
+          "belly": "#b28a5f",
+          "paw": "#c99d69",
+          "eye": "#292520",
+          "ink": "#292520",
+          "pad": "#bc9290",
+          "blush": "#bb8d7c",
+          "nose": "#292520",
+          "eyeSleep": "#77738d"
+        },
+        "snow": {
+          "fur": "#f3eef3",
+          "body": "#e4dce7",
+          "inner": "#d9aebb",
+          "tail": "#e2d9e5",
+          "cheek": "#fffaf7",
+          "belly": "#f4edf1",
+          "paw": "#faf5f7",
+          "eye": "#656078",
+          "ink": "#565269",
+          "pad": "#d5a0ae",
+          "blush": "#d5a0ae",
+          "nose": "#656078",
+          "eyeSleep": "#77738d"
+        },
+        "cream": {
+          "fur": "#d4b48e",
+          "body": "#c5a27f",
+          "inner": "#dca9a2",
+          "tail": "#c7a480",
+          "cheek": "#fff0d4",
+          "belly": "#ead3b4",
+          "paw": "#efd9ba",
+          "eye": "#72574c",
+          "ink": "#60483f",
+          "pad": "#d5a0ae",
+          "blush": "#d5a0ae",
+          "nose": "#72574c",
+          "eyeSleep": "#77738d"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#41404b"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#383741"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#a7889b"
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#41404b"
+        },
+        "cheek": {
+          "kind": "variable",
+          "base": "#fffaf4"
+        },
+        "belly": {
+          "kind": "variable",
+          "base": "#f0eae4"
+        },
+        "paw": {
+          "kind": "variable",
+          "base": "#e2dce0"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#ad8e65"
+        },
+        "ink": {
+          "kind": "variable",
+          "base": "#35333d"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#d5a0ae"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#d5a0ae"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#ad8e65"
+        },
+        "eyeSleep": {
+          "kind": "variable",
+          "base": "#77738d"
+        }
+      },
+      "hasBodyClip": true,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "stoatA": {
+      "id": "stoatA",
+      "defaultPalette": "snow",
+      "palettes": {
+        "snow": {
+          "fur": "#fcfaff",
+          "body": "#e7e2ec",
+          "cheek": "#fffdf8",
+          "chest": "#f0ebf5",
+          "hand": "#faf7fc",
+          "inner": "#e7becb",
+          "tail": "#ece7ef",
+          "tip": "#45414e",
+          "eye": "#4d485b",
+          "pad": "#dca5b6",
+          "nose": "#4d485b",
+          "mouth": "#4d485b"
+        },
+        "summer": {
+          "fur": "#b89171",
+          "body": "#ad8368",
+          "cheek": "#dfc2a1",
+          "chest": "#e9d5b9",
+          "hand": "#c6a184",
+          "inner": "#ddb4a8",
+          "tail": "#ad8368",
+          "tip": "#51403d",
+          "eye": "#604d49",
+          "pad": "#d4a29c",
+          "nose": "#604d49",
+          "mouth": "#604d49"
+        },
+        "moon": {
+          "fur": "#b9b4ce",
+          "body": "#a8a2bf",
+          "cheek": "#d2c9e2",
+          "chest": "#cfc5df",
+          "hand": "#c9c1dc",
+          "inner": "#d8b4cb",
+          "tail": "#a8a2bf",
+          "tip": "#645c81",
+          "eye": "#514968",
+          "pad": "#c9a0be",
+          "nose": "#514968",
+          "mouth": "#514968"
+        },
+        "cocoa": {
+          "fur": "#a68170",
+          "body": "#997260",
+          "cheek": "#d4b39b",
+          "chest": "#e5c6a7",
+          "hand": "#bf9a83",
+          "inner": "#d4a29e",
+          "tail": "#997260",
+          "tip": "#59454a",
+          "eye": "#59454a",
+          "pad": "#cc9299",
+          "nose": "#59454a",
+          "mouth": "#59454a"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#fcfaff"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#e7e2ec"
+        },
+        "cheek": {
+          "kind": "variable",
+          "base": "#fffdf8"
+        },
+        "chest": {
+          "kind": "variable",
+          "base": "#f0ebf5"
+        },
+        "hand": {
+          "kind": "variable",
+          "base": "#faf7fc"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#e7becb"
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#ece7ef"
+        },
+        "tip": {
+          "kind": "variable",
+          "base": "#45414e"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#4d485b"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#dca5b6"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#4d485b"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#4d485b"
+        }
+      },
+      "hasBodyClip": false,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "stoat": {
+      "id": "stoat",
+      "defaultPalette": "snow",
+      "palettes": {
+        "snow": {
+          "fur": "#fcfaff",
+          "body": "#e7e2ec",
+          "cheek": "#fffdf8",
+          "belly": "#f5f1f5",
+          "hand": "#faf7fc",
+          "inner": "#e7becb",
+          "tail": "#ece7ef",
+          "tip": "#45414e",
+          "eye": "#4d485b",
+          "pad": "#dca5b6",
+          "blush": "#e8b2c8",
+          "nose": "#4d485b",
+          "mouth": "#4d485b"
+        },
+        "summer": {
+          "fur": "#b89171",
+          "body": "#ad8368",
+          "cheek": "#dfc2a1",
+          "belly": "#e9d5b9",
+          "hand": "#c6a184",
+          "inner": "#ddb4a8",
+          "tail": "#ad8368",
+          "tip": "#51403d",
+          "eye": "#604d49",
+          "pad": "#d4a29c",
+          "blush": "#dca3a0",
+          "nose": "#604d49",
+          "mouth": "#604d49"
+        },
+        "moon": {
+          "fur": "#b9b4ce",
+          "body": "#a8a2bf",
+          "cheek": "#d2c9e2",
+          "belly": "#cfc5df",
+          "hand": "#c9c1dc",
+          "inner": "#d8b4cb",
+          "tail": "#a8a2bf",
+          "tip": "#645c81",
+          "eye": "#514968",
+          "pad": "#c9a0be",
+          "blush": "#d3a3bb",
+          "nose": "#514968",
+          "mouth": "#514968"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#fcfaff"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#e7e2ec"
+        },
+        "cheek": {
+          "kind": "variable",
+          "base": "#fffdf8"
+        },
+        "belly": {
+          "kind": "variable",
+          "base": "#f5f1f5"
+        },
+        "hand": {
+          "kind": "variable",
+          "base": "#faf7fc"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#e7becb"
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#ece7ef"
+        },
+        "tip": {
+          "kind": "variable",
+          "base": "#45414e"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#4d485b"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#dca5b6"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#e8b2c8"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#4d485b"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#4d485b"
+        }
+      },
+      "hasBodyClip": false,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "redPanda": {
+      "id": "redPanda",
+      "defaultPalette": "berry",
+      "palettes": {
+        "red": {
+          "fur": "#c77d55",
+          "body": "#62433c",
+          "belly": "#765148",
+          "paw": "#89604d",
+          "cream": "#fff1db",
+          "mask": "#92583e",
+          "inner": "#986047",
+          "tail": "#c7875c",
+          "ring": "#945b43",
+          "eye": "#49332e",
+          "pad": "#b88a83",
+          "nose": "#49332e",
+          "mouth": "#49332e"
+        },
+        "cream": {
+          "fur": "#d8b590",
+          "body": "#9d837a",
+          "belly": "#bca18b",
+          "paw": "#a99185",
+          "cream": "#fff7e9",
+          "mask": "#b38e7c",
+          "inner": "#b38e7c",
+          "tail": "#d9bc9d",
+          "ring": "#b19485",
+          "eye": "#64505a",
+          "pad": "#c8a29d",
+          "nose": "#64505a",
+          "mouth": "#64505a"
+        },
+        "berry": {
+          "fur": "#b47f94",
+          "body": "#5c485e",
+          "belly": "#776079",
+          "paw": "#927187",
+          "cream": "#f8e7ea",
+          "mask": "#98657f",
+          "inner": "#98657f",
+          "tail": "#b7869d",
+          "ring": "#825e7d",
+          "eye": "#564359",
+          "pad": "#bd91a7",
+          "nose": "#564359",
+          "mouth": "#564359"
+        },
+        "moon": {
+          "fur": "#9e97b7",
+          "body": "#615b77",
+          "belly": "#80768f",
+          "paw": "#9e91b0",
+          "cream": "#f1eaf6",
+          "mask": "#817797",
+          "inner": "#817797",
+          "tail": "#aca2c3",
+          "ring": "#77708d",
+          "eye": "#4e475e",
+          "pad": "#c7a5bd",
+          "nose": "#4e475e",
+          "mouth": "#4e475e"
+        }
+      },
+      "slots": {
+        "fur": {
+          "kind": "variable",
+          "base": "#b47f94"
+        },
+        "body": {
+          "kind": "variable",
+          "base": "#5c485e"
+        },
+        "belly": {
+          "kind": "variable",
+          "base": "#776079"
+        },
+        "paw": {
+          "kind": "variable",
+          "base": "#927187"
+        },
+        "cream": {
+          "kind": "variable",
+          "base": "#f8e7ea"
+        },
+        "mask": {
+          "kind": "variable",
+          "base": "#98657f"
+        },
+        "inner": {
+          "kind": "variable",
+          "base": "#98657f"
+        },
+        "tail": {
+          "kind": "variable",
+          "base": "#b7869d"
+        },
+        "ring": {
+          "kind": "variable",
+          "base": "#825e7d"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#564359"
+        },
+        "pad": {
+          "kind": "variable",
+          "base": "#bd91a7"
+        },
+        "nose": {
+          "kind": "variable",
+          "base": "#564359"
+        },
+        "mouth": {
+          "kind": "variable",
+          "base": "#564359"
+        }
+      },
+      "hasBodyClip": true,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    },
+    "penguin": {
+      "id": "penguin",
+      "defaultPalette": "black",
+      "defaultVariant": "classic",
+      "variants": {
+        "classic": "经典企鹅",
+        "rockhopper": "跳岩企鹅",
+        "macaroni": "长冠企鹅",
+        "adelie": "阿德利企鹅"
+      },
+      "palettes": {
+        "black": {
+          "body": "#383640",
+          "belly": "#f5eee6",
+          "wing": "#302e38",
+          "beak": "#d5ad78",
+          "feet": "#d5ad78",
+          "eye": "#45414e",
+          "blush": "#dba5b2",
+          "crest": "#e6c16b",
+          "crestLong": "#dfa15b"
+        },
+        "gray": {
+          "body": "#858394",
+          "belly": "#f4eff1",
+          "wing": "#747183",
+          "beak": "#d5ad78",
+          "feet": "#d5ad78",
+          "eye": "#45414e",
+          "blush": "#dba5b2",
+          "crest": "#e6c16b",
+          "crestLong": "#dfa15b"
+        },
+        "blue": {
+          "body": "#849fba",
+          "belly": "#eff3f4",
+          "wing": "#6e8aa8",
+          "beak": "#d5ad78",
+          "feet": "#d5ad78",
+          "eye": "#45414e",
+          "blush": "#dba5b2",
+          "crest": "#e6c16b",
+          "crestLong": "#dfa15b"
+        }
+      },
+      "slots": {
+        "body": {
+          "kind": "variable",
+          "base": "#383640"
+        },
+        "belly": {
+          "kind": "variable",
+          "base": "#f5eee6"
+        },
+        "wing": {
+          "kind": "variable",
+          "base": "#302e38"
+        },
+        "beak": {
+          "kind": "variable",
+          "base": "#d5ad78"
+        },
+        "feet": {
+          "kind": "variable",
+          "base": "#d5ad78"
+        },
+        "eye": {
+          "kind": "variable",
+          "base": "#45414e"
+        },
+        "blush": {
+          "kind": "variable",
+          "base": "#dba5b2"
+        },
+        "crest": {
+          "kind": "variable",
+          "base": "#e6c16b"
+        },
+        "crestLong": {
+          "kind": "variable",
+          "base": "#dfa15b"
+        }
+      },
+      "hasBodyClip": false,
+      "actions": [
+        "idle",
+        "cling",
+        "cheer",
+        "sad",
+        "sit",
+        "sleep"
+      ],
+      "neck": true,
+      "horn": false,
+      "sleepHat": true
+    }
+  }
+}
