@@ -58,10 +58,7 @@ jobs:
             adb shell wm size 720x1280;
             adb shell wm density 320;
             adb shell am instrument -w -r -e class com.elementeracoast.app.feature.daily.resthome.RestHomeWardrobeDeviceTest com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$RUNNER_TEMP/wardrobe-device.log" 2>&1;
-            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/wardrobe-device.log" || grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$RUNNER_TEMP/wardrobe-device.log"; then
-              grep -E 'control_missing:|state_missing:|wardrobe_option_missing:|rest_home_entry_missing|AssertionError|FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' "$RUNNER_TEMP/wardrobe-device.log" | head -n 20 || true;
-              exit 1;
-            fi;
+            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/wardrobe-device.log" || grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$RUNNER_TEMP/wardrobe-device.log"; then grep -E 'control_missing:|state_missing:|wardrobe_option_missing:|rest_home_entry_missing|AssertionError|FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' "$RUNNER_TEMP/wardrobe-device.log" | head -n 20 || true; exit 1; fi;
             echo WARDROBE_DEVICE_SAVE_REOPEN_CANCEL_OK
       - name: Remove runner-only binaries and logs
         if: always()
