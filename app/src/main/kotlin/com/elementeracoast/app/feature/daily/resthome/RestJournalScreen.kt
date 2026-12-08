@@ -99,6 +99,7 @@ private val titles=mapOf("ordinary" to "普通摘录","enter" to "入箱","leave
             settings?.let{cfg->
                 LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
                     item{
+                        DesktopPetSettings()
                         Text("休憩与普通摘录",style=MaterialTheme.typography.titleMedium)
                         JournalToggle("自主出入箱",cfg.rest_enabled,!saving){settings=cfg.copy(rest_enabled=it)}
                         JournalToggle("普通摘录",cfg.excerpt_enabled,!saving){settings=cfg.copy(excerpt_enabled=it)}

@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,9 +67,14 @@ fun DailyLanding(
     onOpenSource: (ChatSearchHit) -> Unit,
     restSourceId:String="",restSourceTitle:String="",onRestHomeSend:(String,String,String,String)->Unit={_,_,_,_->},restBusy:Boolean=false,
     onActionLogged: (String, String, String) -> Unit,
-    onSnackbar: (String) -> Unit
+    onSnackbar: (String) -> Unit,
+    openRestHome:Boolean=false,
+    onRestHomeOpened:()->Unit={},
+    onRestHomeVisible:(Boolean)->Unit={}
 ) {
     var page by remember { mutableStateOf(DailyPage.Home) }
+    LaunchedEffect(openRestHome){if(openRestHome){page=DailyPage.Pet;onRestHomeOpened()}}
+    DisposableEffect(page){onRestHomeVisible(page==DailyPage.Pet);onDispose{onRestHomeVisible(false)}}
     // The list leaves composition in a child page; retain its scroll at this owner.
     val homeScroll = rememberLazyListState()
     var libraryShelf by remember { mutableStateOf(true) }

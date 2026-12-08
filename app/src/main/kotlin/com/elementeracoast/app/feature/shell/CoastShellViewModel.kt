@@ -103,6 +103,7 @@ class CoastShellViewModel(
         var localLease: AutoCloseable? = null
         var preparing = true
         var streaming = false
+        var petOutput = false
         var messageId: Long? = null
         var preview: List<ChatMessage>? = null
     }
@@ -117,7 +118,8 @@ class CoastShellViewModel(
             isFinalizing = run != null && !streaming,
             backgroundGeneration = run != null && !visible,
             streamingMessageId = if (streaming) run?.messageId else null,
-            streamingVariantIndex = null
+            streamingVariantIndex = null,
+            desktopPetActivity = if (streaming) { if (run?.petOutput == true) "output" else "waiting" } else null
         )
     }
 
@@ -1288,6 +1290,7 @@ class CoastShellViewModel(
                 when (progress) {
                     is ChatProgress.Delta -> {
                         partial += progress.text
+                        if (progress.text.isNotEmpty()) generationRun?.petOutput = true
                         showStreaming(conversationId, cleared, turnId, modelId, partial)
                     }
                     is ChatProgress.Completed -> {
@@ -1396,8 +1399,8 @@ class CoastShellViewModel(
             sequenceRepository.streamReplyRun(request).collect{event->
                 when(event){
                     is ReplyRunEvent.Start->Unit
-                    is ReplyRunEvent.Begin->{mid=event.messageId;index=event.index;partial="";preview()}
-                    is ReplyRunEvent.Delta->{partial+=event.content;preview()}
+                    is ReplyRunEvent.Begin->{mid=event.messageId;index=event.index;partial="";run?.petOutput=false;preview()}
+                    is ReplyRunEvent.Delta->{partial+=event.content;if(event.content.isNotEmpty())run?.petOutput=true;preview()}
                     is ReplyRunEvent.Committed->{
                         canonical=event.history;tail=event.variant;mid=null;partial=""
                         if(notified.add(event.variant.id))notifyCommitted(cid,event.variant)
@@ -1642,7 +1645,7 @@ class CoastShellViewModel(
     ) {
         val messages = ChatSyncMapper.toUi(history) + ChatSyncMapper.streamingAssistant(turnId, modelId, partial)
         generationRun?.takeIf { it.ownerId == conversationId }?.preview = messages
-        if (_state.value.activeConversationId == conversationId) _state.update { it.copy(messages = messages) }
+        if (_state.value.activeConversationId == conversationId) _state.update { generationUi(it.copy(messages = messages)) }
     }
 
     private fun onlineHistoryBytes(history: RemoteHistory): Int = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(RemoteHistory.serializer(), history.copy(conversationId=null,historyRevision=null)).toByteArray(Charsets.UTF_8).size

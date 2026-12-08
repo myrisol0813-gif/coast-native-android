@@ -36,6 +36,7 @@ jobs:
             --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest' \
             --tests 'com.elementeracoast.app.core.local.LocalToolSessionTest' \
             --tests 'com.elementeracoast.app.core.local.ExcerptModesTest' \
+            --tests 'com.elementeracoast.app.feature.daily.resthome.DesktopPetModeTest' \
             >"$RUNNER_TEMP/rest-journal.log" 2>&1; then
             python3 - <<'PY'
           import pathlib, re, os, xml.etree.ElementTree as ET
@@ -78,7 +79,7 @@ jobs:
           fi
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          wanted={"LocalRestJournalTest","LocalToolSessionTest","ExcerptModesTest"}
+          wanted={"LocalRestJournalTest","LocalToolSessionTest","ExcerptModesTest","DesktopPetModeTest"}
           seen={}
           for p in pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
               x=ET.parse(p).getroot()

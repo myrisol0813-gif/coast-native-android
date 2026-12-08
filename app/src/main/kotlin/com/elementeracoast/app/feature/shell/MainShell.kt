@@ -54,6 +54,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.elementeracoast.app.feature.daily.resthome.DesktopPetBar
+import com.elementeracoast.app.feature.daily.resthome.rememberDesktopPetPreferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -133,6 +135,15 @@ fun MainShell(
     var showWindowContext by rememberSaveable { mutableStateOf(false) }
     var openUpdateOnLanding by rememberSaveable { mutableStateOf(false) }
     val noticeContext = LocalContext.current
+    val petPreferences = rememberDesktopPetPreferences()
+    var petVisit by remember { mutableStateOf(false) }
+    var homeVisible by remember { mutableStateOf(false) }
+    var petTyping by remember(state.activeConversationId, state.activeFeature) { mutableStateOf(0L) }
+    var petTypingActive by remember(state.activeConversationId, state.activeFeature) { mutableStateOf(false) }
+    LaunchedEffect(petTyping, petPreferences.activity, petPreferences.enabled) {
+        petTypingActive = petTyping != 0L && petPreferences.activity && petPreferences.enabled
+        if (petTypingActive) { delay(1500); petTypingActive = false }
+    }
     // Device-only, shared by both workspace modes. Never interrupt a conversation or install automatically.
     val noticePrefs = remember(noticeContext) { noticeContext.getSharedPreferences("coast_release_notice_v1", android.content.Context.MODE_PRIVATE) }
     val noticeLifecycle = (LocalContext.current as? LifecycleOwner)?.lifecycle
@@ -264,6 +275,12 @@ fun MainShell(
                                 onMore = { showWindowContext = true }
                             )
                         }
+                        if (petPreferences.enabled && state.authenticated && !homeVisible && !drawerState.isOpen && !state.showModelPicker && !showWindowContext && !showThemeWardrobe && !showOrbit) {
+                            DesktopPetBar(state.localMode, petPreferences.activity, petTypingActive, state.desktopPetActivity) {
+                                petVisit = true
+                                if (state.activeFeature != FeatureDestination.Daily) onOpenFeature(FeatureDestination.Daily)
+                            }
+                        }
                         if (canShowRelease) shownRelease?.let { release ->
                             SnowLetterSurface(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -330,7 +347,10 @@ fun MainShell(
                             onCrossWindowChange = onCrossWindowChange,
                             onUploadAttachment = onUploadAttachment,
                             onRemovePendingAttachment = onRemovePendingAttachment,
-                            onComposerDraftChange = onComposerDraftChange,
+                            onComposerDraftChange = { value ->
+                                if (petPreferences.enabled && petPreferences.activity) petTyping = android.os.SystemClock.elapsedRealtimeNanos()
+                                onComposerDraftChange(value)
+                            },
                             onSend = onSend,
                             onSendImage = onSendImage,
                             onExportRecovery = onExportRecovery,
@@ -365,6 +385,9 @@ fun MainShell(
                             onBackToChat = { openModelBoxOnLanding = false; openUpdateOnLanding = false; onBackToChat() },
                             onOpenSearchHit = onSelectSearchHit,
                             onRestHomeSend = onRestHomeSend,
+                            openRestHome = petVisit,
+                            onRestHomeOpened = { petVisit = false },
+                            onRestHomeVisible = { homeVisible = it },
                             onRefresh = onRefresh,
                             onUpdateMyriAvatar = onUpdateMyriAvatar,
                             onSelectModel = onSelectModel,
