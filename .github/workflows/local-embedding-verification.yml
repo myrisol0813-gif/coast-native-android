@@ -1,8 +1,6 @@
 name: Local embedding model verification
 
 on:
-  push:
-    branches: [validation/formal-android-build]
   pull_request:
     paths:
       - '.github/workflows/local-embedding-verification.yml'

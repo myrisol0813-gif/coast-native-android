@@ -1,0 +1,2237 @@
+{
+  "sourceCommit": "31f86ef532d0264c073bf2875ab2a1cca275b871",
+  "sourceRun": 48116812650,
+  "sourceJob": 147656342266,
+  "android": [
+    {
+      "gav": "androidx.activity:activity-compose:1.9.2",
+      "pomSha256": "9d8cd9169d225d9e3c6c99bb902db110554cb3b93ba3bc7714c2fcb556c5c3c1",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "cb755641450ca9a588b77c52a9ee7495d85320ef14eeb3857163346f69b3e5c8",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "activity-compose",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "adf2d7965116ea0d57b48e07c1e6e379739d0131084ec06c42bf9eabb963fbe6",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.activity:activity-ktx:1.9.2",
+      "pomSha256": "c59229bd2e01786a4544c729161211a56e47901d6282b36f843f4d97a31d6d9e",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "activity-ktx",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "046c0d51a1d0a0dfd56f9af1f418f9cc3d08839a8c404302b60547aaf224dcb6",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.activity:activity:1.9.2",
+      "pomSha256": "254705490527a4db047bb7a2554af10a902a1e79b461856aa2502cdce324cfa3",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "3b95a45ba13704e4872ba0f2755b13ab7013e7f7c08bb8a208417a2b66622e74",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "activity",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "72751e5895b6fd600faf3ebdfd3c9b2faf70e8d17b413c0b66dad98ca64b2a77",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.annotation:annotation-experimental:1.4.1",
+      "pomSha256": "fe57b228417f4d7c677903dc61fb4a7cf993d603499de26d8d8113e477cc4f1b",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "783a221a7c1093ff8932053998a69a24489f7930806a32b55366108146d29c1d",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "annotation-experimental",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "6bd4c7c7476f8260cd3bdbb81183583e93fc9f790c27dea7dc314181cbf87aa0",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.annotation:annotation-jvm:1.8.1",
+      "pomSha256": "d49203733aa6fae046c3a3de4e796eed347595755486a64273989844759750b4",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "5add69d7bb907ade52823bf4b15730a1a32cfce6657bfbe7eb865b00107a6369",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "annotation-jvm",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "9aab326d9492800991854360ac248f493ce7f7c3183519309b78ace9e240f6f6",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.arch.core:core-common:2.2.0",
+      "pomSha256": "1e17d4af8d6425be2a69f8af4d654a87e0456259a9eef1542869bcb023547e28",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "563d430880d847890029234386ef03adb95403c34f3c9dec3a7002e2f4007ae4",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "core-common",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "65308a06b1c00ee186cb9e19321383f043b993813f1522c47f4a3e3303bdba41",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.arch.core:core-runtime:2.2.0",
+      "pomSha256": "0f953706598140d9d8735cdd5aeb1fa35933f4e2f31c0bf3eb81a053a4c8c1a5",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "4adaab3a8ab711634d566d2e239e199af8b5ac92c1de85540dc34c7040754e96",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "core-runtime",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "a1be5e0caa2b07623862af6ae21b3ab0718123245184d0e30dea81b53f990a47",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.autofill:autofill:1.0.0",
+      "pomSha256": "3677abead5d4e06cf76cbacb954151e051779c2274494451fb424e375aa9e450",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "05d18219a30b897f96b2eed2480329ce48da34cfba6416ecfde1289674a1f35f",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "autofill",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "c9468f56e05006ea151a426c54957cd0799b8b83a579d2846dd22061f33e5ecd",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.collection:collection-jvm:1.4.4",
+      "pomSha256": "fcf28f558dff79164f0b0810dfea9fd6070b67c2702422d721335627aaa42b00",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "9a7356be2b3c978c2cfd5b7779745c808b28964b1975b4d746f1bf648b021e15",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "collection-jvm",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "539a43428df8a337622fb781401f5f0cdcd52d8b3615f0085af51c90002ff333",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.collection:collection-ktx:1.4.4",
+      "pomSha256": "5626665b063c033acbb950312f7434a4213e9285308767c6c51e94007a95294e",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "collection-ktx",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.animation:animation-android:1.7.2",
+      "pomSha256": "f3a751201aba240463d633b856b1eec799ca8dfa6d0a2f7fe0736f0bfaaada40",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "53d829461d6196a6c51bf88802eb943d2cc5701db7bbc754be3fb3f2c0da5d63",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "animation-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "cbd5746f38201f19511c4afc99311c646647b2bed1f902ec677d3e17d83576da",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.animation:animation-core-android:1.7.2",
+      "pomSha256": "9be09c4d6dd475d93c23e33fce4780a2b58fc74d1abc71c5421da7a91af220bd",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "0215e46a5927a8c1dbaa472c95c724bcd0be2e7bad1870e550bfd79ba624d28a",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "animation-core-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "a44134a34b934b75e93a06b4605a581073902f7d232a167fd1446c95200b5c4d",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.foundation:foundation-android:1.7.2",
+      "pomSha256": "6698f40a106616f4801f83c956fd86c0c0d316b8fc2f000753995ef25dba50c8",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "3158849ffc5a890bf72f4eae73d2a2a251254c6378ae75f3fba2a1fb57ea8df9",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "foundation-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "93c53326154ea17b4d8c3e04b54361da1e1715bc9b40461a44ffc23b37227a87",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.foundation:foundation-layout-android:1.7.2",
+      "pomSha256": "77266562cbfc43ae208b5b4ee455ea0e8c9f6e68b76e408ee8e0937d826af6bf",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "b1c9b15552eefc2a41fdd108e5c35dfe4a7d7f8fac7b47a584b28f7cb58342f6",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "foundation-layout-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "1cbdce4b394da76b0f98ff8d31a3613c4ec355c9198cfe4d8c06bb02f7b76b38",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.material3:material3-android:1.3.0",
+      "pomSha256": "ecace1fb4e9c5e36a154d0e5ced50f0dc778d868768e54736822483b413a9441",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "59c89853c4f19097c2057a9204483091bd5609a17f971f8959615113ceb7f4ba",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "material3-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "f31bdb820587c099b94662e6eacd428f42c9211ed60c45b11775630ec9eea791",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.material:material-android:1.7.2",
+      "pomSha256": "7ffb9615fe5d5d329c3fd2e1a1c4aea34f40a4c108b07fbaf84c3ff8c45c6e17",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "98389d878a4c311195efb68cbee33e023b49bbfca0a04349d8590ba6d8a66acd",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "material-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "8eefc380b57ccbd3973e0de14be7ab0135a62f775a9f8b97969939ca05d60f72",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.material:material-icons-core-android:1.7.2",
+      "pomSha256": "04838aac26e43a43d36184dab8087c88082f1c542749471943a388bb9f351b6d",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "b3f1be7fda4d13a6d938bb918275ddc143e9d6a2007727f284778480526f5f16",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "material-icons-core-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "dedfed0494094de997ba3211db51f4e7c08f1091acddb4dbc96f1d8e37e3fcf9",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.material:material-icons-extended-android:1.7.2",
+      "pomSha256": "2fdf38e36309f5b6dc713b7697b5cb52902634de9d0ce7100ff4b25311b58382",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "9b22840d9d5ec83fca54783df66640c0e2d76bb164687d654c23bcc6c02f3a96",
+      "sourceNoticeCount": 5,
+      "sourceNoticeDigest": "4ef6a82fd5fd713978035fa11b7f9ca84efee279829039ccd600b290887a26f8",
+      "artifacts": [
+        {
+          "name": "material-icons-extended-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "cb4abd93d9919c4a4d05b0a4978120a45723cf22434f7c814de65379e7f1c4e1",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.material:material-ripple-android:1.7.2",
+      "pomSha256": "bdc64e28c53a7b1a3537553e8ec0e1c19fa3bf4e45c60d5c640c1b3c063d02f1",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "ef8710a7152243363ce61099827c5e07618dd2911032311da38b0275cdebea4e",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "material-ripple-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "7aa14b51938e7c3c9b01014738441f5a1afb1fd2ca2c9ff18f265b87fe5b459c",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.runtime:runtime-android:1.7.2",
+      "pomSha256": "ccc46bb48eed63dadbb0fd784eb7b6e47b7f7d28da60c9f6c74596db6ab1b565",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "8a428e4b58828d004e96c7257db9ceb673832dab3e1da1756328fc7d5d5c33ef",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "runtime-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "73194329551f42b198ba6a1014905e1489bcaab7b03b2d5048c9515ef5a53f97",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.runtime:runtime-saveable-android:1.7.2",
+      "pomSha256": "7336d7d5a4247a46e4fb7c7823eb8082bab6fa56b962962eee9862fe111c2902",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "909185ecf261fa573b8b3b8819df240da4ee6cc1b09e41fcde715a5150c25f71",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "runtime-saveable-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "f2b328e9e6bfaed86b71a5376f86a87e5ff2664a326e2eebdb0d8ff3bbc76e08",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.ui:ui-android:1.7.2",
+      "pomSha256": "f4ce0d7acd7efd742812ac61aabca6547611239945f9c85cb7188356b0f0bc4b",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "d69cb78f22c77ba676cc84258af8f11e4de7d7e4a61b0672be40ceace3137767",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "ui-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "afda21110b8f326848d3327f7a6c8c246a1439e259aaace0b28fc7cc1953cdc3",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.ui:ui-geometry-android:1.7.2",
+      "pomSha256": "79b3ca10e0c03be6a6a67add8dfd1553fd6372ba3038d7be45cdaedf1bb75c3f",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "e434f2a538a85c4145d9c856fc180f25404656b4e20056cdea17f0b40ad4710a",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "ui-geometry-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "2561583e53c45c4a3393c62458f7923c3cd1fe6f05b3695876419f64482bffc7",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.ui:ui-graphics-android:1.7.2",
+      "pomSha256": "2e18345d9bd92170a6da2f1db679ddb9335e9e9e0e0fe2a2e3ff2d52b0f938de",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "2894f51d766863a057ce5e304ee1a0d2f19a098569338f66b8104966016de946",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "ui-graphics-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "92e8c6bfef2b3625c7ecd559582a033390bdf300255c988b5d19db95c8a476e3",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.ui:ui-text-android:1.7.2",
+      "pomSha256": "5920a69206910b27342895fff6e00a2a6a197a3f6f87c9748593eeeca86f3e16",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "9f22a5537b731f566f45ddef4da9121234706b37db0c4bb7f1fddf567a7abbe4",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "ui-text-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "0c8304398a07aa0821a640b193d2f57f564c0aa2343b8d05c53bcec3f914e029",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.ui:ui-tooling-android:1.7.2",
+      "pomSha256": "a7a8f329f7f9d10741ffc48f4b7cede7020dfaf5a049d3bdb2c9b50fdada7a9d",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "5b64f36601c14d86f10c00306fd182a7e94063bd3b2dd4a575e2a7003cd556dd",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "ui-tooling-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "852e5f1d366ec3346e3cbd8f879164f2981acc028a30020648647dc08645f3c7",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.ui:ui-tooling-data-android:1.7.2",
+      "pomSha256": "0a7b58a72cd058e2c1d02661c7b99e73cb70484d412241cddc88e7fb7f4dab41",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "b611275c3e2d05e078cbf4c724905065c367c7928cf3bb68a06d1bb3db6646b2",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "ui-tooling-data-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "a69e9a4658501d2b6fece641bca99531b5aa628bc0b0ccd6c1be006b25d16d20",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.ui:ui-tooling-preview-android:1.7.2",
+      "pomSha256": "c3b3c483bb0d44bd69a6d4b4888c8d7050647bc0a728ee94c1b32af42ea93776",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "f76b360ee60d9e4524ae43b3ccdfb11537493baa240d71e741c429d2a03a16a3",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "ui-tooling-preview-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "959409b04ab8d77864335c7fe9cb761d3ef8a045bc46cff08b02013f5a954b4e",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.ui:ui-unit-android:1.7.2",
+      "pomSha256": "2b4357ca8d3e07ca83b9fa65cbfdde9ea960e407a210b4b16b0334938a64f00e",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "5b45772b6f0b463bf21646c7bc4d2f8c29df0e21cda724bbfa84b47711c46647",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "ui-unit-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "a345ebe025d749f6bb34629aed7bb6a493bffafe58eb86bb7fea5b268f169e92",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.compose.ui:ui-util-android:1.7.2",
+      "pomSha256": "f991dfaac757fc113d732aaf847c7267393a00d1c61c39267071c55751dfd129",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "ee128e663af03a00a6301537c061c2df583fd8eae243af2fac6bfe3a1b555f3e",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "ui-util-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "9fedb2ba3a6bfb5f81084ab215653eb908ded1c2ab9e67f373dfd00465e1240b",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.concurrent:concurrent-futures:1.1.0",
+      "pomSha256": "748a34eb5d13d19d187adecaea82667fded5f1b0b98a655e13ed2e4a8b3d8ae6",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "cc06fb6045a6c066f50e237a3c2126bc88c16d358a57b3612ba633c9f530b0a0",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "concurrent-futures",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "0ce067c514a0d1049d1bebdf709e344ed3266fe9744275682937cdcb13334e9e",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.core:core-ktx:1.13.1",
+      "pomSha256": "31cc345b8c6cdd2046dcf67872df8a8cb4f44ea0cade4df80002caa7e3b71809",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "b6646f76cd2d59210561dffb16b32a4e5fcca6de37ca027f1dae82bfb0cf6493",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "core-ktx",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "19ba50d094c7368ede1b4ccf1195ceb83e35970736593f823e5af716f8d05d70",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.core:core:1.13.1",
+      "pomSha256": "527abfa5a8d6af748b37e1c0162d1633a2d5ea4387b0205a8b436b6214ba1cf6",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "947cc4b95df57d5d2ed16149458f4d3757da63a019d2d55a740db625bb3efcd6",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "core",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "2c27de199535675005553066597a4b20fa1eea7c228ab4ef6b32b5fe39ca1f59",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.customview:customview-poolingcontainer:1.0.0",
+      "pomSha256": "9fa62196c4c4e79b6a58dbb38a8c022bef8db21989d7dae2da0f6f5b66289a9c",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "0715571baa86e8f7683fcc1d59fe2881c5e8603af9ff212c82423ae098d34c62",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "customview-poolingcontainer",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "3584102fc49bf399c56e3b7be4bfe12000c46112320cd8cf85cc0a8f93f3e752",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.emoji2:emoji2:1.3.0",
+      "pomSha256": "14ebbea8234f013211965fdd08b42ee907ce0075af321018c8c2865c2e5db0eb",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "cd9b28e11cc5b9dacb5187ce2db89f97650a4c71c6ccf0aaa41a68cf8863c409",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "emoji2",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "2bf23818b23a996ddaa1b5fd5bb32129daff6bbb2dce15166e2fccdd2010b1a5",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.graphics:graphics-path:1.0.1",
+      "pomSha256": "866fb357c7146f5f7678ad44e4bc6c2823d568defce1ed2805bb6c899606b228",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "9f1b5995b9577a8876525c3411ebb2a49f9ef0e875f6aec3059e807596dc6ca6",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "graphics-path",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "8ca4032b6d79b351f0b59ad4b580eddbb9423e1652f7c958830687f1eee2ec03",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.interpolator:interpolator:1.0.0",
+      "pomSha256": "0ddc07cc39699f48ecd9ec894b5830c0f09e22e82959294edf37217224c88b7b",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "fa13ada71fe7bd9461f622f418e7c16a18e85da7708fb505c75229a9b8830345",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "interpolator",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "33193135a64fe21fa2c35eec6688f1a76e512606c0fc83dc1b689e37add7732a",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-common-java8:2.8.6",
+      "pomSha256": "2df18ccec2b7ebe9329ced45e856c065aa53e4110f3f37661baf66fc5406e5ac",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-common-java8",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-common-jvm:2.8.6",
+      "pomSha256": "7b27dbfc60139bc502067a0f268bca6b8959979a05a54bb91ead9eb9a30efff8",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "99aa4aa1f4432d9dab6a8b07ac01c6c7eb0c0f813f4c727bc29e9e60a0059480",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-common-jvm",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "61c873a7327c946ec033c310bb98f3f92eeabcede0e1a5200ab8a1896483c7bf",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-livedata-core-ktx:2.8.6",
+      "pomSha256": "5c6aaf78524bd1073dd839df7de24b5ebba60e8b0640e103eff191be9b09e2d3",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-livedata-core-ktx",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "511ef0f66d839cff4e8998e57dec18e004a4ef99603d489e02537ad98a5ee621",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-livedata-core:2.8.6",
+      "pomSha256": "b98759b5bf340171f820666716763a22812188f13addfca05fe9df849b4852d1",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "95e6cad5bc5fd8f99d082639cb4d985375e9cacfb2f6c3e7c634782f14b14e13",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-livedata-core",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "15d60e8355c3aa6d001721ba428f3c59dcd17b6bca96cbdea471cac6583c2ca7",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-livedata:2.8.6",
+      "pomSha256": "f216f75b167a65ca155ac94bbd006def0a98d9215970ce3981963ae244f95fe1",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "ad2bf79c0ea296ec93960bb6947a2c7dec0aa6669f5b07e8f1b39251fe592cae",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-livedata",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "fe096b3e7ab829c1467d44a41805f1a9de61926bbda9c7be42aa2e7fa2de11ae",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-process:2.8.6",
+      "pomSha256": "4023a420a1e21923ab356631e2ce700e04e53fdca435a149dc652e2084e6b7e2",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "ddbe8ab100f081cd8b899404183e0a0818436e64f1a9a7e56e2323bf28d31900",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-process",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "63a03b5d2f5bdda1dbd8e66e52db4120471f958ac6e1fa4ac89a00426a8b6fbb",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-runtime-android:2.8.6",
+      "pomSha256": "3e08ab0cd86c90585873142ba227b7e5dd46951b16440f0b4fca3ebe890531f5",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "923c07d8100cb467134319cebf9308a0bea7c4ecb96d95efb2dd821347ce835e",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-runtime-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "b41eebdb5b950c3122e403d898a20f4a1d2a70eb8a81f07a552205142cdcd71c",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-runtime-compose-android:2.8.6",
+      "pomSha256": "6dfd9c6c1a77176f44fb28fe856fe65730c715603642cd50f3e80bc5870126b5",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "4484938d49ee89102cea6458f3ff39d912497ae90b292d71e273d496b875e23f",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-runtime-compose-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "7a062110764cc8256d002d914e980550ece93de0c14ad4c71e415b0c84c0f19a",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.6",
+      "pomSha256": "6b0fdc1809a14c327246eb4de5da2eded4ff89b1cc4a2b665772b7520ea9049f",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-runtime-ktx-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "7ab4028168bc871c47dc5efca4e5415bbe919ed5b04caad3d458a487ff368873",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-service:2.8.6",
+      "pomSha256": "8671e67516cea5c21257d4ff00f525e4b7674ac497b798533d73bfd3e8ea28f0",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "fc44d702aec171f8c2a233f122ab9c7911cb8e19b4409b3c1fb580716381d0ff",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-service",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "b3d34d3f26ee0b912c03941ff9ef666973784074b3a19fedd832fc09882fb280",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-viewmodel-android:2.8.6",
+      "pomSha256": "454522ba348a0f2a8cc229772bdbf7273c52d1a42ed024bc8defce55dc53f673",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "97e3384e8a9292d1f68a2372e4109264ff42dbf7456b3eac068b4c2699adc1fd",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-viewmodel-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "998e56ae2638881fb9519496b998f032e32fe3afed946b60636711b32a86f365",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-viewmodel-compose-android:2.8.6",
+      "pomSha256": "10aec2f1f33df3853759957811077f70120d56c7ee2e79baeaf4861b4c365ea6",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "3f6ecd749fdb5d694ea2d0e7fcca417d2c16c24b970ee069cd2c5187b29597ba",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-viewmodel-compose-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "f0d3e1febb960e495f21489403a4a6fbfdc4283b9bd31603e5bcc1944ddfb169",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6",
+      "pomSha256": "289c350e0280d0c4e9b6cf45b9126b22dbfed44ee6c871f233774fd70c1442cd",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-viewmodel-ktx",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "55407c45b043d61e4b58f1b03912a9bf9a46d4c528a7a075e396e20eae0ed042",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.6",
+      "pomSha256": "d65b71f82254a97aa1c80ef957b967ff032309fbd36dcbff5eafeb634435b112",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "e2a94fd97d7ecc72b7716dc98995fab44be80caf426d9fdb407b2109d4f853b1",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "lifecycle-viewmodel-savedstate",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "33b1e94623c0dcc72b51ffa0df8a626927fc16afd25d11d792b2402e06edf7a5",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.profileinstaller:profileinstaller:1.3.1",
+      "pomSha256": "08263eb70a814a7cb26d11d3a83825f84c29f3e4b59f9134724e0e02e2bbd768",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "0ff5f58d8df11e5f8254013b04386789bdb1367288e9eb74433198261fb14d95",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "profileinstaller",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "d0e402ec31f24028a1dc7eb6a0a3f9d9635c1459392cd734396343b73d673948",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.room:room-common:2.5.0",
+      "pomSha256": "caf810ffd3f1602acdcb87376729be4fce1e4d8f6c7f4ee49c4430fa4eba922b",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "99fc0e00a728b55667cbec4a0af2c5c375cb0b41791b103c0015e537bbbdcb2f",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "room-common",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "0262e2a0e2a2e9c7267b9f7a405847ce636a06c4c16c52976cb68df77866b87d",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.room:room-ktx:2.5.0",
+      "pomSha256": "b7333e886fa38451a414e8d56dc28a8ec1fbcde9051d996bd967383b34819618",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "901d105796fffeba49f96a6e81d74bebf42df1be339be4977110d14302766878",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "room-ktx",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "10f76df56222534c7bf87c98643d6a0fdb7e9d342396a679c315e11036b045f1",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.room:room-runtime:2.5.0",
+      "pomSha256": "746b697c3159f53daa875f7ddffb1338c4038ed0bcbd50f624da79953d15427f",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "972bd3b112dd84dedb58d7ee26ac62f8b821b36e7ba215ff98557bf48ac46f3d",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "room-runtime",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "9882841877a4437f2002ed9d353f757a5452e13b4ab0ebf195c63ccf0e2e0847",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.savedstate:savedstate-ktx:1.2.1",
+      "pomSha256": "d09553211f6703b19aefd608d6007c77132d27a281556a8e689d92764ec27d3b",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "45f49fe9075235c62d409f2d11d795b3c7308bccb475ed43ed8312638119cc27",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "savedstate-ktx",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "8553f87e7136c24ec5243560f48f1c32cba56daa77722f89589a5cafcb8f7894",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.savedstate:savedstate:1.2.1",
+      "pomSha256": "0d33bc285df1e12f22780f1624a6f0b38ea2a6181b0955ec6641caf620c50cbf",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "fd201fb9ea2d3e66262cb09bf1e33cbbe41050fcfcb96c9ce197f1780b614a73",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "savedstate",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "21a7d4bcf6bdb94ad7b9283801529300b4fbb8808ca4f191e0cdce6fd8e4705a",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.sqlite:sqlite-framework:2.3.0",
+      "pomSha256": "67915322a0998c207ea90b667436121fe90569e1621b7490645842419e7ee594",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "3c7233ded107a02c1436a7a0a05a6ae4287019fbf6328158428d6fb323db7a01",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "sqlite-framework",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "8b5bd3acef01ea781a8545bdf710b1c06182417669a1a68cd0ae4a536cdae827",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.sqlite:sqlite:2.3.0",
+      "pomSha256": "6cd4c9225b39544ff6b5560cde0d993feae6607eaa8e6905f4e14b0061caafd6",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "d3ddccba5f0add13d981a358e76e192bc46607c1ba992b489a988f22fc9f5b29",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "sqlite",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "d3d37e2403c523a5cee1983b27a6de7ad8dcbb502f446c3f76fca50ed73ce562",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.startup:startup-runtime:1.1.1",
+      "pomSha256": "f4114b5c6859bb1bc3caf281cb6d6f25998fa7f7292c64ceaea74a93210e746b",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "53e03bc065b26b2227b5fdca6776cbfa0d1a69afb8f3c1e96c1743fa54320196",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "startup-runtime",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "e0a6329a371262fe4c450372b70fdaf33b769ef6917094723787cfce896b1dd3",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.tracing:tracing:1.0.0",
+      "pomSha256": "cd0299a90d4720d78f1cfb5ff7505f4dbc1a70d05fe23fd9f4d4b77ea59ca05e",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "a593c115d145df9cb9ae2226960da1d53ff8590eff1c285e7c9de2b6727d3c21",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "tracing",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "07b8b6139665b884a162eccf97891ca50f7f56831233bf25168ae04f7b568612",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.versionedparcelable:versionedparcelable:1.1.1",
+      "pomSha256": "5f51e65873ca612de3838fa90d2ee95b8d040efd31b9c390a19bf94d615cdb2f",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "135016af471acf4cd9583d36ceb779710c6b46812ccaaef7c526d5d60eae6b0b",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "versionedparcelable",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "57e8d93260d18d5b9007c9eed3c64ad159de90c8609ebfc74a347cbd514535a4",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.work:work-runtime-ktx:2.9.1",
+      "pomSha256": "108c74f75ca0cb5e80095768f28f529f76aa8350838ef8e2e97353c6451d5d38",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "work-runtime-ktx",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "8f4cc53ac1879665b14d2f17ad4fbcb3045a4b74774250b99829b1c13f7b7728",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "androidx.work:work-runtime:2.9.1",
+      "pomSha256": "d970bbd71f2b928578a0051ec402c9cca6710d5e68c7de86ffaf5e88706bd5dc",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "f8a3738d0dffa1b8fd4b98a0a89f6d6f809d9155d9dd368d6f87877b5fd9f16f",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "work-runtime",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "1be76486b894af179462941a39cab242b00d7235c3aeb4d756f45262b0c2e4a3",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "com.google.guava:listenablefuture:1.0",
+      "pomSha256": "53873caf26bc1ed8a567ea6c939ab2aaa3f47a5e32d5cade95ddf5080d23238a",
+      "pomLicenseCount": 0,
+      "sourcesSha256": "3d1bd8d4a39b293612a40e547ec51d9ce34fa638d7adeae83871cdbe2923b161",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "listenablefuture",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "e4ad7607e5c0477c6f890ef26a49cb8d1bb4dffb650bab4502afee64644e3069",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "com.microsoft.onnxruntime:onnxruntime-android:1.20.0",
+      "pomSha256": "8b7267dde15d41bbcdc5974c35074fef49ce5d059b39dd46c1b206a3f925fc39",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "97cf46dbe55082b76b90cc27c08aab50210ce72ddb024afbdd8a7f87155b0cf2",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "onnxruntime-android",
+          "type": "aar",
+          "extension": "aar",
+          "classifier": "none",
+          "sha256": "07a8f71ef890afed8c6087a56220e6d558a492804276ee2dd7cb7f6262242027",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "com.squareup.okhttp3:okhttp:4.12.0",
+      "pomSha256": "7c737040a9419522e7c50cc027416a70fe7c7629e52b219935ade6b4119c7d38",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "d91a769a4140e542cddbac4e67fcf279299614e8bfd53bd23b85e60c2861341c",
+      "sourceNoticeCount": 1,
+      "sourceNoticeDigest": "41c022c6c21067235a5ac4923517bbccf0da01d45ba9a19807b7e1aa3aec2e08",
+      "artifacts": [
+        {
+          "name": "okhttp",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "b1050081b14bb7a3a7e55a4d3ef01b5dcfabc453b4573a4fc019767191d5f4e0",
+          "noticeCount": 1,
+          "noticeDigest": "41c022c6c21067235a5ac4923517bbccf0da01d45ba9a19807b7e1aa3aec2e08"
+        }
+      ]
+    },
+    {
+      "gav": "com.squareup.okio:okio-jvm:3.6.0",
+      "pomSha256": "61b4d7c515a0894ffad925fd7052620c1425a86433fd35113b5fab0de890a57f",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "870a42a7b468af8fd24d67b7b62e5861aab398c56f15a80b10642e7001564e2f",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "okio-jvm",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "67543f0736fc422ae927ed0e504b98bc5e269fda0d3500579337cb713da28412",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.10",
+      "pomSha256": "c7fa67c7961320b89d85a3ca59a2e18c2c65850845595dcae4b46af6945edcd5",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "ea10d3e5e6e695d8a5283cbf116321acae6ba42d0bdd3eda50f7c34a26fa25cb",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "kotlin-stdlib-jdk7",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "ac6361bf9ad1ed382c2103d9712c47cdec166232b4903ed596e8876b0681c9b7",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.10",
+      "pomSha256": "5f4b94dd3065a7764c37fa15de2ad6d81f40d59f8cb33f17d181c6384fb7a72e",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "40e9a80f6b953d12389623760d438e69914098d0c4d7053f70f90533ec041259",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "kotlin-stdlib-jdk8",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "a4c74d94d64ce1abe53760fe0389dd941f6fc558d0dab35e47c085a11ec80f28",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "org.jetbrains.kotlin:kotlin-stdlib:2.0.20",
+      "pomSha256": "0aee962091e7dd0288cc3ca4cf4a928c562071460211bf8f4179009306e619fe",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "41fa0409b06192b58fc16a08cc95237708f9d54f9bbf68b3d4a72358da9cb523",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "kotlin-stdlib",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "fb169596659a518357c4b2c16f43dc75ab1c4980565ed4b4a317a050e5e39006",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3",
+      "pomSha256": "020515246d19e176d5626eb118f80f97f7876d1accd8cec15b1a4159257d5054",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "b190455e69fb1b60b009835298e91c6eff6d86d13f8e8cf396d0b17ac7a94e43",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "kotlinx-coroutines-android",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "59fffb26bee12c32dadcfa5d420c2a7db85d3253518128b170efda726613256d",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3",
+      "pomSha256": "753858753decbbb2397343e2b871f062f697812e9422e41c9ee46a66b93eee30",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "efabad4b6a46957325d956487a226234f26c2f519cddfcb7480c61c79e3ad95b",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "kotlinx-coroutines-core-jvm",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "1ab3acc38f3e7355c4f9d1ec62107a46fa73c899f3070d055e5d4373dfe67e12",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3",
+      "pomSha256": "734f5f749208dd0bef3d98caa594cf9222afdf0fee5b6843347a8fe64e240427",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "d084ce9bf130919d4b899db09896531440d1e330919187c7932d7fe0fa5257b8",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "kotlinx-serialization-core-jvm",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "f0adde45864144475385cf4aa7e0b7feb27f61fcf9472665ed98cc971b06b1eb",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.7.3",
+      "pomSha256": "d3345d280817be07e9c27acd6073d495e17bdff571c470034e0966420786a7dd",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "fddb3c7e3c92692769285476308dd7a39009aed1e8ae80112169d72d75a275ab",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "kotlinx-serialization-json-jvm",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "b1e9138499ed8d20375edda3f2b1c95f3103a258eff6af9edc5ea07100f2b29c",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    },
+    {
+      "gav": "org.jetbrains:annotations:23.0.0",
+      "pomSha256": "c9490f655132328df2cfbcfdf743f53fc3916d6c1d10437175a6ca6e3a67771c",
+      "pomLicenseCount": 1,
+      "sourcesSha256": "ff2309b42f7584520497bb48bc609aca04c9886cf48708f14be83f00423ec144",
+      "sourceNoticeCount": 0,
+      "sourceNoticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "artifacts": [
+        {
+          "name": "annotations",
+          "type": "jar",
+          "extension": "jar",
+          "classifier": "none",
+          "sha256": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+          "noticeCount": 0,
+          "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        }
+      ]
+    }
+  ],
+  "rust": [
+    {
+      "name": "adler2",
+      "version": "2.0.1",
+      "crateSha256": "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa",
+      "manifestSha256": "8f30dbd092f3acc475b9d339736cd7b64c6489bc47cd234a7f2232fc52e2d490",
+      "noticeCount": 3,
+      "noticeDigest": "4f2fece3fbee34f9c47ba5ba0315312e849fbbc9ec00c5459f782b6618189e6d"
+    },
+    {
+      "name": "arrayref",
+      "version": "0.3.9",
+      "crateSha256": "76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb",
+      "manifestSha256": "517b570f4136de5b5a07e1c41a84d6876227b09aab84e69e578bfa8be2e67546",
+      "noticeCount": 1,
+      "noticeDigest": "638d48d08f91d39fa37ef87b8a26507de639d30b876dd2a98d4e524e7b901f32"
+    },
+    {
+      "name": "arrayvec",
+      "version": "0.7.9",
+      "crateSha256": "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d",
+      "manifestSha256": "38fb51d139118fb227a9fd2c06aa064d288dcdd0fe4f6e5d8d8e2e326962e20f",
+      "noticeCount": 2,
+      "noticeDigest": "a64754e07f8210dceb395c9c62586579184fc778ab65b6fecd46fcd0638a6796"
+    },
+    {
+      "name": "autocfg",
+      "version": "1.5.1",
+      "crateSha256": "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53",
+      "manifestSha256": "ed7c832b4250c3be736e040d68688c2b83a5b164a93ef533e61532cbe0d44e99",
+      "noticeCount": 2,
+      "noticeDigest": "f5fa42588721c35108603a673da0af496f9f40a52cef6e878e5aa8884d8318e6"
+    },
+    {
+      "name": "base64",
+      "version": "0.23.1",
+      "crateSha256": "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5",
+      "manifestSha256": "3951a99756ac9b339501a149c547ce0e24248287a10830298ea319c006090790",
+      "noticeCount": 2,
+      "noticeDigest": "e8ef29ecbf976f13274814e0a398048e5a18e27700b96b8777d3f22d664546f6"
+    },
+    {
+      "name": "bitflags",
+      "version": "2.13.2",
+      "crateSha256": "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06",
+      "manifestSha256": "562e660adbb084de042fc9ecc5ac7ba32b5f565d53188823bab9159a027b2b44",
+      "noticeCount": 2,
+      "noticeDigest": "51080638384068e74323b17bcaf4302d9639b902ddf60a5673bae0439fafc722"
+    },
+    {
+      "name": "bytemuck",
+      "version": "1.25.2",
+      "crateSha256": "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797",
+      "manifestSha256": "7b99bce6fd19ac16efd0fa94051b95f6cee7945f9d76842e072e4176a152794c",
+      "noticeCount": 3,
+      "noticeDigest": "30bd7edce5ce4bf41848a32b21f49fe44890e4d4e85ac780fe211087dad93003"
+    },
+    {
+      "name": "bytemuck_derive",
+      "version": "1.12.1",
+      "crateSha256": "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c",
+      "manifestSha256": "96446976e0d2e124d1b0ec6cdd476db3ead08069affb0b101ecaa3d321409b5b",
+      "noticeCount": 3,
+      "noticeDigest": "30bd7edce5ce4bf41848a32b21f49fe44890e4d4e85ac780fe211087dad93003"
+    },
+    {
+      "name": "byteorder-lite",
+      "version": "0.1.0",
+      "crateSha256": "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495",
+      "manifestSha256": "86ad0165e3fa2ad3ef17783be36336461747077416ee2279cc47a85cbfe9b786",
+      "noticeCount": 1,
+      "noticeDigest": "36579c1c4511d0b1f37a0ca316ee778313ec63dca7c0d0ab62912c839740e5f5"
+    },
+    {
+      "name": "bytes",
+      "version": "1.12.2",
+      "crateSha256": "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c",
+      "manifestSha256": "a736aa968e78955bf41e5e384d0e5a773e600f6f3de395ae9102c859658bccd7",
+      "noticeCount": 1,
+      "noticeDigest": "bf5869110ac1a84d03e0aa857ac3f9c8fac61ecf2879a9ef94e9cec0d79fc9c3"
+    },
+    {
+      "name": "cesu8",
+      "version": "1.1.0",
+      "crateSha256": "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c",
+      "manifestSha256": "78e66dd24c12e0ac858e7524cdd7d51d1eee753c1e9c32e5b915dc9f1d767870",
+      "noticeCount": 1,
+      "noticeDigest": "3b07aef8f2923adcc69a0da7048ff64dbd18e2f60b50beb45f40b3d3f6ce4f21"
+    },
+    {
+      "name": "cfg-if",
+      "version": "1.0.5",
+      "crateSha256": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
+      "manifestSha256": "d646663ec1bd4e8e795bd6a386cff9c374880d6237bbfa36bbac08b7f26ce65c",
+      "noticeCount": 2,
+      "noticeDigest": "5d0bba1c9c675285a44a32e8dfa68652ded51e7b9c3526963dc94794c872585c"
+    },
+    {
+      "name": "color_quant",
+      "version": "1.1.0",
+      "crateSha256": "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b",
+      "manifestSha256": "4ec438714084877d63c79e99191599a3694839c74842f81ca69de836a5889c75",
+      "noticeCount": 1,
+      "noticeDigest": "22f0f466ddf6932d49a57ed5235b49b928ade92851ee0fed069ffa2ad45d2d08"
+    },
+    {
+      "name": "combine",
+      "version": "4.6.9",
+      "crateSha256": "4356eba6976435498d05a311ee9fc486da3bc81c200d3f0d7dd9703b41913f92",
+      "manifestSha256": "0b4a26ef04713666939b7a45f07c2d5c5c0b58844618d031c07b5deacf6d0aa9",
+      "noticeCount": 1,
+      "noticeDigest": "1aa529e766f4c407380af6abd16619db0bdc63667b3526fb93395ca339028a07"
+    },
+    {
+      "name": "crc32fast",
+      "version": "1.5.6",
+      "crateSha256": "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945",
+      "manifestSha256": "c5512cbc8998a8731879a0eeed17fd56c6cbc8849165844447088650ce354343",
+      "noticeCount": 2,
+      "noticeDigest": "b785076a6fdda74687da87be53bd1e1846cc4540127dae1c60a9c5fba6576160"
+    },
+    {
+      "name": "data-url",
+      "version": "0.3.2",
+      "crateSha256": "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376",
+      "manifestSha256": "ac3f3b509933f078f66133d775fe8c7900920722a34761626246e580df9f776d",
+      "noticeCount": 2,
+      "noticeDigest": "477b84e02cb48f4ffbee05e495cdd59983e261afaf8d08dd3f6974d944150855"
+    },
+    {
+      "name": "euclid",
+      "version": "0.22.14",
+      "crateSha256": "f1a05365e3b1c6d1650318537c7460c6923f1abdd272ad6842baa2b509957a06",
+      "manifestSha256": "6be8b7f663c4a25f5e0c9b411ec509ad5be2caa0d6f7064075e833d848b04c49",
+      "noticeCount": 3,
+      "noticeDigest": "3f0d3dbd933e5b756995ae2cc3a8063e30f387a7de973724c399a8895961fd30"
+    },
+    {
+      "name": "fdeflate",
+      "version": "0.3.7",
+      "crateSha256": "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c",
+      "manifestSha256": "d5f832103c61c132a406b738c55d0fbc31de926186ded715816bc56ee04e3c53",
+      "noticeCount": 2,
+      "noticeDigest": "b16c738ded8428cc7750ee98d5fc08d5373c7f22ef60afb29111c3c91eb5460d"
+    },
+    {
+      "name": "flate2",
+      "version": "1.1.11",
+      "crateSha256": "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4",
+      "manifestSha256": "49818dd4b294ba712e1d5787a8436b7bcdc8dbd41ac600eefe95aa2c53c781a3",
+      "noticeCount": 2,
+      "noticeDigest": "96754bd9fb6998cdfe90f00bb5553abd90e49aa8ac6057cb67c0d95d174d305b"
+    },
+    {
+      "name": "float-cmp",
+      "version": "0.9.0",
+      "crateSha256": "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4",
+      "manifestSha256": "83c7f1956ce6ca5e4d64cc3d403e4288bb22d1bcff7155f056fe45d3f57fd315",
+      "noticeCount": 1,
+      "noticeDigest": "52b0b0231bc1951b0bca4d23514b8195263124d8ce7080e56e2a0c2d7cad1df8"
+    },
+    {
+      "name": "foldhash",
+      "version": "0.2.0",
+      "crateSha256": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb",
+      "manifestSha256": "0a76cc29da1c33f4bdb505f5828ecdc20859c4cb9faa402e000f5f10511a27cc",
+      "noticeCount": 1,
+      "noticeDigest": "cd22b2be355323d11f2fbb04eb5c2cdbb399237f8deba6149c42a9162e7c7856"
+    },
+    {
+      "name": "font-types",
+      "version": "0.12.7",
+      "crateSha256": "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d",
+      "manifestSha256": "59bf8ca1c20f797b0a3d4390c6de727bfe999bff8cc6ee6fe7a5ccb7146f442e",
+      "noticeCount": 2,
+      "noticeDigest": "bbe700fb8a4b4ae3558fc9e69bfd020b803f33f1f90e4d85177dfe6081fc4c29"
+    },
+    {
+      "name": "fontconfig-parser",
+      "version": "0.5.9",
+      "crateSha256": "371ed091fc542446597d799cc6fe2839f763edd49b89208b4cad2973674452dd",
+      "manifestSha256": "037e9fdb6e60b2be4c7c4c96e5305ce9335cbf074604ddd3a760f7446862d10f",
+      "noticeCount": 1,
+      "noticeDigest": "d702aaf75635f4c17675a211045720364c621bd657d8278ca7531296ce734c81"
+    },
+    {
+      "name": "fontdb",
+      "version": "0.24.0",
+      "crateSha256": "2660c5e9157bf76d2db1294e4a9feba604ef610819a3b591088d0d8392a3290f",
+      "manifestSha256": "0b61ebb7912c696fe7e83b80dd3aca28e47fec32f42155bb1da06ad820cdc2a3",
+      "noticeCount": 1,
+      "noticeDigest": "93350420a7d1593e6dda2c1c42e607344cd5924a7397d1feac990443f92b57a1"
+    },
+    {
+      "name": "gif",
+      "version": "0.14.2",
+      "crateSha256": "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159",
+      "manifestSha256": "46fc2e9680048ac63668bb39b1ce086b9195a142a31d5f82869dbe0ccc417ca9",
+      "noticeCount": 2,
+      "noticeDigest": "afca7632efe0e876eb0904f7faaa825926fefd65ab2ad27786ce6659338486e3"
+    },
+    {
+      "name": "harfrust",
+      "version": "0.15.0",
+      "crateSha256": "865dcc4105d51c323d8fedbb2d75b5e9c8ecddf5613f74c82f851d0afbc97114",
+      "manifestSha256": "c8089cc5b2758651a22eb6ad1d359b7f0c8ad1d6971ecbcd2ceba46835c628f0",
+      "noticeCount": 1,
+      "noticeDigest": "6ed2b89ccd42b965b72059d87d67ab26ba85ef1550e6e1c57628344b35687017"
+    },
+    {
+      "name": "image-webp",
+      "version": "0.2.5",
+      "crateSha256": "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f",
+      "manifestSha256": "0996272ac795a84678f42e54471d9deffb8fdbcc102611c0065a1b31fe927faf",
+      "noticeCount": 2,
+      "noticeDigest": "b16c738ded8428cc7750ee98d5fc08d5373c7f22ef60afb29111c3c91eb5460d"
+    },
+    {
+      "name": "imagesize",
+      "version": "0.15.0",
+      "crateSha256": "65b27460c2c92b037f3f94c538ed9a3342f3fdf923606781629ccb35f82d042a",
+      "manifestSha256": "06e0962c34855fe68f0ed09c9d0f89eb2f68bfca5a6661874e899ee973e29368",
+      "noticeCount": 1,
+      "noticeDigest": "419cd573492c262d2f8b1f6bdd3391b42c2a38e8adfce338211b569d41b1e11b"
+    },
+    {
+      "name": "jni",
+      "version": "0.21.1",
+      "crateSha256": "1a87aa2bb7d2af34197c04845522473242e1aa17c12f4935d5856491a7fb8c97",
+      "manifestSha256": "2fda05f58a29d6d9adc0cf69e1b313f3a25ab7d403d89bb05ca9eed48fd243dc",
+      "noticeCount": 2,
+      "noticeDigest": "83aae58b5f56c5c3d620461b9dd16c4dcd73409b267e42fc32d2acb5be129ff1"
+    },
+    {
+      "name": "jni-sys",
+      "version": "0.3.1",
+      "crateSha256": "41a652e1f9b6e0275df1f15b32661cf0d4b78d4d87ddec5e0c3c20f097433258",
+      "manifestSha256": "0d6b5d1abcbe1259395dbd85b68e12e0cbb4241ee8dd21f123072d739f7ced0d",
+      "noticeCount": 2,
+      "noticeDigest": "9b6675772d617d764768cd9f8dd1de80328f69d22d3c6d0ea7a49c6e4ed5812a"
+    },
+    {
+      "name": "jni-sys",
+      "version": "0.4.1",
+      "crateSha256": "c6377a88cb3910bee9b0fa88d4f42e1d2da8e79915598f65fb0c7ee14c878af2",
+      "manifestSha256": "9d4d52fc91a2114144b84bc150dc9ea14b5fd98e177220f5790a92d17a3b5d16",
+      "noticeCount": 2,
+      "noticeDigest": "9b6675772d617d764768cd9f8dd1de80328f69d22d3c6d0ea7a49c6e4ed5812a"
+    },
+    {
+      "name": "jni-sys-macros",
+      "version": "0.4.1",
+      "crateSha256": "38c0b942f458fe50cdac086d2f946512305e5631e720728f2a61aabcd47a6264",
+      "manifestSha256": "b5a9f66e6501e17d0e790fecffa657df060b1bc41ac4d5f8cb5d7388098326a4",
+      "noticeCount": 0,
+      "noticeDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "name": "kurbo",
+      "version": "0.13.1",
+      "crateSha256": "4b60dfc32f652b926df6192e55525b16d186c69d47876c3ead4da5cc9f8450e2",
+      "manifestSha256": "3c5b41c42b588b750fbca3109b48438288586c2b22fdda571ea0fc188b6e08b0",
+      "noticeCount": 2,
+      "noticeDigest": "aea5cbd5554e3f40016a7d2959362d853f51fb0930c050e49ea59e952451011b"
+    },
+    {
+      "name": "libc",
+      "version": "0.2.191",
+      "crateSha256": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a",
+      "manifestSha256": "c8e45fe04427917e1bbadf4b628353571c9a0f2574971231814bb71dc6a86f1f",
+      "noticeCount": 2,
+      "noticeDigest": "15c0d0b2e6f7f3b00c9393bb28f59fb8aa1485eb14d984c99c0d6ce62a7b874b"
+    },
+    {
+      "name": "log",
+      "version": "0.4.35",
+      "crateSha256": "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c",
+      "manifestSha256": "00ae82a037e32cc43c0f0826fb9e72e52b6b19ce109217c2f6f769537bac4145",
+      "noticeCount": 2,
+      "noticeDigest": "51080638384068e74323b17bcaf4302d9639b902ddf60a5673bae0439fafc722"
+    },
+    {
+      "name": "memchr",
+      "version": "2.8.4",
+      "crateSha256": "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36",
+      "manifestSha256": "d29ccc079bac738b9e0e7fcb6b08f6148babf3f0fc85ededb623bc44d726aded",
+      "noticeCount": 2,
+      "noticeDigest": "b63450df5edcc69dc322e23d07e01d0a7caa6dbeac73c726b5ee92ad2d18f9d7"
+    },
+    {
+      "name": "memmap2",
+      "version": "0.9.12",
+      "crateSha256": "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157",
+      "manifestSha256": "0d919d68a9ffe7d5543682fc7d9b2ba0c814a85fd6ca6689c513ebaa9c98e171",
+      "noticeCount": 2,
+      "noticeDigest": "c8192abed3b90e5c43d382486683252bbd790c2438eb6142b8f287d650174747"
+    },
+    {
+      "name": "miniz_oxide",
+      "version": "0.8.9",
+      "crateSha256": "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316",
+      "manifestSha256": "f0d2683434f1c0d3cd9b8080031e82aa5089c9be1779cc5101e065883258d77d",
+      "noticeCount": 4,
+      "noticeDigest": "fa21d527892e3fd14aee3a8f983fafe054e66cdc3166b543a35fa8b8ed397648"
+    },
+    {
+      "name": "miniz_oxide",
+      "version": "0.9.1",
+      "crateSha256": "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c",
+      "manifestSha256": "50b7813993bf57d2ece90fa780a330d1d5177723b8606c7d214f51d265d30c74",
+      "noticeCount": 4,
+      "noticeDigest": "fa21d527892e3fd14aee3a8f983fafe054e66cdc3166b543a35fa8b8ed397648"
+    },
+    {
+      "name": "num-traits",
+      "version": "0.2.19",
+      "crateSha256": "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841",
+      "manifestSha256": "dd701a0da6cce7e6e047cc944b2330f3c5e48cd64329e10942ea7d9299d435be",
+      "noticeCount": 2,
+      "noticeDigest": "51080638384068e74323b17bcaf4302d9639b902ddf60a5673bae0439fafc722"
+    },
+    {
+      "name": "once_cell",
+      "version": "1.21.4",
+      "crateSha256": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50",
+      "manifestSha256": "87e5b7ee438abdef12e46386e86370f54ad70cabdcf949556b9ef012a9da9587",
+      "noticeCount": 2,
+      "noticeDigest": "e97c3a5b8bf4b72979fa508cc329796118b2cfbb8782be537f834121a40943e0"
+    },
+    {
+      "name": "pico-args",
+      "version": "0.5.0",
+      "crateSha256": "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315",
+      "manifestSha256": "897132ab3f02c0cf9fd6fde7c08fa803ac101e9915850208cf4b8846e9f726d5",
+      "noticeCount": 1,
+      "noticeDigest": "eb8e328b89c3e4fa6ad5a14f9efe86f1e5ee7eeb16bcbdc320981bdbc3bd5e27"
+    },
+    {
+      "name": "png",
+      "version": "0.18.1",
+      "crateSha256": "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61",
+      "manifestSha256": "642c5d3c2bf538404cf1d5c4aac254d033e0854af844610435fd13e910bf93aa",
+      "noticeCount": 2,
+      "noticeDigest": "c2ae7e481c26c92e80a8e6ae438ca98697dd0198a1865fe431d15ec5717a66e8"
+    },
+    {
+      "name": "polycool",
+      "version": "0.4.0",
+      "crateSha256": "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6",
+      "manifestSha256": "ccff01863f757fd7af928d11264280cdaa1bda49a9672ede3ca77bb42d407901",
+      "noticeCount": 2,
+      "noticeDigest": "aea5cbd5554e3f40016a7d2959362d853f51fb0930c050e49ea59e952451011b"
+    },
+    {
+      "name": "proc-macro2",
+      "version": "1.0.107",
+      "crateSha256": "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9",
+      "manifestSha256": "6bdbe54a7f052e552dcfca90351764476e2767237ec3f954df8bd9f602861056",
+      "noticeCount": 2,
+      "noticeDigest": "55c0f76827c23ee892336dc6eda4defefab144f7ff4d6dc65e59e26ce5fb011f"
+    },
+    {
+      "name": "quick-error",
+      "version": "2.0.1",
+      "crateSha256": "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3",
+      "manifestSha256": "d36aca49b7f7fe25c35e8ef7c3a68f7a94fdc777ac80d52b8fe360608a7d9af1",
+      "noticeCount": 2,
+      "noticeDigest": "a19486f07e82a1960c6bd21e611b0f96c37fa4e603f8b0e2cb459bfff189ed09"
+    },
+    {
+      "name": "quote",
+      "version": "1.0.47",
+      "crateSha256": "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001",
+      "manifestSha256": "13d8c50837f14aff48cd622349f98fb2c46350b7a0c08fd574cf7de4def27d06",
+      "noticeCount": 2,
+      "noticeDigest": "55c0f76827c23ee892336dc6eda4defefab144f7ff4d6dc65e59e26ce5fb011f"
+    },
+    {
+      "name": "read-fonts",
+      "version": "0.46.0",
+      "crateSha256": "bdaa4fffe9ff3ca2c353fa9729792805b9b3e324695ff5a081f860612e81b330",
+      "manifestSha256": "c4430f5af4d4925b3ef2f74f4621d2d8781522aad246490e2d0c38bf7687dc00",
+      "noticeCount": 2,
+      "noticeDigest": "bbe700fb8a4b4ae3558fc9e69bfd020b803f33f1f90e4d85177dfe6081fc4c29"
+    },
+    {
+      "name": "resvg",
+      "version": "0.50.0",
+      "crateSha256": "77bb4b284cf8a5c8ae721594af53387fb755d2196fddb32b2acfb4fa9251fa0c",
+      "manifestSha256": "27932b352bb2c9d2d47f4d2426025b3241eebf948a1b81ce127e56e44ecbe9df",
+      "noticeCount": 2,
+      "noticeDigest": "e2578b2c59bfe68c0f75e233a02ca5620a9a045529f45418c1256a03f7ba8b25"
+    },
+    {
+      "name": "rgb",
+      "version": "0.8.53",
+      "crateSha256": "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4",
+      "manifestSha256": "b4f54a7ad19733e2a1057ac33221a65c9fa2f1cd902cebeeaf57a98fefd276a4",
+      "noticeCount": 1,
+      "noticeDigest": "6268cc6cf22233a21fe1b7b07d0a6c024a2d28c74aa0a4c316c51ed06b1cb85d"
+    },
+    {
+      "name": "roxmltree",
+      "version": "0.20.0",
+      "crateSha256": "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97",
+      "manifestSha256": "c24ce997568082ddfb3b40315d55eb2e0d405e3882785fc5dd281b7569349220",
+      "noticeCount": 2,
+      "noticeDigest": "a3bac4200ded0ff4f2cca5ed1d6343a26f0ee4a1851e6f3a8d43838a7d9e4e9f"
+    },
+    {
+      "name": "roxmltree",
+      "version": "0.21.2",
+      "crateSha256": "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907",
+      "manifestSha256": "5a361401f9e83ab9ca2a604a303b9e2b871b0ddfa0382b5943e0751405f04a98",
+      "noticeCount": 2,
+      "noticeDigest": "a3bac4200ded0ff4f2cca5ed1d6343a26f0ee4a1851e6f3a8d43838a7d9e4e9f"
+    },
+    {
+      "name": "same-file",
+      "version": "1.0.6",
+      "crateSha256": "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502",
+      "manifestSha256": "991f8df8fa5a259801900a56908cf21a66c5cf7b238bc81ba9bdf348e233252e",
+      "noticeCount": 2,
+      "noticeDigest": "5b6b8057523cfa1d0c75e0b030b3a70d4e54fa676dcf909dd7e574ae13282272"
+    },
+    {
+      "name": "simd-adler32",
+      "version": "0.3.10",
+      "crateSha256": "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea",
+      "manifestSha256": "6981052c018f374476e9dd4186c0df3f4f5f0108a6c6b627409a2644b06e925b",
+      "noticeCount": 1,
+      "noticeDigest": "f799297ae47eb286a9c7693728ffcd75bcc5597f346fe5a0c502e873dedb97ca"
+    },
+    {
+      "name": "simplecss",
+      "version": "0.2.2",
+      "crateSha256": "7a9c6883ca9c3c7c90e888de77b7a5c849c779d25d74a1269b0218b14e8b136c",
+      "manifestSha256": "0df419a8bb8945c855ecfdad2d518c6726223c4d7973722cb9fc7e26383c8dfc",
+      "noticeCount": 2,
+      "noticeDigest": "926e9c1b06d51db4a2895b92d9eed4c684d114e7654ab1097d2c567deedea735"
+    },
+    {
+      "name": "siphasher",
+      "version": "1.0.4",
+      "crateSha256": "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256",
+      "manifestSha256": "9bb292607e9e7e24505707b1a8ddde8604040a690b5b7812b2f507ba24be1fb3",
+      "noticeCount": 3,
+      "noticeDigest": "bd4f60babe0d542630ecde64080d9dd5a46401d4c395a47320994549861ac146"
+    },
+    {
+      "name": "skrifa",
+      "version": "0.49.0",
+      "crateSha256": "a7459fb60888ad9a5f367dd293fa2fb9df142cb451aa6bfd6cd66a7d6a9b739d",
+      "manifestSha256": "ed80c46270aa4fa351d783b6950fa24d649031abb5dc58165ded6b57517381a8",
+      "noticeCount": 2,
+      "noticeDigest": "bbe700fb8a4b4ae3558fc9e69bfd020b803f33f1f90e4d85177dfe6081fc4c29"
+    },
+    {
+      "name": "slotmap",
+      "version": "1.1.1",
+      "crateSha256": "bdd58c3c93c3d278ca835519292445cb4b0d4dc59ccfdf7ceadaab3f8aeb4038",
+      "manifestSha256": "051ed0c65137ce29c8b37ff66d16a9d9190eb1708849e4cc1babcd94b699d764",
+      "noticeCount": 1,
+      "noticeDigest": "cc9d43bc708b618210552dceea0aef41714ea423e81c7a417f03941b57041125"
+    },
+    {
+      "name": "smallvec",
+      "version": "1.16.6",
+      "crateSha256": "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59",
+      "manifestSha256": "3cf40c83931839b5d0566300b8084043064436f84c5fcfd142e13a4138bc2e7a",
+      "noticeCount": 2,
+      "noticeDigest": "0577dffd18bc85e4108be0611ebd2994f750ff2d7658430c22209809bc8573f7"
+    },
+    {
+      "name": "stable_deref_trait",
+      "version": "1.2.1",
+      "crateSha256": "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596",
+      "manifestSha256": "5cddd84a243940e60e772ecba2f05b28b00cbd825d341d9e0b0881dcae7847dc",
+      "noticeCount": 2,
+      "noticeDigest": "34a94209bd732f6e6c587f026eafc32f60f3b9c2e545123d988ad2b6e1cc26b5"
+    },
+    {
+      "name": "strict-num",
+      "version": "0.1.1",
+      "crateSha256": "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731",
+      "manifestSha256": "5f6f9618b3af06a6d0774ca513f5b3dbf6800e13c5c13949df05492d309ea825",
+      "noticeCount": 1,
+      "noticeDigest": "35a4c07712dc7bc603fc9a071f38c0b0c4924b99f25cfd26864e819f520d560f"
+    },
+    {
+      "name": "svgtypes",
+      "version": "0.16.2",
+      "crateSha256": "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e",
+      "manifestSha256": "5d3bceedeae05a543a7127bae1943c9841702b4f2f0261e7207e218210dc6212",
+      "noticeCount": 2,
+      "noticeDigest": "4697833a845408bbea9aa653ef8302bbc21d830ff1834ecb75d3832e9c774fa2"
+    },
+    {
+      "name": "syn",
+      "version": "2.0.119",
+      "crateSha256": "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297",
+      "manifestSha256": "da8b83ac2c66a7b404dc55d88ae42592f70714823251f51b620ae349b246a18f",
+      "noticeCount": 2,
+      "noticeDigest": "55c0f76827c23ee892336dc6eda4defefab144f7ff4d6dc65e59e26ce5fb011f"
+    },
+    {
+      "name": "syn",
+      "version": "3.0.10",
+      "crateSha256": "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79",
+      "manifestSha256": "483292e3ca48fc6fc04c1ff03ef5fcafdb39417cee3df0727122b52129b1dc6b",
+      "noticeCount": 2,
+      "noticeDigest": "55c0f76827c23ee892336dc6eda4defefab144f7ff4d6dc65e59e26ce5fb011f"
+    },
+    {
+      "name": "synstructure",
+      "version": "0.14.0",
+      "crateSha256": "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02",
+      "manifestSha256": "dd0a548424e191ce36d03a6cc7b91fffe22b80fac2c7e4896b5ef6909f5ce51d",
+      "noticeCount": 1,
+      "noticeDigest": "054cad77f7f41d22a81f6fa6048f1ec68155d8c9177d57e1b05af9c772ea67cf"
+    },
+    {
+      "name": "thiserror",
+      "version": "1.0.69",
+      "crateSha256": "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52",
+      "manifestSha256": "d169d8e8b0ec46a191410fbaa6bac609204a411d770a22cb7afbaf71facef6a9",
+      "noticeCount": 2,
+      "noticeDigest": "55c0f76827c23ee892336dc6eda4defefab144f7ff4d6dc65e59e26ce5fb011f"
+    },
+    {
+      "name": "thiserror-impl",
+      "version": "1.0.69",
+      "crateSha256": "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1",
+      "manifestSha256": "bffd948b1f0555744e242e035597a6c706a4f795986e2650a4bb193df5bf840d",
+      "noticeCount": 2,
+      "noticeDigest": "55c0f76827c23ee892336dc6eda4defefab144f7ff4d6dc65e59e26ce5fb011f"
+    },
+    {
+      "name": "tiny-skia",
+      "version": "0.12.0",
+      "crateSha256": "47ffee5eaaf5527f630fb0e356b90ebdec84d5d18d937c5e440350f88c5a91ea",
+      "manifestSha256": "07ef83606b1448bcbd70fd6065cd0b71a51f61ad377a642b7796e4ea0dab0b52",
+      "noticeCount": 1,
+      "noticeDigest": "136a8020f3c3ca0a603d36bc493a12073a5eb2e2e0ff1b718b26145443da2171"
+    },
+    {
+      "name": "tiny-skia-path",
+      "version": "0.12.0",
+      "crateSha256": "edca365c3faccca67d06593c5980fa6c57687de727a03131735bb85f01fdeeb9",
+      "manifestSha256": "57385d5a00ab54c415cd63a08ef1365e87b661019c74cccd4b50d6d9e6d659ad",
+      "noticeCount": 1,
+      "noticeDigest": "136a8020f3c3ca0a603d36bc493a12073a5eb2e2e0ff1b718b26145443da2171"
+    },
+    {
+      "name": "tinyvec",
+      "version": "1.13.3",
+      "crateSha256": "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee",
+      "manifestSha256": "431976069fdb12e129521aa4c5c09d225d80a84afe678130d41bdd51ec361688",
+      "noticeCount": 3,
+      "noticeDigest": "8e510ca8bc6c8b58859e054b9627ddfe3998e335abcc5495bd046d93c7fbd05c"
+    },
+    {
+      "name": "unicode-bidi",
+      "version": "0.3.18",
+      "crateSha256": "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5",
+      "manifestSha256": "bcb0d64219014de87ea032f13929f6b532e85628ea774ba87ea262f63efab811",
+      "noticeCount": 3,
+      "noticeDigest": "41b11f94b98f6251c02eba36582ec729908f08da4e8208e54abbab3a51781edb"
+    },
+    {
+      "name": "unicode-ident",
+      "version": "1.0.27",
+      "crateSha256": "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563",
+      "manifestSha256": "c0e96a9c7ee62f5f9ab12de69e0ad44826ad753911d47638f605c936f7ea2c1c",
+      "noticeCount": 3,
+      "noticeDigest": "e77019ee836efa08df2ecf8d29ee67843defeaa9e8426bb037812101f3c65d08"
+    },
+    {
+      "name": "unicode-script",
+      "version": "0.5.9",
+      "crateSha256": "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf",
+      "manifestSha256": "4242c9f9973932593f1391a5169beae7b3d324e72f29cc704b3cfde79898bbff",
+      "noticeCount": 2,
+      "noticeDigest": "608b7c500858891d7fa79a95493938675813d8aedc5372a961ff8dd2f56d99b7"
+    },
+    {
+      "name": "unicode-vo",
+      "version": "0.1.0",
+      "crateSha256": "b1d386ff53b415b7fe27b50bb44679e2cc4660272694b7b6f3326d8480823a94",
+      "manifestSha256": "48ae278559bb8f82007aaf9512b41773676d9b47f8a452667aec6471df3ee267",
+      "noticeCount": 2,
+      "noticeDigest": "926e9c1b06d51db4a2895b92d9eed4c684d114e7654ab1097d2c567deedea735"
+    },
+    {
+      "name": "usvg",
+      "version": "0.50.0",
+      "crateSha256": "bdb896f04730b97805bbc3191fc57e4bf03face0f14577dd42e783c4d8c98802",
+      "manifestSha256": "51a5040c23a5f4bf8dc6b23e28d4d3a7c817e0679c34cc0e9a215ed81d356e71",
+      "noticeCount": 2,
+      "noticeDigest": "e2578b2c59bfe68c0f75e233a02ca5620a9a045529f45418c1256a03f7ba8b25"
+    },
+    {
+      "name": "version_check",
+      "version": "0.9.5",
+      "crateSha256": "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a",
+      "manifestSha256": "399ea74400a173c02eabe91cb9487d0cf351117857a5d2ebc6231f0efde67681",
+      "noticeCount": 2,
+      "noticeDigest": "22e1e4046a9c5969067605f871398579ece34ab8ff7b4b8bfd7fe3f43fcaa1ae"
+    },
+    {
+      "name": "walkdir",
+      "version": "2.5.1",
+      "crateSha256": "b42e295b7452c4604982280d8586001fcad9b8b201cac67bca9771e7a7475403",
+      "manifestSha256": "233a5a6ccb272184dda579114cad334b330c9ca910fa50bdd1f2fad601d30474",
+      "noticeCount": 2,
+      "noticeDigest": "b63450df5edcc69dc322e23d07e01d0a7caa6dbeac73c726b5ee92ad2d18f9d7"
+    },
+    {
+      "name": "weezl",
+      "version": "0.1.12",
+      "crateSha256": "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88",
+      "manifestSha256": "66fd92299a4c1ddb2027d51387c1e78e0839b94bba152bf482b90932122302d0",
+      "noticeCount": 2,
+      "noticeDigest": "1ab7ce185d87eb77e2b90953d61be5c5fa2cfe2f89eee1a8a41e1047c6a6e3f2"
+    },
+    {
+      "name": "winapi-util",
+      "version": "0.1.11",
+      "crateSha256": "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22",
+      "manifestSha256": "90ba2d06ba1317a8807c94508ecf576a2c10ebc6b2445f3d842ba734415a6a68",
+      "noticeCount": 2,
+      "noticeDigest": "5b6b8057523cfa1d0c75e0b030b3a70d4e54fa676dcf909dd7e574ae13282272"
+    },
+    {
+      "name": "windows-link",
+      "version": "0.2.1",
+      "crateSha256": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
+      "manifestSha256": "abf0b74b168ec7d7c600f44eb90502c47e44480a199b9adc9ec74ea990605707",
+      "noticeCount": 2,
+      "noticeDigest": "224f0320e3e5a73ef415b70920d9db69f4a4db4dd32e1016e20330cdcfc24d24"
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.45.0",
+      "crateSha256": "75283be5efb2831d37ea142365f009c02ec203cd29a3ebecbc093d52315b66d0",
+      "manifestSha256": "2c13a49c4c9919dec040b6e4ffa3dcc0b8b42f5703e1588460bec5937745e7aa",
+      "noticeCount": 2,
+      "noticeDigest": "224f0320e3e5a73ef415b70920d9db69f4a4db4dd32e1016e20330cdcfc24d24"
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.61.2",
+      "crateSha256": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
+      "manifestSha256": "1adbc955d5460fa64dc16e6c8198b25672e8d4b97d45ecfb262eb2693ce08422",
+      "noticeCount": 2,
+      "noticeDigest": "224f0320e3e5a73ef415b70920d9db69f4a4db4dd32e1016e20330cdcfc24d24"
+    },
+    {
+      "name": "windows-targets",
+      "version": "0.42.2",
+      "crateSha256": "8e5180c00cd44c9b1c88adb3693291f1cd93605ded80c250a75d472756b4d071",
+      "manifestSha256": "e4a3471446b8ae5d6085edaf8401c0151837498af90be6f49b37c6bc3675d6a0",
+      "noticeCount": 2,
+      "noticeDigest": "224f0320e3e5a73ef415b70920d9db69f4a4db4dd32e1016e20330cdcfc24d24"
+    },
+    {
+      "name": "windows_aarch64_gnullvm",
+      "version": "0.42.2",
+      "crateSha256": "597a5118570b68bc08d8d59125332c54f1ba9d9adeedeef5b99b02ba2b0698f8",
+      "manifestSha256": "32ff800c5b6609e881c4ca55d3e003de4746d0cf8193b2d95526c764db5f0a8b",
+      "noticeCount": 2,
+      "noticeDigest": "224f0320e3e5a73ef415b70920d9db69f4a4db4dd32e1016e20330cdcfc24d24"
+    },
+    {
+      "name": "windows_aarch64_msvc",
+      "version": "0.42.2",
+      "crateSha256": "e08e8864a60f06ef0d0ff4ba04124db8b0fb3be5776a5cd47641e942e58c4d43",
+      "manifestSha256": "15258fc81d95c4889fe785af4b1a4704e414fcb6cd77cf01cd515f7dfe881518",
+      "noticeCount": 2,
+      "noticeDigest": "224f0320e3e5a73ef415b70920d9db69f4a4db4dd32e1016e20330cdcfc24d24"
+    },
+    {
+      "name": "windows_i686_gnu",
+      "version": "0.42.2",
+      "crateSha256": "c61d927d8da41da96a81f029489353e68739737d3beca43145c8afec9a31a84f",
+      "manifestSha256": "c3187fb2069bf2413efdc4461661fb8b2d13623c4ad109ca5fb6298c0eabc726",
+      "noticeCount": 2,
+      "noticeDigest": "224f0320e3e5a73ef415b70920d9db69f4a4db4dd32e1016e20330cdcfc24d24"
+    },
+    {
+      "name": "windows_i686_msvc",
+      "version": "0.42.2",
+      "crateSha256": "44d840b6ec649f480a41c8d80f9c65108b92d89345dd94027bfe06ac444d1060",
+      "manifestSha256": "2161050920210893e3d6de65420adc597cdc46717a2cdb8ea9a7d94e73f9423b",
+      "noticeCount": 2,
+      "noticeDigest": "224f0320e3e5a73ef415b70920d9db69f4a4db4dd32e1016e20330cdcfc24d24"
+    },
+    {
+      "name": "windows_x86_64_gnu",
+      "version": "0.42.2",
+      "crateSha256": "8de912b8b8feb55c064867cf047dda097f92d51efad5b491dfb98f6bbb70cb36",
+      "manifestSha256": "8a38a3054dd609f87af8f3d7915b220aeaa1905a247eff9d75d7fda44b238ed7",
+      "noticeCount": 2,
+      "noticeDigest": "224f0320e3e5a73ef415b70920d9db69f4a4db4dd32e1016e20330cdcfc24d24"
+    },
+    {
+      "name": "windows_x86_64_gnullvm",
+      "version": "0.42.2",
+      "crateSha256": "26d41b46a36d453748aedef1486d5c7a85db22e56aff34643984ea85514e94a3",
+      "manifestSha256": "283b00ca67d2308e441e9f9e34c7795bb3829632b53b02b3db1488a5b6924f90",
+      "noticeCount": 2,
+      "noticeDigest": "224f0320e3e5a73ef415b70920d9db69f4a4db4dd32e1016e20330cdcfc24d24"
+    },
+    {
+      "name": "windows_x86_64_msvc",
+      "version": "0.42.2",
+      "crateSha256": "9aec5da331524158c6d1a4ac0ab1541149c0b9505fde06423b02f5ef0106b9f0",
+      "manifestSha256": "ebfbf192594ebe92aedd070215e27faec80aaf6a50b8520491534dea891c3e96",
+      "noticeCount": 2,
+      "noticeDigest": "224f0320e3e5a73ef415b70920d9db69f4a4db4dd32e1016e20330cdcfc24d24"
+    },
+    {
+      "name": "xmlwriter",
+      "version": "0.1.0",
+      "crateSha256": "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9",
+      "manifestSha256": "873f2b9ad11809e27a0047e2dcb8a74311c9d80cd942d36318259c00536f6341",
+      "noticeCount": 1,
+      "noticeDigest": "0835fd33be8c6dce3291d4d46892fb57650dba7d2f1b821d06123cc7450d1974"
+    },
+    {
+      "name": "yoke",
+      "version": "0.8.4",
+      "crateSha256": "417ef3fcf6c300b7dbd25c85531a746931c02ad536f3cf4786ed1e88223340b3",
+      "manifestSha256": "2a20f6b442c41ee8ee5df4c43f2d9cf5e6c973daa899a75bb5a87c9972b0ced5",
+      "noticeCount": 1,
+      "noticeDigest": "db66b8a44a310a0bbae5d6b217cf9b6b3f56019e7faeb09139606be62af06aa8"
+    },
+    {
+      "name": "yoke-derive",
+      "version": "0.8.4",
+      "crateSha256": "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71",
+      "manifestSha256": "dd192215953d1b2e6ece053276be2e292bb7a3aebf6b331c57d5153facce681d",
+      "noticeCount": 1,
+      "noticeDigest": "db66b8a44a310a0bbae5d6b217cf9b6b3f56019e7faeb09139606be62af06aa8"
+    },
+    {
+      "name": "zerofrom",
+      "version": "0.1.8",
+      "crateSha256": "0ec05a11813ea801ff6d75110ad09cd0824ddba17dfe17128ea0d5f68e6c5272",
+      "manifestSha256": "df8e84cb1898a8daae112228b118fed4861c8c3e9174bb761baf041790c1235a",
+      "noticeCount": 1,
+      "noticeDigest": "db66b8a44a310a0bbae5d6b217cf9b6b3f56019e7faeb09139606be62af06aa8"
+    },
+    {
+      "name": "zerofrom-derive",
+      "version": "0.1.8",
+      "crateSha256": "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a",
+      "manifestSha256": "0bc9ebe5d49afbfb7e9a32272ea24dfef28889c2c4cb4f153168f1f1c2bee837",
+      "noticeCount": 1,
+      "noticeDigest": "db66b8a44a310a0bbae5d6b217cf9b6b3f56019e7faeb09139606be62af06aa8"
+    },
+    {
+      "name": "zlib-rs",
+      "version": "0.6.9",
+      "crateSha256": "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac",
+      "manifestSha256": "f3c4fe62fa4d2fe051cc7495b2d53d90e6252294636708fb92c1e086d433b13e",
+      "noticeCount": 1,
+      "noticeDigest": "aa17ade7fcb8ede49f3a9ab1c8cfeae1a19fac01cb0672ec8a50bd08aebab0d4"
+    },
+    {
+      "name": "zune-core",
+      "version": "0.5.4",
+      "crateSha256": "c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18",
+      "manifestSha256": "54699c052f11e57055b4a18848f00667488e5c575bd0423164bde515fa99fadd",
+      "noticeCount": 3,
+      "noticeDigest": "910063bd5a067c2b24c8d999d28081158f8bef86748f1efc175edf9d1f6e3bd8"
+    },
+    {
+      "name": "zune-jpeg",
+      "version": "0.5.15",
+      "crateSha256": "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296",
+      "manifestSha256": "0ff579eaf0dbe4cb0529bc3e5256cd25eff1ae146289f40a4f77442171b5995b",
+      "noticeCount": 3,
+      "noticeDigest": "910063bd5a067c2b24c8d999d28081158f8bef86748f1efc175edf9d1f6e3bd8"
+    }
+  ]
+}

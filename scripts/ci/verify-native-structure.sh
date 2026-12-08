@@ -258,9 +258,17 @@ set -euo pipefail
 # Reject common real credential/key formats. Variable names such as
 # COAST_ANDROID_KEYSTORE_PASSWORD are allowed; credential values are not.
 secret_pattern='-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|(^|[^A-Za-z0-9_])(ghp_|github_pat_)[A-Za-z0-9_]{20,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[pbar]-[A-Za-z0-9-]{20,}|https?://[^[:space:]/:@]+:[^[:space:]/@]+@'
-if git grep -I -q -E -- "$secret_pattern" -- .; then
+# Only these two fixed synthetic archive paths need format-aware scanning.
+# Every other tracked text file retains the identical git grep rule.
+python3 scripts/ci/scan-synthetic-fixtures.py "$secret_pattern"
+if git grep -I -q -E -- "$secret_pattern" -- . \
+  ':(exclude)app/src/test/resources/synthetic-web-modes.zip.b64' \
+  ':(exclude)app/src/test/resources/synthetic-web-portrait.zip.b64'; then
   echo 'A credential-like literal was found in tracked repository text.'
   exit 1
+else
+  status=$?
+  test "$status" = 1 || { echo 'Tracked text credential scan failed.'; exit 1; }
 fi
 
 # Sensitive signing material must never be tracked.

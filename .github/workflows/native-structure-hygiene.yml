@@ -1,0 +1,36 @@
+name: Native structure and hygiene
+on:
+  push:
+    branches: [validation/formal-android-build]
+permissions:
+  contents: read
+jobs:
+  structure-hygiene:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify Native single-source structure and public hygiene
+        shell: bash
+        run: |
+          export COAST_VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)[[:space:]]*$/\1/p' app/build.gradle.kts | head -n 1)"
+          export COAST_VERSION_NAME="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"[[:space:]]*$/\1/p' app/build.gradle.kts | head -n 1)"
+          bash scripts/ci/verify-native-structure.sh
+
+      - name: Verify exact Pixelify original font and license
+        run: |
+          test "$(git hash-object app/src/main/res/font/orbit_pixelify.ttf)" = 2d7eb388ee499fbcf3e992723ec409c095640104
+          test "$(git hash-object app/src/main/assets/licenses/pixelify_sans_ofl.txt)" = 6aa5bfbae9e8654b83e5fff942b9540830403022
+          echo PIXELIFY_ORIGINAL_EVIDENCE_OK
+
+  source-notices:
+    if: contains(github.event.head_commit.message, '[license-evidence]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Collect exact public original runtime notices without Android build
+        run: python3 scripts/ci/collect-runtime-notices.py
