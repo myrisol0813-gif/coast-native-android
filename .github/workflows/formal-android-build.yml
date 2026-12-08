@@ -1,0 +1,27 @@
+name: Isolated formal Android build
+on:
+  push:
+    branches: [validation/formal-android-build]
+permissions:
+  contents: read
+jobs:
+  formal-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+          add-job-summary: never
+          dependency-graph: disabled
+      - name: Build and inspect without publication or stable signing
+        shell: bash
+        run: bash validation/formal-android-build/verify.sh
