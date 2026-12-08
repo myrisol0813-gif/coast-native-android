@@ -35,7 +35,7 @@ private data class WardrobeSession(val art:RestHomeArtwork,val store:RestHomeHou
 private data class HomeFrame(val frame:RestHomeRenderCache.Frame,val household:RestHomeContract.Household?,val modelPresent:Boolean)
 
 @Composable
-internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},sourceId:String="",sourceTitle:String="",onSend:(String,String,String,String)->Unit={_,_,_,_->},busy:Boolean=false) {
+internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},sourceId:String="",sourceTitle:String="",onSend:(String,String,String,String)->Unit={_,_,_,_->},busy:Boolean=false,selectedModel:String="") {
     val context=LocalContext.current.applicationContext
     val pageId=remember{RestHomeObservation.page()}
     DisposableEffect(pageId){
@@ -58,6 +58,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     var journalFailed by remember{mutableStateOf(false)}
     var text by remember{mutableStateOf("")}
     var recall by remember{mutableStateOf(false)}
+    var feedback by remember(room,foreground,editing){mutableStateOf<JsonObject?>(null)}
     var currentLogs by remember{mutableStateOf<List<JsonObject>>(emptyList())}
     var lastCycleId by remember{mutableStateOf<String?>(null)}
     var logFailed by remember{mutableStateOf(false)}
@@ -179,7 +180,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         val dimensions=active?.art?.catalog?.rooms?.get(room)
         val current=frame?.takeIf{it.frame.plan.room==room&&it.household==visibleHousehold&&it.modelPresent==modelPresent}?.frame
         val artworkMessage=if(artError!=null)"本地原画母版读取失败；未修改形象资料。" else renderError
-        Box(Modifier.fillMaxWidth().aspectRatio(if(dimensions!=null)(dimensions.width/dimensions.height).toFloat() else 400f/380f)
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(if(dimensions!=null)(dimensions.width/dimensions.height).toFloat() else 400f/380f)
             .onSizeChanged{width=it.width;RestHomeObservation.record(pageId,room,"CANVAS_SIZE","width="+it.width+" height="+it.height)}.clipToBounds(),contentAlignment=Alignment.Center){
             if(current!=null&&artworkMessage==null&&foreground){
                 val drew=remember(current){java.util.concurrent.atomic.AtomicBoolean(false)}
@@ -204,6 +205,9 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     }
                     if(drew.compareAndSet(false,true))RestHomeObservation.record(pageId,current.plan.room,"CANVAS_DRAWN","layers="+current.layers.size)
                 }
+                val target=current.layers.firstOrNull{it.plan.actor?.role=="model"}?.plan
+                val effect=feedback
+                if(target!=null&&effect!=null&&active!=null)RestInteractionFeedback(active.cache,effect,Modifier.align(Alignment.TopStart).offset(x=maxWidth*((target.x+target.width/2)/current.plan.width).toFloat()-16.dp,y=maxHeight*(target.y/current.plan.height).toFloat())){if(feedback==effect)feedback=null}
             }else if(artworkMessage!=null){
                 Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.padding(24.dp)){
                     Text(artworkMessage,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -265,6 +269,8 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 Text("沿来源窗口正常模型调用；召回不会由人直接关闭周期。",style=MaterialTheme.typography.labelSmall)
                 Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit")}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
                 if(busy)Text("正在沿来源窗口正常聊天；完成后显示已保存的回复。",style=MaterialTheme.typography.labelSmall)
+                if(foreground&&!journalFailed&&active!=null&&current?.layers?.any{it.plan.actor?.role=="model"}==true&&sourceId.isNotBlank()&&selectedModel.isNotBlank())
+                    RestInteractionPanel(journalRepo,active.cache,sourceId,selectedModel,cid,room,busy){feedback=it}
             }
             if(logFailed)Text("相处记录读取未确认；原消息未被修改。")
             for(log in currentLogs.takeLast(3)){

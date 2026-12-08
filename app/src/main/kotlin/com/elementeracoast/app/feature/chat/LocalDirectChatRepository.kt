@@ -118,6 +118,7 @@ internal class LocalDirectChatRepository(
                                 is com.elementeracoast.app.feature.chatgpt.NativeChatEvent.Tool->ToolActivityBus.publish(event.id,event.name,event.ok)
                                 is com.elementeracoast.app.feature.chatgpt.NativeChatEvent.Completed->{
                                     content=event.text
+                                    session?.confirmInteractionDelivery()
                                     planStopReason=event.sequenceStopReason
                                     runs.addAll(event.furnitureRuns)
                                     val usage=event.usage.takeIf{it.reported}?.let{

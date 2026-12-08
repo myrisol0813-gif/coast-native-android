@@ -303,9 +303,13 @@ class CoastApiClient(
         return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/appearance")).put(jsonBody(payload.toString())).build()).jsonObject
     }
     internal suspend fun getRestJournal(path:String="",query:Map<String,String> = emptyMap()):JsonObject{
-        require(config.localTransport==null&&path in setOf("","/notes","/cycles"))
+        require(config.localTransport==null&&path in setOf("","/notes","/cycles","/events"))
         val suffix=query.entries.joinToString("&"){encodeQuery(it.key)+"="+encodeQuery(it.value)}
         return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/journal"+path+if(suffix.isEmpty())"" else "?"+suffix)).get().build()).jsonObject
+    }
+    internal suspend fun postRestJournalEvent(event:JsonObject):JsonObject{
+        require(config.localTransport==null)
+        return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/journal/events")).post(jsonBody(event.toString())).build()).jsonObject
     }
     internal suspend fun putRestJournalSettings(expected:Int,settings:JsonObject):JsonObject{
         require(config.localTransport==null)

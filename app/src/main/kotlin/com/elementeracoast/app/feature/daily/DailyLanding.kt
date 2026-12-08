@@ -184,7 +184,7 @@ fun DailyLanding(
                     onShelfChanged = { libraryShelf = it },
                     onReadingChromeChanged = { libraryChromeVisible = it }
                 )
-                DailyPage.Pet -> PetScreen(onOpenSource,restSourceId,restSourceTitle,onRestHomeSend,restBusy)
+                DailyPage.Pet -> PetScreen(onOpenSource,restSourceId,restSourceTitle,onRestHomeSend,restBusy,selectedModel)
             }
         }
       }

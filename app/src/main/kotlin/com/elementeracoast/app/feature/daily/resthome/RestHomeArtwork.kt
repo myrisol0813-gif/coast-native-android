@@ -22,6 +22,22 @@ internal class RestHomeArtwork(context:Context){
         require(md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}==expected){"母版校验失败。"}
         return raw.decodeToString()
     }
+    private fun checkedBytes(path:String,expected:String):ByteArray{
+        val raw=assets.open(path).use{it.readBytes()}
+        val md=MessageDigest.getInstance("SHA-1")
+        md.update("blob ${raw.size}\u0000".toByteArray());md.update(raw)
+        require(md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}==expected){"互动母版校验失败。"}
+        return raw
+    }
+    private val interactionManifest by lazy{
+        Json.parseToJsonElement(checkedBytes("rest-home/interaction/manifest.json","4639b50c7362cb58b475d5df69d67b2a32ff7530").decodeToString()).jsonObject
+    }
+    fun interaction(key:String):String{
+        val m=interactionManifest
+        val path=m.getValue("assets").jsonObject.getValue(key).jsonPrimitive.content
+        val hash=m.getValue("gitBlobSha").jsonObject.getValue(key).jsonPrimitive.content
+        return checkedBytes("rest-home/interaction/"+path,hash).decodeToString()
+    }
     fun document(path:String)=Json.parseToJsonElement(source(path)).jsonObject
     val loaded=RestHomeMasterCatalog.load(::source)
     val catalog get()=loaded.catalog

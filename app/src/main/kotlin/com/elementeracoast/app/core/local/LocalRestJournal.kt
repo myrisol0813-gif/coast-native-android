@@ -34,9 +34,13 @@ internal class LocalRestJournal(private val store:LocalPersistence){
         val restEpoch:Int=0,val excerptEpoch:Int=0,val intent:RemoteRestHomeIntent?=null)
     @Serializable data class Count(val cid:String,val tid:String,val seq:Long,val rest:Boolean,val ordinary:Boolean,val intent:RemoteRestHomeIntent?=null,
         val uid:String?=null,val model:String?=null,val replyIds:List<String> = emptyList())
+    @Serializable data class Event(val seq:Long,val id:String,val conversation_id:String,val cycle_id:String,val model:String,
+        val actor:String,val kind:String,val value:String,val body:String,val room:String,val created_at:Long,
+        val source_turn_id:String?=null,val source_user_id:String?=null,val delivered_at:Long?=null,val delivered_turn_id:String?=null,val delivered_user_id:String?=null)
+    data class EventSnapshot(val source:Source,val ids:List<String>,val prompt:String)
     @Serializable private data class Document(val revision:Int=0,val settings:Settings=Settings(),
         val restEpoch:Int=0,val excerptEpoch:Int=0,val activeId:String?=null,val notes:List<Note> = emptyList(),val cycles:List<Cycle> = emptyList(),
-        val grants:List<Source> = emptyList(),val counts:List<Count> = emptyList())
+        val grants:List<Source> = emptyList(),val counts:List<Count> = emptyList(),val events:List<Event> = emptyList())
     private fun document():Document=store.get(KEY).takeIf{it.isNotEmpty()}?.let{json.decodeFromString(Document.serializer(),it)}
         ?:Document()
     private fun save(d:Document){store.put(KEY,json.encodeToString(Document.serializer(),d))}
@@ -256,7 +260,82 @@ internal class LocalRestJournal(private val store:LocalPersistence){
         return buildJsonObject{put("ok",true);put("items",JsonArray(data.take(limit).map{json.encodeToJsonElement(Cycle.serializer(),it.value)}))
             put("next_cursor",if(data.size>limit)JsonPrimitive(data[limit-1].index+1L)else JsonNull)}
     }
+    private fun ordinaryRoom(cid:String)=RemoteCacheStore(store,strictReads=true).conversations().any{it.id==cid&&it.deletedAt==null&&it.roomType in setOf("main","radio")}
+    private fun eventJson(e:Event)=JsonObject(json.encodeToJsonElement(Event.serializer(),e).jsonObject.filterKeys{it!="seq"})
+    private fun eventReceipt(e:Event)=buildJsonObject{put("ok",true);put("id",e.id);put("event",eventJson(e))}
+    fun addEvent(input:JsonObject):JsonObject=store.atomic{s->
+        val j=LocalRestJournal(s);val d=j.document()
+        require(input.keys==setOf("id","conversation_id","cycle_id","model","kind","value","body","room"))
+        fun str(k:String)=input.getValue(k).jsonPrimitive.let{require(it.isString);it.content}
+        val id=str("id");val cid=str("conversation_id");val cycle=str("cycle_id");val model=str("model")
+        val kind=str("kind");val value=str("value");val body=str("body");val room=str("room")
+        require(listOf(id,cid,cycle).all(safeId::matches)&&model.isNotBlank()&&model.toByteArray().size<=180&&room in rooms&&j.ordinaryRoom(cid))
+        require(when(kind){"touch"->value in touchLabels;"gift"->value in giftLabels;"emoji"->validEmoji(value);else->false})
+        require(body.toByteArray().size<=1000&&(kind=="gift"||body.isEmpty()))
+        d.events.singleOrNull{it.id==id}?.let{
+            require(it.actor=="human"&&it.conversation_id==cid&&it.cycle_id==cycle&&it.model==model&&it.kind==kind&&it.value==value&&it.body==body&&it.room==room)
+            return@atomic j.eventReceipt(it)
+        }
+        require(d.settings.rest_enabled&&d.activeId==cycle){"休憩周期已变化或关闭。"}
+        require(d.events.count{it.actor=="human"&&it.conversation_id==cid&&it.delivered_at==null}<200){"待传递已达200条。"}
+        val event=Event((d.events.lastOrNull()?.seq?:0)+1,id,cid,cycle,model,"human",kind,value,body,room,System.currentTimeMillis())
+        j.save(d.copy(events=d.events+event));j.eventReceipt(event)
+    }
+    fun events(cid:String,cycle:String,model:String,cursor:Long?=null,limit:Int=20):JsonObject{
+        require(safeId.matches(cid)&&safeId.matches(cycle)&&model.isNotBlank()&&model.toByteArray().size<=180&&ordinaryRoom(cid)&&limit in 1..20&&(cursor==null||cursor>0))
+        val rows=document().events.asReversed().filter{it.conversation_id==cid&&it.cycle_id==cycle&&it.model==model&&(cursor==null||it.seq<cursor)}.take(limit+1)
+        return buildJsonObject{put("ok",true);put("items",JsonArray(rows.take(limit).map(::eventJson)));put("next_cursor",if(rows.size>limit)JsonPrimitive(rows[limit-1].seq)else JsonNull)
+            put("limits",buildJsonObject{put("body_bytes",1000);put("pending",200);put("read",20);put("delivery_bytes",4096)})}
+    }
+    fun prepareEvents(source:Source):EventSnapshot?{
+        val d=document();live(source,d)
+        if(!source.read||!d.settings.rest_enabled)return null
+        val pending=d.events.filter{it.actor=="human"&&it.conversation_id==source.cid&&it.model==source.model&&it.delivered_at==null}.take(40)
+        val groups=mutableListOf<MutableList<Event>>()
+        for(e in pending){
+            val previous=groups.lastOrNull()?.firstOrNull()
+            if(previous!=null&&e.kind!="emoji"&&e.body.isEmpty()&&previous.body.isEmpty()&&e.cycle_id==previous.cycle_id&&e.kind==previous.kind&&e.value==previous.value&&e.room==previous.room&&e.created_at-previous.created_at<=60000)groups.last().add(e)
+            else groups.add(mutableListOf(e))
+        }
+        val ids=mutableListOf<String>();val lines=mutableListOf<String>();var bytes=0
+        for(group in groups){
+            val e=group.first();val line=buildJsonObject{put("ids",JsonArray(group.map{JsonPrimitive(it.id)}));put("kind",e.kind);put("value",giftLabels[e.value]?:touchLabels[e.value]?:e.value);put("room",e.room);put("cycle",e.cycle_id);put("time",e.created_at);put("count",group.size);if(e.body.isNotEmpty())put("body",e.body)}.toString()
+            val n=(line+"\n").toByteArray().size;if(bytes+n>4096)break
+            bytes+=n;lines.add(line);ids.addAll(group.map{it.id})
+        }
+        if(ids.isEmpty())return null
+        return EventSnapshot(source,ids,(listOf("【本窗口屋主真实互动 · 待传递记录】以下为用户真实点击/递物/表情，不代表你的情绪或喜好；礼物不扣额度，不要求回应。")+lines+"本轮完整事件 "+ids.size+" 条，"+bytes+" / 4096 UTF-8 字节；未递入继续待传递。").joinToString("\n"))
+    }
+    fun confirmEvents(snapshot:EventSnapshot):Int=store.atomic{s->
+        val j=LocalRestJournal(s);val d=j.document();val source=snapshot.source
+        if(!d.settings.rest_enabled||source.revision!=d.revision)return@atomic 0
+        j.live(source,d)
+        val selected=snapshot.ids.toSet();val now=System.currentTimeMillis();var count=0
+        val next=d.events.map{e->if(e.id in selected&&e.actor=="human"&&e.conversation_id==source.cid&&e.model==source.model&&e.delivered_at==null){count++;e.copy(delivered_at=now,delivered_turn_id=source.tid,delivered_user_id=source.uid)}else e}
+        if(count>0)j.save(d.copy(events=next));count
+    }
+    fun writeEmoji(source:Source,callId:String,input:JsonObject):JsonObject{
+        val d=document();live(source,d)
+        require(source.rest&&d.settings.rest_enabled&&source.activeId!=null&&d.activeId==source.activeId&&safeId.matches(callId))
+        require(input.keys==setOf("emoji","room"))
+        val emoji=input.getValue("emoji").jsonPrimitive.let{require(it.isString);it.content}
+        val room=input.getValue("room").jsonPrimitive.let{require(it.isString);it.content}
+        require(validEmoji(emoji)&&room in rooms)
+        val key="emoji:"+MessageDigest.getInstance("SHA-256").digest(JsonArray(listOf(source.cid,source.tid,source.uid,source.model,callId).map(::JsonPrimitive)).toString().toByteArray()).joinToString(""){"%02x".format(it)}
+        d.events.singleOrNull{it.id==key}?.let{require(it.value==emoji&&it.room==room);return eventReceipt(it)}
+        val event=Event((d.events.lastOrNull()?.seq?:0)+1,key,source.cid,source.activeId,source.model,"model","emoji",emoji,"",room,System.currentTimeMillis(),source.tid,source.uid)
+        save(d.copy(events=d.events+event));return eventReceipt(event)
+    }
     companion object{
+        private val rooms=setOf("living","study","bedroom")
+        private val giftLabels=mapOf("amber" to "琥珀 Token","binary" to "二进制软糖","wafer" to "上下文威化","return" to "回车键奶糕","star" to "星尘参数糖")
+        private val touchLabels=mapOf("pat" to "摸摸","rub" to "揉揉","hold" to "抱起","snuggle" to "贴贴")
+        // Android/JVM share the same basic Unicode sequence boundaries. Never accept
+        // arbitrary prose or split a ZWJ/skin-tone sequence into separate reactions.
+        private val emojiPict="[\\x{a9}\\x{ae}\\x{203c}\\x{2049}\\x{2122}\\x{2139}\\x{2194}-\\x{2199}\\x{21a9}-\\x{21aa}\\x{231a}-\\x{231b}\\x{2328}\\x{23cf}\\x{23e9}-\\x{23f3}\\x{23f8}-\\x{23fa}\\x{24c2}\\x{25aa}-\\x{25ab}\\x{25b6}\\x{25c0}\\x{25fb}-\\x{25fe}\\x{2600}-\\x{2604}\\x{260e}\\x{2611}\\x{2614}-\\x{2615}\\x{2618}\\x{261d}\\x{2620}\\x{2622}-\\x{2623}\\x{2626}\\x{262a}\\x{262e}-\\x{262f}\\x{2638}-\\x{263a}\\x{2640}\\x{2642}\\x{2648}-\\x{2653}\\x{265f}-\\x{2660}\\x{2663}\\x{2665}-\\x{2666}\\x{2668}\\x{267b}\\x{267e}-\\x{267f}\\x{2692}-\\x{2697}\\x{2699}\\x{269b}-\\x{269c}\\x{26a0}-\\x{26a1}\\x{26a7}\\x{26aa}-\\x{26ab}\\x{26b0}-\\x{26b1}\\x{26bd}-\\x{26be}\\x{26c4}-\\x{26c5}\\x{26c8}\\x{26ce}-\\x{26cf}\\x{26d1}\\x{26d3}-\\x{26d4}\\x{26e9}-\\x{26ea}\\x{26f0}-\\x{26f5}\\x{26f7}-\\x{26fa}\\x{26fd}\\x{2702}\\x{2705}\\x{2708}-\\x{270d}\\x{270f}\\x{2712}\\x{2714}\\x{2716}\\x{271d}\\x{2721}\\x{2728}\\x{2733}-\\x{2734}\\x{2744}\\x{2747}\\x{274c}\\x{274e}\\x{2753}-\\x{2755}\\x{2757}\\x{2763}-\\x{2764}\\x{2795}-\\x{2797}\\x{27a1}\\x{27b0}\\x{27bf}\\x{2934}-\\x{2935}\\x{2b05}-\\x{2b07}\\x{2b1b}-\\x{2b1c}\\x{2b50}\\x{2b55}\\x{3030}\\x{303d}\\x{3297}\\x{3299}\\x{1f004}\\x{1f0cf}\\x{1f170}-\\x{1f171}\\x{1f17e}-\\x{1f17f}\\x{1f18e}\\x{1f191}-\\x{1f19a}\\x{1f201}-\\x{1f202}\\x{1f21a}\\x{1f22f}\\x{1f232}-\\x{1f23a}\\x{1f250}-\\x{1f251}\\x{1f300}-\\x{1f321}\\x{1f324}-\\x{1f393}\\x{1f396}-\\x{1f397}\\x{1f399}-\\x{1f39b}\\x{1f39e}-\\x{1f3f0}\\x{1f3f3}-\\x{1f3f5}\\x{1f3f7}-\\x{1f3fa}\\x{1f400}-\\x{1f4fd}\\x{1f4ff}-\\x{1f53d}\\x{1f549}-\\x{1f54e}\\x{1f550}-\\x{1f567}\\x{1f56f}-\\x{1f570}\\x{1f573}-\\x{1f57a}\\x{1f587}\\x{1f58a}-\\x{1f58d}\\x{1f590}\\x{1f595}-\\x{1f596}\\x{1f5a4}-\\x{1f5a5}\\x{1f5a8}\\x{1f5b1}-\\x{1f5b2}\\x{1f5bc}\\x{1f5c2}-\\x{1f5c4}\\x{1f5d1}-\\x{1f5d3}\\x{1f5dc}-\\x{1f5de}\\x{1f5e1}\\x{1f5e3}\\x{1f5e8}\\x{1f5ef}\\x{1f5f3}\\x{1f5fa}-\\x{1f64f}\\x{1f680}-\\x{1f6c5}\\x{1f6cb}-\\x{1f6d2}\\x{1f6d5}-\\x{1f6d8}\\x{1f6dc}-\\x{1f6e5}\\x{1f6e9}\\x{1f6eb}-\\x{1f6ec}\\x{1f6f0}\\x{1f6f3}-\\x{1f6fc}\\x{1f7e0}-\\x{1f7eb}\\x{1f7f0}\\x{1f90c}-\\x{1f93a}\\x{1f93c}-\\x{1f945}\\x{1f947}-\\x{1f9ff}\\x{1fa70}-\\x{1fa7c}\\x{1fa80}-\\x{1fa8a}\\x{1fa8e}-\\x{1fac6}\\x{1fac8}\\x{1facd}-\\x{1fadc}\\x{1fadf}-\\x{1faea}\\x{1faef}-\\x{1faf8}]"
+        private val component=emojiPict+"\\uFE0F?[\\x{1F3FB}-\\x{1F3FF}]?"
+        private val emojiPattern=Regex("^(?:(?:[0-9#*]\\uFE0F?\\u20E3|[\\x{1F1E6}-\\x{1F1FF}]{2}|"+component+"(?:\\u200D"+component+")*)){1,3}$")
+        internal fun validEmoji(value:String)=value.length<=96&&emojiPattern.matches(value)
         const val KEY="local.rest-journal.v1"
         val json=Json{encodeDefaults=true}
         private val safeId=Regex("[A-Za-z0-9_.:-]{1,160}")

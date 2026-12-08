@@ -102,6 +102,17 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
             bitmap
         }
     }
+    suspend fun interactionIcon(name:String,pixels:Int):Bitmap=withContext(Dispatchers.Default){
+        require(pixels in 1..256)
+        val key=Key("interaction/"+name,"whole",pixels,pixels,null,null)
+        renderer.withLock{
+            synchronized(lock){check(!closed);cache.get(key)}?.let{return@withLock it}
+            val b=NativeRaster.drawDetailed(art.interaction(name),"whole",pixels,pixels).bitmap
+            try{currentCoroutineContext().ensureActive();synchronized(lock){if(closed)throw CancellationException("rest home cache closed");cache.put(key,b)}}
+            catch(e:CancellationException){b.recycle();throw e}
+            b
+        }
+    }
     companion object{
         private val renderer=Mutex()
         // Lifetime count only, no retained page, image, ID, or user content.

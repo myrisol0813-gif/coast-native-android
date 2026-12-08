@@ -94,4 +94,41 @@ class LocalRestJournalTest{
         assertTrue(audit.any{it["tool_key"]?.jsonPrimitive?.content=="rest_home.write_note"&&it["status"]?.jsonPrimitive?.content=="success"})
         assertFalse(write(recall,"late","""{"kind":"leave","body":"duplicate","reason":"x","emotion":"x","energy":"x"}""").ok)
     }
+    @Test fun ownerEventsUseSameCycleAndOnlyConfirmedDelivery(){
+        journal.saveSettings(0,LocalRestJournal.Settings(rest_enabled=true))
+        val entry=begin("a","entry")
+        val started=write(entry,"entry","""{"kind":"enter","body":"entry","reason":"rest","emotion":"calm","energy":"low"}""")
+        assertTrue(started.output,started.ok)
+        val cycle=active()!!.getValue("id").jsonPrimitive.content
+        finish("a","entry")
+        fun event(id:String,kind:String,value:String,body:String="")=buildJsonObject{
+            put("id",id);put("conversation_id","a");put("cycle_id",cycle);put("model",model);put("kind",kind);put("value",value);put("body",body);put("room","living")
+        }
+        val pat=event("pat-1","touch","pat")
+        assertEquals(journal.addEvent(pat),journal.addEvent(pat))
+        assertTrue(runCatching{journal.addEvent(event("pat-1","touch","rub"))}.isFailure)
+        journal.addEvent(event("pat-2","touch","pat"))
+        journal.addEvent(event("gift","gift","wafer","fixture filling"))
+        journal.addEvent(event("human-emoji","emoji","👩🏽‍💻❤️"))
+        for(value in listOf("no emoji","🥺🥺🥺🥺","🇨","🥺\n"))assertFalse(LocalRestJournal.validEmoji(value))
+        fun events()=journal.events("a",cycle,model).getValue("items").jsonArray.map{it.jsonObject}
+        assertEquals(4,events().size)
+        assertTrue(events().all{it["delivered_at"]==JsonNull})
+        val unrelated=begin("b","unrelated")
+        assertFalse(unrelated.withWorkbench(listOf(RemoteChatMessage("user","fixture unrelated"))).first().content.contains("fixture filling"))
+        val session=begin("a","actual-visit",RemoteRestHomeIntent(cycle,"visit"))
+        session.confirmInteractionDelivery() // no budgeted prompt, never settles
+        assertTrue(events().all{it["delivered_at"]==JsonNull})
+        val prompt=session.withWorkbench(listOf(RemoteChatMessage("user","fixture actual-visit"))).first().content
+        assertTrue(prompt,prompt.contains("fixture filling")&&prompt.contains("\"count\":2"))
+        assertTrue(events().all{it["delivered_at"]==JsonNull})
+        val reaction=session.execute("model-emoji","rest_home_emoji","""{"emoji":"❤️","room":"living"}""")
+        assertTrue(reaction.output,reaction.ok)
+        assertEquals("model",events().first().getValue("actor").jsonPrimitive.content)
+        session.confirmInteractionDelivery()
+        session.confirmInteractionDelivery()
+        assertEquals(5,events().size)
+        assertTrue(events().filter{it["actor"]?.jsonPrimitive?.content=="human"}.all{it["delivered_turn_id"]?.jsonPrimitive?.content=="actual-visit"})
+        assertTrue(LocalToolAudit(store).read().any{it["tool_key"]?.jsonPrimitive?.content=="rest_home.emoji"})
+    }
 }

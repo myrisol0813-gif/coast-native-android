@@ -32,14 +32,39 @@ jobs:
         run: |
           set -euo pipefail
           trap 'rm -f "$RUNNER_TEMP/rest-journal.log"' EXIT
-          if ! gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain \
+          if ! gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain --stacktrace \
             --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest' \
             --tests 'com.elementeracoast.app.core.local.LocalToolSessionTest' \
             --tests 'com.elementeracoast.app.core.local.ExcerptModesTest' \
             >"$RUNNER_TEMP/rest-journal.log" 2>&1; then
-            grep -E '^e: file:|^> Task .* FAILED|^FAILURE:|^Execution failed for task|^.*Test > .* FAILED' "$RUNNER_TEMP/rest-journal.log" | head -n 30 || true
             python3 - <<'PY'
-          import pathlib, re, xml.etree.ElementTree as ET
+          import pathlib, re, os, xml.etree.ElementTree as ET
+          raw=pathlib.Path(os.environ["RUNNER_TEMP"],"rest-journal.log").read_text(errors="replace")
+          # Print precise source/line, task, and a fixed error classification.
+          # Never expose raw dependency URLs, environment, settings or private data.
+          classes={
+            "dependency_resolution":r"Could not (?:resolve|download|find) ",
+            "daemon_disappeared":r"Gradle build daemon disappeared",
+            "compiler":r"(?:Compilation error|Kotlin compilation|^e: )",
+            "java_heap":r"(?:OutOfMemoryError|Java heap space)",
+            "disk":r"No space left on device",
+            "network_timeout":r"(?:ConnectTimeoutException|SocketTimeoutException|Read timed out)",
+            "toolchain":r"(?:No matching toolchains|SDK location not found|NDK.*not found)",
+            "task_execution":r"Execution failed for task",
+            "unit_test_failure":r"There were failing tests"
+          }
+          found=[key for key,pattern in classes.items() if re.search(pattern,raw,re.M)]
+          print("GRADLE_FAILURE_CLASS",",".join(found) or "unclassified")
+          for task in list(dict.fromkeys(re.findall(r"(?:Execution failed for task '|> Task )(:[A-Za-z0-9:_-]+)(?:'| FAILED)",raw)))[:8]:
+              print("FAILED_TASK",task)
+          for line in raw.splitlines():
+              m=re.search(r"(app/src/(?:main|test|androidTest)/[A-Za-z0-9_/.-]+\.kt)(?::([0-9]+):([0-9]+)|:\s*\(([0-9]+),\s*([0-9]+)\))",line)
+              if m:
+                  print("KOTLIN_SOURCE",m.group(1),m.group(2) or m.group(4),m.group(3) or m.group(5))
+              if re.match(r"\s*(?:Caused by: )?(?:[A-Za-z0-9_.]+\.)?[A-Za-z0-9_$]+(?:Exception|Error):",line):
+                  typ=re.match(r"\s*(?:Caused by: )?([A-Za-z0-9_.$]+(?:Exception|Error)):",line)
+                  if typ: print("GRADLE_EXCEPTION_TYPE",typ.group(1))
+
           for path in pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
               for case in ET.parse(path).getroot().findall("testcase"):
                   failure=case.find("failure")
@@ -61,6 +86,6 @@ jobs:
               if name in wanted:
                   seen[name]=int(x.attrib["tests"])
                   assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
-          assert set(seen)==wanted and seen["LocalRestJournalTest"]==3, seen
-          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "new=3")
+          assert set(seen)==wanted and seen["LocalRestJournalTest"]==4, seen
+          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "new=4")
           PY
