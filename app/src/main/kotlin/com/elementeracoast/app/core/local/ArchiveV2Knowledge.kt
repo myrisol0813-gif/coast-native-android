@@ -141,11 +141,21 @@ internal object ArchiveV2Knowledge {
             val document=LocalPortraitStore.normalize(module,LocalPortraitStore.Document(root,group.filter{it.kind==module+"_candidates"}.map{it.data}.sortedBy{it.str("id")},group.filter{it.kind==module+"_revisions"}.map{it.data}.sortedBy{it.getValue("revision").jsonPrimitive.int}))
             LocalPortraitStore.validate(document,module)
             val old=portraits.read(module)
-            val same=old!=null&&old.root==document.root&&old.candidates.sortedBy{it.str("id")}==document.candidates&&old.revisions.sortedBy{it.getValue("revision").jsonPrimitive.int}==document.revisions
-            val blank=old==null||old.root.str("body").isEmpty()&&old.root.getValue("revision").jsonPrimitive.int==1&&old.root.getValue("write_enabled").jsonPrimitive.int==1&&old.root["created_at"]==old.root["updated_at"]&&old.candidates.isEmpty()&&old.revisions.isEmpty()
+            val self=module=="self_portrait"
+            fun identityRoot(root:JsonObject)=if(self)JsonObject(root.filterKeys{it in setOf("id","body","revision","created_at")})else root
+            val same=old!=null&&identityRoot(old.root)==identityRoot(document.root)&&old.candidates.sortedBy{it.str("id")}==document.candidates&&old.revisions.sortedBy{it.getValue("revision").jsonPrimitive.int}==document.revisions
+            val blank=old==null||old.root.str("body").isEmpty()&&old.root.getValue("revision").jsonPrimitive.int==1&&(self||old.root.getValue("write_enabled").jsonPrimitive.int==1&&old.root["created_at"]==old.root["updated_at"])&&old.candidates.isEmpty()&&old.revisions.isEmpty()
             require(same||blank){if(module=="user_portrait") "目标用户画像已有不同正文、历史或设置；请取消勾选用户画像，原归档保留。" else "目标自我画像已有不同正文、历史或设置；请取消勾选自我画像，原归档保留。"}
             counts[module]=LocalRestoreCount(if(same)0 else group.size,if(same)group.size else 0,0)
-            if(write&&!same)portraits.write(module,document)
+            if(write&&!same){
+                val configured=self&&old!=null&&(old.root["created_at"]!=old.root["updated_at"]||LocalPortraitStore.mode(old.root)!="candidate")
+                val restored=if(configured&&old!=null)document.copy(root=JsonObject(document.root+mapOf(
+                    "write_mode" to JsonPrimitive(LocalPortraitStore.mode(old.root)),
+                    "write_enabled" to old.root.getValue("write_enabled"),
+                    "updated_at" to JsonPrimitive(maxOf(System.currentTimeMillis(),old.root.getValue("updated_at").jsonPrimitive.long+1,document.root.getValue("updated_at").jsonPrimitive.long+1))
+                )))else document
+                portraits.write(module,restored)
+            }
         }
         if(selection.any{it in LocalSoilStore.modules}){
             val soil=LocalSoilStore(store);val old=soil.read()

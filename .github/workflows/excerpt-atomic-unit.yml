@@ -22,6 +22,7 @@ jobs:
       - name: Run existing Native debug unit tests (synthetic data, no signing or publication)
         env:
           COAST_SYNTHETIC_ZIP_OUT: ${{ runner.temp }}/synthetic-native-portrait.zip
+          COAST_SYNTHETIC_MODES_ZIP_OUT: ${{ runner.temp }}/synthetic-native-modes.zip
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Return only the isolated synthetic test ZIP
         run: |
@@ -29,3 +30,7 @@ jobs:
           printf 'SYNTHETIC_NATIVE_ZIP_BASE64='
           base64 -w 0 "$RUNNER_TEMP/synthetic-native-portrait.zip"
           printf '\nSYNTHETIC_NATIVE_ZIP_EXPORT_OK\n'
+          test -s "$RUNNER_TEMP/synthetic-native-modes.zip"
+          printf 'SYNTHETIC_NATIVE_MODES_ZIP_BASE64='
+          base64 -w 0 "$RUNNER_TEMP/synthetic-native-modes.zip"
+          printf '\nSYNTHETIC_NATIVE_MODES_ZIP_OK\n'
