@@ -12,12 +12,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # Temporary one-time recovery, removed when the byte-verified lock is committed.
-      - name: Recover previously accepted Rust lock (only if missing)
+      - name: Verify committed Rust dependency lock
         run: |
-          if [ ! -f app/src/main/resthome-rust/Cargo.lock ]; then
-            python3 validation/product-rest-home/recover-verified-lock.py
-          fi
           printf '%s  %s\n' '0f0afe27f6592b561159e1c2e67e0e876317fd228a9a22e904a1d712aa676ff6' app/src/main/resthome-rust/Cargo.lock | sha256sum -c -
       - uses: actions/setup-java@v4
         with:
