@@ -25,9 +25,19 @@ jobs:
       - name: Prepare pinned NDK
         run: |
           if [ ! -d "$ANDROID_HOME/ndk/27.2.12479018" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"; fi
-      - name: Verify fail-closed trial signature parser
+      - name: Verify fail-closed structured trial signature policy
         working-directory: validation/product-rest-home
-        run: python3 -m unittest -v test_trial_signature
+        run: |
+          set -euo pipefail
+          python3 -m unittest -v test_trial_signature
+          fixture="$(mktemp -d "$RUNNER_TEMP/trial-cert-policy.XXXXXX")"
+          trap 'rm -rf "$fixture"' EXIT
+          for identity in good wrong; do
+            keytool -genkeypair -keystore "$fixture/$identity.jks" -storepass android -keypass android -alias fixture -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Synthetic $identity" >/dev/null 2>&1
+            keytool -exportcert -keystore "$fixture/$identity.jks" -storepass android -alias fixture -file "$fixture/$identity.der" >/dev/null 2>&1
+          done
+          javac -d "$fixture" TrialCertificatePolicy.java TrialCertificatePolicyTest.java
+          java -cp "$fixture" TrialCertificatePolicyTest "$fixture/good.der" "$fixture/wrong.der"
       - name: Run existing Native debug unit tests (synthetic data, no signing or publication)
         env:
           COAST_SYNTHETIC_ZIP_OUT: ${{ runner.temp }}/synthetic-native-portrait.zip

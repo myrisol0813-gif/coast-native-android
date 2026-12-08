@@ -5,7 +5,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 from trial_signature import SignatureError, verify_apk
 
-apk, abi, analyzer, signer, nm, readelf, expected_cert, temp, master_root, aapt, merge_report=sys.argv[1:]
+apk, abi, analyzer, signer, nm, readelf, expected_cert, temp, master_root, aapt, merge_report, verifier_classpath=sys.argv[1:]
 package="com.elementeracoast.app.resthometrial"
 ns="{http://schemas.android.com/apk/res/android}"
 manifest=ET.fromstring(subprocess.check_output([analyzer,"manifest","print",apk]))
@@ -96,7 +96,7 @@ launchables=re.findall(r"^launchable-activity: name='([^']+)'",badging,re.M)
 assert len(launchables)==1 and canonical(launchables[0])==launcher, "aapt launcher mismatch"
 print("OFFLINE_TRIAL_ENTRY_ISOLATION_OK exported=1 launcher="+launcher+" aaptMatch=true",flush=True)
 try:
-    actual=verify_apk(signer,apk,expected_cert)
+    actual=verify_apk(signer,apk,expected_cert,verifier_classpath)
 except SignatureError as e:
     print("OFFLINE_TRIAL_SIGNATURE_REJECT abi="+abi+" reason="+e.reason+
           (" "+e.detail if e.detail else ""),flush=True)
@@ -107,7 +107,7 @@ print("OFFLINE_TRIAL_SIGNATURE_OK abi="+abi+" signerCount=1 certificateSha256="+
 normal=Path(temp)/"normal.apk"
 assert normal.is_file(), "missing normal signing negative control"
 try:
-    verify_apk(signer,str(normal),expected_cert)
+    verify_apk(signer,str(normal),expected_cert,verifier_classpath)
 except SignatureError as e:
     if e.reason!="digest_mismatch":
         print("OFFLINE_TRIAL_NEGATIVE_CONTROL_REJECT reason="+e.reason,flush=True)
