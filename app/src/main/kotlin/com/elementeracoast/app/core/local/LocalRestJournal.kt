@@ -193,13 +193,20 @@ internal class LocalRestJournal(private val store:LocalPersistence){
         put("ok",true);put("id",n.id);put("note_id",n.id);put("kind",n.kind);put("ordinary",n.ordinary==1);put("cycle_id",n.cycle_id);put("created_at",n.created_at)
         put("source",buildJsonObject{put("conversation_id",n.conversation_id);put("turn_id",n.turn_id);put("user_variant_id",n.user_variant_id)})
     }
+    fun validateEvidence(ids:List<String>,source:Source?):List<String>{
+        if(ids.isEmpty())return ids
+        require(source?.read==true)
+        val items=notes(buildJsonObject{put("note_ids",JsonArray(ids.map(::JsonPrimitive)));put("limit",20)},source).getValue("items").jsonArray
+        require(items.size==ids.size&&items.all{it.jsonObject["source_target"] is JsonObject}){"札记证据不存在或当前来源不可访问。"}
+        return ids
+    }
     fun notes(filter:JsonObject,source:Source?=null):JsonObject{
         val d=document();if(source!=null)live(source,d)
         val v=d.settings
         val ordinary=source==null||source.read&&(v.excerpt_enabled||v.excerpt_history)
         val rest=source==null||source.read&&(v.rest_enabled||v.rest_history)
         require(ordinary||rest)
-        require(filter.keys.all{it in setOf("kind","query","conversation_id","cycle_id","cursor","limit","since","until")})
+        require(filter.keys.all{it in setOf("kind","query","conversation_id","cycle_id","cursor","limit","since","until","note_id","note_ids")})
         fun str(k:String)=filter[k]?.jsonPrimitive?.let{require(it.isString);it.content}
         fun number(k:String)=filter[k]?.jsonPrimitive?.let{require(!it.isString);requireNotNull(it.longOrNull)}
         val limit=(number("limit")?:v.read_limit.toLong()).also{require(it in 1..20)}.toInt()
@@ -208,7 +215,11 @@ internal class LocalRestJournal(private val store:LocalPersistence){
         val since=number("since");val until=number("until");require((since==null||since>=0)&&(until==null||until>=0))
         val q=str("query");require(q==null||q.toByteArray().size<=400)
         val cid=str("conversation_id");val cycle=str("cycle_id");require(listOfNotNull(cid,cycle).all(safeId::matches))
+        val single=str("note_id");require(single==null||source==null)
+        val ids=filter["note_ids"]?.jsonArray?.map{require(it.jsonPrimitive.isString);it.jsonPrimitive.content}?:single?.let(::listOf)
+        require(ids==null||ids.size in 1..20&&ids.distinct().size==ids.size&&ids.all(safeId::matches))
         val data=d.notes.asReversed().asSequence().filter{n->
+            (ids==null||n.id in ids)&&
             (ordinary||n.ordinary==0)&&(rest||n.kind=="ordinary")&&
             (cursor==null||n.seq<cursor)&&(since==null||n.created_at>=since)&&(until==null||n.created_at<=until)&&
             (q==null||n.body.contains(q,ignoreCase=true))&&(cid==null||cid==n.conversation_id)&&(cycle==null||cycle==n.cycle_id)&&

@@ -365,7 +365,7 @@ class DefaultMemoryRepository(
             sourceModel = value.sourceModel,
             createdAt = value.createdAt,
             baseRevision = value.baseRevision,
-            sourceTarget=value.sourceTarget?.let{com.elementeracoast.app.core.model.ChatSearchHit.fromJson(it)}
+            sourceTarget=value.sourceTarget?.let{com.elementeracoast.app.core.model.ChatSearchHit.fromJson(it)},evidenceNoteIds=value.evidenceNoteIds
         )
 
         fun toGlobalExcerptRevision(value: RemoteGlobalExcerptRevision) = GlobalExcerptRevision(
@@ -380,7 +380,7 @@ class DefaultMemoryRepository(
             operator = value.operator,
             createdAt = value.createdAt,
             sourceModel = value.sourceModel,
-            sourceTarget=value.sourceTarget?.let{com.elementeracoast.app.core.model.ChatSearchHit.fromJson(it)}
+            sourceTarget=value.sourceTarget?.let{com.elementeracoast.app.core.model.ChatSearchHit.fromJson(it)},evidenceNoteIds=value.evidenceNoteIds
         )
 
         fun toInstructions(value: RemoteCustomInstructions) = CustomInstructions(

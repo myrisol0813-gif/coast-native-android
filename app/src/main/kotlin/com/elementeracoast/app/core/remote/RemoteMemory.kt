@@ -214,7 +214,8 @@ data class RemoteGlobalExcerptCandidate(
     @SerialName("source_model") val sourceModel: String = "",
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("base_revision") val baseRevision: Int? = null,
-    @SerialName("source_target") val sourceTarget:JsonObject?=null
+    @SerialName("source_target") val sourceTarget:JsonObject?=null,
+    @SerialName("evidence_note_ids") val evidenceNoteIds:List<String> = emptyList()
 )
 
 @Serializable
@@ -230,7 +231,8 @@ data class RemoteGlobalExcerptRevision(
     val operator: String = "",
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("source_model") val sourceModel: String = "",
-    @SerialName("source_target") val sourceTarget:JsonObject?=null
+    @SerialName("source_target") val sourceTarget:JsonObject?=null,
+    @SerialName("evidence_note_ids") val evidenceNoteIds:List<String> = emptyList()
 )
 
 @Serializable

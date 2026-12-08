@@ -1,6 +1,11 @@
 package com.elementeracoast.app.feature.memory
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalContext
+import com.elementeracoast.app.feature.daily.resthome.RestJournalRepository
+import kotlinx.serialization.json.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,6 +75,14 @@ fun GlobalExcerptScreen(
 ) {
     val snapshot by repository.snapshot.collectAsState()
     val sourceScope=rememberCoroutineScope()
+    val context=LocalContext.current.applicationContext
+    var evidence by remember{mutableStateOf<Triple<String,String,JsonObject?>?>(null)}
+    suspend fun readEvidence(rowId:String,noteId:String):JsonObject?{
+        repository.refreshGlobalExcerpt()
+        val current=repository.snapshot.value.globalExcerpt
+        require(current.candidates.any{it.id==rowId&&noteId in it.evidenceNoteIds}||current.revisions.any{it.id==rowId&&noteId in it.evidenceNoteIds})
+        return RestJournalRepository.production(context).evidence(noteId)
+    }
     PortraitScreen(
         document = snapshot.globalExcerpt,
         title = "自我画像",
@@ -89,11 +102,30 @@ fun GlobalExcerptScreen(
                     .onFailure { onSnackbar("来源读取失败，未打开窗口。") }
             }
         },
+        onOpenEvidence={row,note->sourceScope.launch{
+            runCatching{readEvidence(row,note)}.onSuccess{evidence=Triple(row,note,it)}.onFailure{onSnackbar("札记证据不可访问。")}
+        }},
         clear = repository::clearGlobalExcerpt,
         confirm = repository::confirmGlobalExcerptCandidate,
         discard = repository::discardGlobalExcerptCandidate,
         onSnackbar = onSnackbar
     )
+    evidence?.let{(row,note,value)->
+        val source=(value?.get("source_target") as? JsonObject)?.let{com.elementeracoast.app.core.model.ChatSearchHit.fromJson(it)}
+        AlertDialog(onDismissRequest={evidence=null},title={Text("札记证据")},text={
+            Column(Modifier.verticalScroll(rememberScrollState())){
+                Text(value?.get("body")?.jsonPrimitive?.contentOrNull?:"原札记不可访问或已不存在。")
+                if(source==null&&value!=null)Text("原消息当前不可访问。")
+            }
+        },confirmButton={
+            if(source!=null)TextButton(onClick={sourceScope.launch{
+                runCatching{readEvidence(row,note)}.onSuccess{fresh->
+                    val target=(fresh?.get("source_target") as? JsonObject)?.let{com.elementeracoast.app.core.model.ChatSearchHit.fromJson(it)}
+                    if(target==source){evidence=null;onOpenSource(source)}else onSnackbar("原消息当前不可访问。")
+                }.onFailure{onSnackbar("来源读取失败。")}
+            }}){Text("回到原消息")} else TextButton(onClick={evidence=null}){Text("关闭")}
+        },dismissButton={if(source!=null)TextButton(onClick={evidence=null}){Text("关闭")}})
+    }
 }
 
 @Composable
@@ -109,7 +141,8 @@ private fun PortraitScreen(
     onSnackbar: (String) -> Unit,
     setMode: (suspend (String)->Unit)?=null,
     restore: (suspend (Int,Int)->Unit)?=null,
-    onOpenSource:((com.elementeracoast.app.core.model.ChatSearchHit)->Unit)?=null
+    onOpenSource:((com.elementeracoast.app.core.model.ChatSearchHit)->Unit)?=null,
+    onOpenEvidence:((String,String)->Unit)?=null
 ) {
     val scope = rememberCoroutineScope()
     var guidanceOpen by remember(title) { mutableStateOf(false) }
@@ -304,6 +337,7 @@ private fun PortraitScreen(
                             Text(source, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         }
                         if(onOpenSource!=null)candidate.sourceTarget?.let{target->TextButton(onClick={onOpenSource(target)}){Text(if(target.kind=="message")"查看来源轮次 / 消息" else "打开来源窗口")}}
+                        if(onOpenEvidence!=null)candidate.evidenceNoteIds.forEachIndexed{i,id->TextButton(onClick={onOpenEvidence(candidate.id,id)}){Text("札记证据 "+(i+1))}}
                         Spacer(Modifier.height(10.dp))
                         Text("候选完整正文", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.height(5.dp))
@@ -415,6 +449,7 @@ private fun PortraitScreen(
                                     )
                                     if (open) {
                                         if(onOpenSource!=null)revision.sourceTarget?.let{target->TextButton(onClick={onOpenSource(target)}){Text(if(target.kind=="message")"查看来源轮次 / 消息" else "打开来源窗口")}}
+                        if(onOpenEvidence!=null)revision.evidenceNoteIds.forEachIndexed{i,id->TextButton(onClick={onOpenEvidence(revision.id,id)}){Text("札记证据 "+(i+1))}}
                                         if (revision.modelReason.isNotBlank()) {
                                             Spacer(Modifier.height(5.dp))
                                             Text("模型理由：${revision.modelReason}", style = MaterialTheme.typography.bodySmall)

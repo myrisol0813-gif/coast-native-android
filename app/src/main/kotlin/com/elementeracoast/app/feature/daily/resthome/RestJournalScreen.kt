@@ -30,6 +30,12 @@ internal class RestJournalRepository(private val local:LocalPersistence?,private
         val args=buildJsonObject{put("kind",kind);if(q.isNotBlank())put("query",q);cursor?.let{put("cursor",it)};put("limit",limit);cycle?.let{put("cycle_id",it)}}
         local?.readConsistent{LocalRestJournal(it).notes(args)}?:requireNotNull(api).getRestJournal("/notes",args.mapValues{it.value.jsonPrimitive.content})
     }
+    suspend fun evidence(id:String):JsonObject?=withContext(Dispatchers.IO){
+        val args=buildJsonObject{put("note_id",id);put("limit",1)}
+        val response=local?.readConsistent{LocalRestJournal(it).notes(args)}?:requireNotNull(api).getRestJournal("/notes",mapOf("note_id" to id,"limit" to "1"))
+        require(response["ok"]?.jsonPrimitive?.booleanOrNull==true)
+        response.getValue("items").jsonArray.singleOrNull()?.jsonObject?.takeIf{it["id"]?.jsonPrimitive?.content==id}
+    }
     suspend fun cycles(cursor:Long?=null)=withContext(Dispatchers.IO){
         local?.readConsistent{LocalRestJournal(it).cycles(cursor)}?:requireNotNull(api).getRestJournal("/cycles",buildMap{put("limit","20");cursor?.let{put("cursor",it.toString())}})
     }
