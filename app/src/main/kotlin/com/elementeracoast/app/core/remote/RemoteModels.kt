@@ -178,6 +178,11 @@ data class RemoteAttachmentResponse(
 data class RemoteReplySequence(val id:String,val index:Int)
 
 @Serializable
+data class RemoteRestHomeIntent(val cycle_id:String,val kind:String){
+    fun valid()=cycle_id.matches(Regex("[A-Za-z0-9_.:-]{1,160}"))&&kind in setOf("visit","recall")
+}
+
+@Serializable
 data class RemoteVariant(
     val id: String,
     val content: String = "",
@@ -197,6 +202,9 @@ data class RemoteVariant(
     val usage: RemoteModelUsage? = null,
     @SerialName("model_echo") val modelEcho: RemoteModelMetadata? = null,
     @SerialName("input_type") val inputType: String? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    @SerialName("rest_home_intent") val restHomeIntent:RemoteRestHomeIntent?=null,
     @SerialName("source_model_label") val sourceModelLabel: String? = null,
     @SerialName("dogtalk_snapshot_id") val dogtalkSnapshotId: String? = null,
     @SerialName("archive_retained_desk_slip") val archiveRetainedDeskSlip: Boolean = false,

@@ -35,9 +35,9 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
         if(!closed){closed=true;cache.evictAll();check(cache.size()==0);closedPages.incrementAndGet()}
     }}
     internal fun retainedBytes():Int=synchronized(lock){cache.size()}
-    suspend fun render(room:String,household:RestHomeContract.Household?,width:Int,onProgress:(String,Int)->Unit={_,_->}):Frame=withContext(Dispatchers.Default){
+    suspend fun render(room:String,household:RestHomeContract.Household?,width:Int,modelPresent:Boolean=true,onProgress:(String,Int)->Unit={_,_->}):Frame=withContext(Dispatchers.Default){
         val start=SystemClock.elapsedRealtimeNanos()
-        val plan=art.plan(room,household)
+        val plan=art.plan(room,household,modelPresent)
         val planNanos=SystemClock.elapsedRealtimeNanos()-start
         require(width in 1..2048){"当前画布宽度超出原生栅格限制。"}
         val density=width/plan.width

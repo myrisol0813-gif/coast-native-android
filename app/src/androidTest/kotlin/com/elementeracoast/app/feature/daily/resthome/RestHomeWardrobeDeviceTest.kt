@@ -98,7 +98,7 @@ class RestHomeWardrobeDeviceTest {
         state("衣帽间预览","glasses=round")
         await("保存形象库").click()
         state("休憩箱状态","household=saved")
-        state("休憩箱画面 living","actors=1")
+        state("休憩箱画面 living","actors=0")
         val saved=runBlocking{requireNotNull(store.read())}
         assertEquals(1,saved.revision)
         assertEquals(3,saved.appearances.size)
@@ -109,7 +109,7 @@ class RestHomeWardrobeDeviceTest {
         // via the actual page. No fabricated successful save or UI fixture.
         openHome()
         state("休憩箱状态","household=saved")
-        state("休憩箱画面 living","actors=1")
+        state("休憩箱画面 living","actors=0")
         val fresh=FileLocalPersistence(File(context.noBackupFilesDir,"coast-local-v1"))
         assertEquals(saved,RestHomeContract.decode(art.catalog,fresh.get(RestHomeHouseholds.KEY)))
         await("动物形象").click()

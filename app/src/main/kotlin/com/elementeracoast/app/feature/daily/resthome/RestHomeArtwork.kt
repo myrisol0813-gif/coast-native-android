@@ -33,13 +33,14 @@ internal class RestHomeArtwork(context:Context){
     data class PaintLayer(val id:String,val part:String,val path:String,val x:Double,val y:Double,val width:Double,val height:Double,
         val mirror:Boolean=false,val actor:RestHomeContract.Actor?=null)
     data class PaintPlan(val room:String,val width:Double,val height:Double,val layers:List<PaintLayer>)
-    fun plan(room:String,household:RestHomeContract.Household?):PaintPlan{
+    fun plan(room:String,household:RestHomeContract.Household?,modelPresent:Boolean=true):PaintPlan{
         val scene=RestHomeContract.scene(catalog,room,loaded.layouts.getValue(room),household)
         val meta=rooms.getValue(room)
         val layers=buildList{
             add(PaintLayer("environment","whole",meta.str("environment"),0.0,0.0,scene.width,scene.height))
             for(layer in scene.layers){
                 val actor=layer.actor
+                if(actor?.role=="model"&&!modelPresent)continue
                 if(actor!=null)add(PaintLayer(actor.id,"whole",bodies.getValue(actor.appearance.bodyId).str("file"),actor.x,actor.y,layer.width,layer.height,actor=actor))
                 else add(PaintLayer(layer.instance.id,layer.part,furniture.getValue(layer.instance.assetId).str("file"),
                     layer.instance.x,layer.instance.y,layer.width,layer.height,layer.instance.mirror))

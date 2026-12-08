@@ -64,6 +64,7 @@ fun DailyLanding(
     onRefreshCoast: () -> Unit,
     onBackToChat: () -> Unit,
     onOpenSource: (ChatSearchHit) -> Unit,
+    restSourceId:String="",restSourceTitle:String="",onRestHomeSend:(String,String,String,String)->Unit={_,_,_,_->},restBusy:Boolean=false,
     onActionLogged: (String, String, String) -> Unit,
     onSnackbar: (String) -> Unit
 ) {
@@ -183,7 +184,7 @@ fun DailyLanding(
                     onShelfChanged = { libraryShelf = it },
                     onReadingChromeChanged = { libraryChromeVisible = it }
                 )
-                DailyPage.Pet -> PetScreen(onOpenSource)
+                DailyPage.Pet -> PetScreen(onOpenSource,restSourceId,restSourceTitle,onRestHomeSend,restBusy)
             }
         }
       }

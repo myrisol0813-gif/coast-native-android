@@ -38,6 +38,17 @@ jobs:
             --tests 'com.elementeracoast.app.core.local.ExcerptModesTest' \
             >"$RUNNER_TEMP/rest-journal.log" 2>&1; then
             grep -E '^e: file:|^> Task .* FAILED|^FAILURE:|^Execution failed for task|^.*Test > .* FAILED' "$RUNNER_TEMP/rest-journal.log" | head -n 30 || true
+            python3 - <<'PY'
+          import pathlib, re, xml.etree.ElementTree as ET
+          for path in pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
+              for case in ET.parse(path).getroot().findall("testcase"):
+                  failure=case.find("failure")
+                  if failure is None: continue
+                  print("TEST_FAILURE",case.attrib.get("name"),failure.attrib.get("type"))
+                  for line in (failure.text or "").splitlines():
+                      m=re.search(r'at (com\.elementeracoast\.app\.[A-Za-z0-9_.$]+\([A-Za-z0-9_.]+:[0-9]+\))',line)
+                      if m: print("TEST_FRAME",m.group(1))
+          PY
             exit 1
           fi
           python3 - <<'PY'
@@ -50,6 +61,6 @@ jobs:
               if name in wanted:
                   seen[name]=int(x.attrib["tests"])
                   assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
-          assert set(seen)==wanted and seen["LocalRestJournalTest"]==2, seen
-          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "new=2")
+          assert set(seen)==wanted and seen["LocalRestJournalTest"]==3, seen
+          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "new=3")
           PY

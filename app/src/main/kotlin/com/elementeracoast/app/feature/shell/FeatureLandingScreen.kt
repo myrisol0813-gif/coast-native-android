@@ -34,6 +34,7 @@ internal fun FeatureLandingScreen(
     messages: List<ChatMessage>,
     onBackToChat: () -> Unit,
     onOpenSearchHit: (ChatSearchHit) -> Unit,
+    onRestHomeSend:(String,String,String,String)->Unit={_,_,_,_->},
     onRefresh: () -> Unit,
     onUpdateMyriAvatar: (String) -> Unit,
     onSelectModel: (String) -> Unit,
@@ -59,6 +60,10 @@ internal fun FeatureLandingScreen(
                 onRefreshCoast = onRefresh,
                 onBackToChat = onBackToChat,
                 onOpenSource = onOpenSearchHit,
+                restSourceId = shellState.activeConversationId.takeIf{shellState.activeRoomType in setOf(com.elementeracoast.app.core.model.RoomType.Main,com.elementeracoast.app.core.model.RoomType.Radio)}.orEmpty(),
+                restSourceTitle = shellState.conversations.firstOrNull{it.id==shellState.activeConversationId}?.title.orEmpty(),
+                onRestHomeSend = onRestHomeSend,
+                restBusy = shellState.isStreaming||shellState.isFinalizing||shellState.backgroundGeneration||shellState.historyLoading,
                 onActionLogged = onLocalActionLogged,
                 onSnackbar = onPlaceholder
             )

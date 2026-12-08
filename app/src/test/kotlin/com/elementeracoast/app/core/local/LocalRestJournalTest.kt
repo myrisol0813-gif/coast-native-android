@@ -15,9 +15,9 @@ class LocalRestJournalTest{
     init{
         cache.putConversations(listOf(RemoteConversation("a","Fixture A"),RemoteConversation("b","Fixture B",roomType="radio"),RemoteConversation("l","Fixture Lighthouse",roomType="lighthouse")))
     }
-    private fun begin(cid:String,tid:String):LocalToolSession{
+    private fun begin(cid:String,tid:String,intent:RemoteRestHomeIntent?=null):LocalToolSession{
         val h=histories[cid]?:RemoteHistory(conversationId=cid,contextSettings=ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true))
-        val t=RemoteTurn(tid,user=RemoteUserBranch(variants=listOf(RemoteVariant("u-"+tid,"fixture "+tid))))
+        val t=RemoteTurn(tid,user=RemoteUserBranch(variants=listOf(RemoteVariant("u-"+tid,"fixture "+tid,restHomeIntent=intent))))
         histories[cid]=h.copy(turns=h.turns+t).also{cache.putHistory(cid,it)}
         return requireNotNull(LocalToolSession.open(store,cid,tid,RemoteCrossWindowRequest("off"),RemoteDeskSlip(contextBudget=RemoteDeskContextBudget(comfortCeiling=16000)),model))
     }
@@ -61,7 +61,7 @@ class LocalRestJournalTest{
         assertFalse(write(a,"stale","""{"kind":"enter","body":"stale","reason":"x","emotion":"x","energy":"x"}""").ok)
         finish("a","one")
         val b=begin("a","two")
-        assertTrue(write(b,"ordinary","""{"kind":"ordinary","body":"ordinary after rest disabled"}""").ok)
+        val saved=write(b,"ordinary","""{"kind":"ordinary","body":"ordinary after rest disabled"}""");assertTrue(saved.output,saved.ok)
         assertFalse(write(b,"enter","""{"kind":"enter","body":"no","reason":"x","emotion":"x","energy":"x"}""").ok)
         assertTrue(begin("l","letter").tools.toString().contains("rest_home_").not())
         val h=requireNotNull(histories["a"])
@@ -69,5 +69,29 @@ class LocalRestJournalTest{
         cache.putHistory("a",changed)
         assertFalse(write(b,"revoked","""{"kind":"ordinary","body":"no"}""").ok)
         assertEquals(1,notes().size)
+    }
+    @Test fun actualOwnerVisitAndRecallUseCanonicalSourceAndDoNotBypassOnOldTurn(){
+        journal.saveSettings(0,LocalRestJournal.Settings(rest_enabled=true,leave_min=100))
+        val a=begin("a","entry")
+        val enter=write(a,"enter","""{"kind":"enter","body":"entry","reason":"rest","emotion":"calm","energy":"low"}""")
+        assertTrue(enter.output,enter.ok)
+        val id=active()!!.getValue("id").jsonPrimitive.content
+        finish("a","entry")
+        val visit=begin("b","visit",RemoteRestHomeIntent(id,"visit"))
+        assertTrue(visit.withWorkbench(listOf(RemoteChatMessage("user","fixture visit"))).first().content.contains("相处"))
+        assertFalse(write(visit,"not-recall","""{"kind":"leave","body":"no","reason":"x","emotion":"x","energy":"x"}""").ok)
+        finish("b","visit")
+        val recall=begin("a","recall",RemoteRestHomeIntent(id,"recall"))
+        val guidance=recall.withWorkbench(listOf(RemoteChatMessage("user","fixture recall"))).first().content
+        assertTrue(guidance.contains("主动召回"));assertTrue(guidance.contains("fixture visit"))
+        val leave=write(recall,"leave","""{"kind":"leave","body":"exit","reason":"ready","emotion":"calm","energy":"low"}""")
+        assertTrue(leave.output,leave.ok);assertNull(active())
+        finish("a","recall")
+        val rows=journal.notes(buildJsonObject{put("cycle_id",id)}).getValue("cycle_logs").jsonArray
+        assertEquals(2,rows.size)
+        assertEquals("a-visit",rows.first().jsonObject.getValue("messages").jsonArray.last().jsonObject.getValue("message_id").jsonPrimitive.content)
+        val audit=LocalToolAudit(store).read()
+        assertTrue(audit.any{it["tool_key"]?.jsonPrimitive?.content=="rest_home.write_note"&&it["status"]?.jsonPrimitive?.content=="success"})
+        assertFalse(write(recall,"late","""{"kind":"leave","body":"duplicate","reason":"x","emotion":"x","energy":"x"}""").ok)
     }
 }

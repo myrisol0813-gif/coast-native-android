@@ -52,6 +52,7 @@ private val titles=mapOf("ordinary" to "普通摘录","enter" to "入箱","leave
     var state by remember{mutableStateOf<JsonObject?>(null)}
     var settings by remember{mutableStateOf<LocalRestJournal.Settings?>(null)}
     var notes by remember{mutableStateOf<List<JsonObject>>(emptyList())}
+    var logs by remember{mutableStateOf<List<JsonObject>>(emptyList())}
     var cycles by remember{mutableStateOf<List<JsonObject>>(emptyList())}
     var cursor by remember{mutableStateOf<Long?>(null)}
     var cycleCursor by remember{mutableStateOf<Long?>(null)}
@@ -76,7 +77,7 @@ private val titles=mapOf("ordinary" to "普通摘录","enter" to "入箱","leave
     LaunchedEffect(repository,state?.field("revision"),kind,appliedQuery,cycle,load){
         val cfg=settings?:return@LaunchedEffect
         busy=true
-        try{val result=repository.notes(kind,appliedQuery,null,cfg.read_limit,cycle);notes=result.rows();cursor=result.cursor();issue=""}
+        try{val result=repository.notes(kind,appliedQuery,null,cfg.read_limit,cycle);notes=result.rows();logs=(result["cycle_logs"] as? JsonArray)?.map{it.jsonObject}.orEmpty();cursor=result.cursor();issue=""}
         catch(e:CancellationException){throw e}catch(e:Exception){issue="札记读取失败；请重试。"}
         finally{busy=false}
     }
@@ -134,6 +135,22 @@ private val titles=mapOf("ordinary" to "普通摘录","enter" to "入箱","leave
                 }
                 cycle?.let{TextButton(onClick={cycle=null}){Text("取消周期筛选")}}
                 LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=8.dp)){
+                    if(cycle!=null){
+                        item{Text("相处记录 · 最近20轮（原消息引用）",style=MaterialTheme.typography.titleSmall)}
+                        items(logs,key={it.field("conversation_id")+":"+it.field("turn_id")}){log->
+                            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                Text((if(log.field("kind")=="recall")"主动召回" else "箱内相处")+" · "+log.field("model"),style=MaterialTheme.typography.labelSmall)
+                                val messages=(log["messages"] as? JsonArray)?.map{it.jsonObject}.orEmpty()
+                                if(messages.isEmpty())Text("原消息已不可定位；保留轮次引用。")
+                                for(m in messages){
+                                    Text(if(m.field("role")=="user")"小寒" else "模型",style=MaterialTheme.typography.labelSmall)
+                                    Text(m.field("content"))
+                                    (m["source_target"] as? JsonObject)?.let{ChatSearchHit.fromJson(it)}?.let{hit->TextButton(onClick={onOpenSource(hit)}){Text("回到原消息")}}
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
                     items(notes,key={it.field("id")}){n->
                         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             Text((titles[n.field("kind")]?:n.field("kind"))+if(n.field("ordinary")=="1"&&n.field("kind")!="ordinary")" · 同时计普通摘录" else "",style=MaterialTheme.typography.labelLarge)

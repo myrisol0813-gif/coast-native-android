@@ -26,13 +26,16 @@ import com.elementeracoast.app.feature.daily.resthome.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 
 private data class HomeSession(val art:RestHomeArtwork,val cache:RestHomeRenderCache,val catalogMs:Long)
 private data class WardrobeSession(val art:RestHomeArtwork,val store:RestHomeHouseholds,val editor:RestHomeEditor)
-private data class HomeFrame(val frame:RestHomeRenderCache.Frame,val household:RestHomeContract.Household?)
+private data class HomeFrame(val frame:RestHomeRenderCache.Frame,val household:RestHomeContract.Household?,val modelPresent:Boolean)
 
 @Composable
-internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={}) {
+internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},sourceId:String="",sourceTitle:String="",onSend:(String,String,String,String)->Unit={_,_,_,_->},busy:Boolean=false) {
     val context=LocalContext.current.applicationContext
     val pageId=remember{RestHomeObservation.page()}
     DisposableEffect(pageId){
@@ -51,6 +54,14 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     var journal by remember{mutableStateOf(false)}
     val journalRepo=remember(context){RestJournalRepository.production(context)}
     val editing=wardrobe!=null||journal
+    var journalState by remember{mutableStateOf<JsonObject?>(null)}
+    var journalFailed by remember{mutableStateOf(false)}
+    var text by remember{mutableStateOf("")}
+    var recall by remember{mutableStateOf(false)}
+    var currentLogs by remember{mutableStateOf<List<JsonObject>>(emptyList())}
+    var lastCycleId by remember{mutableStateOf<String?>(null)}
+    var logFailed by remember{mutableStateOf(false)}
+    var submitted by remember{mutableStateOf<Pair<String,Set<String>>?>(null)}
     var reload by remember{mutableIntStateOf(0)}
     var retryHousehold by remember{mutableIntStateOf(0)}
     var session by remember{mutableStateOf<HomeSession?>(null)}
@@ -96,18 +107,38 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         if(failure!=null)RestHomeObservation.record(pageId,"none","LOAD_ERROR","phase=household category="+failure.reason.name)
         else RestHomeObservation.record(pageId,"none","HOUSEHOLD_DONE","elapsedMs="+householdMs)
     }
+    LaunchedEffect(foreground,reload,editing,busy){
+        if(!foreground||editing||busy)return@LaunchedEffect
+        journalFailed=false
+        try{val x=journalRepo.state();require(x["ok"]?.jsonPrimitive?.booleanOrNull==true);journalState=x}
+        catch(e:CancellationException){throw e}catch(e:Exception){journalFailed=true}
+    }
+    val cycle=journalState?.get("active_cycle") as? JsonObject
+    val enabled=(journalState?.get("settings") as? JsonObject)?.get("rest_enabled")?.jsonPrimitive?.booleanOrNull==true
+    val modelPresent=!journalFailed&&cycle!=null
+    val cycleId=cycle?.get("id")?.jsonPrimitive?.contentOrNull
+    LaunchedEffect(cycleId,foreground,busy,journalState,editing){
+        if(!foreground||busy||editing||journalState==null||journalFailed)return@LaunchedEffect
+        val target=cycleId?:lastCycleId?:return@LaunchedEffect
+        if(cycleId!=null)lastCycleId=cycleId
+        logFailed=false
+        try{val response=journalRepo.notes("all","",null,5,target);currentLogs=(response["cycle_logs"] as? JsonArray)?.map{it.jsonObject}.orEmpty()
+            submitted?.let{(sent,old)->if(currentLogs.any{row->row["conversation_id"]?.jsonPrimitive?.contentOrNull==sourceId&&row["turn_id"]?.jsonPrimitive?.contentOrNull !in old&&(row["messages"] as? JsonArray)?.any{m->m.jsonObject["role"]?.jsonPrimitive?.content=="user"&&m.jsonObject["content"]?.jsonPrimitive?.content==sent.trim()}==true}){if(text==sent)text="";submitted=null}}
+        }
+        catch(e:CancellationException){throw e}catch(e:Exception){logFailed=true}
+    }
     val visibleHousehold=householdRead.documentOrNull
-    LaunchedEffect(active,visibleHousehold,room,width,foreground,editing){
+    LaunchedEffect(active,visibleHousehold,room,width,foreground,editing,modelPresent){
         frame=null
         if(active==null||width<=0||!foreground||editing)return@LaunchedEffect
         renderError=null;renderCategory=null
         val requestRoom=room
         RestHomeObservation.record(pageId,requestRoom,"RENDER_START","width="+width)
         try{
-            val rendered=active.cache.render(requestRoom,visibleHousehold,width){stage,index->
+            val rendered=active.cache.render(requestRoom,visibleHousehold,width,modelPresent=modelPresent){stage,index->
                 RestHomeObservation.record(pageId,requestRoom,stage,"index="+index)
             }
-            frame=HomeFrame(rendered,visibleHousehold)
+            frame=HomeFrame(rendered,visibleHousehold,modelPresent)
             RestHomeObservation.record(pageId,requestRoom,"FRAME_READY","catalogMs="+active.catalogMs+";householdMs="+householdMs+";"+rendered.metrics())
         }catch(e:CancellationException){RestHomeObservation.record(pageId,requestRoom,"RENDER_CANCELLED");throw e}
         catch(e:Exception){renderCategory=RestHomeObservation.category(e)
@@ -125,7 +156,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         return
     }
     val rooms=listOf("living" to "客厅","study" to "书房","bedroom" to "卧室")
-    Column(Modifier.fillMaxSize()){
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             for((id,label) in rooms)FilterChip(selected=room==id,onClick={room=id},label={Text(label)})
             Spacer(Modifier.weight(1f))
@@ -146,7 +177,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             }){Text("动物形象")}
         }
         val dimensions=active?.art?.catalog?.rooms?.get(room)
-        val current=frame?.takeIf{it.frame.plan.room==room&&it.household==visibleHousehold}?.frame
+        val current=frame?.takeIf{it.frame.plan.room==room&&it.household==visibleHousehold&&it.modelPresent==modelPresent}?.frame
         val artworkMessage=if(artError!=null)"本地原画母版读取失败；未修改形象资料。" else renderError
         Box(Modifier.fillMaxWidth().aspectRatio(if(dimensions!=null)(dimensions.width/dimensions.height).toFloat() else 400f/380f)
             .onSizeChanged{width=it.width;RestHomeObservation.record(pageId,room,"CANVAS_SIZE","width="+it.width+" height="+it.height)}.clipToBounds(),contentAlignment=Alignment.Center){
@@ -201,7 +232,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     RestHomeReadState.Loading->Text("正在读取形象库；尚未确认是否有保存的形象。",style=MaterialTheme.typography.bodySmall)
                     is RestHomeReadState.Ready->{
                         if(current!=null)Text(
-                            if(read.document==null)"还没有保存的形象；此处只显示原画房间。" else "已存形象 · 静态布景",
+                            if(read.document==null)"还没有保存的形象；此处只显示原画房间。" else if(modelPresent)"已存形象 · 模型在箱内" else "已存形象 · 模型未在箱内或状态未确认",
                             style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     is RestHomeReadState.Unavailable->{
@@ -209,6 +240,37 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                         if(current!=null)Text("仍可浏览 APK 内置原画房间。",style=MaterialTheme.typography.bodySmall)
                         TextButton(onClick={retryHousehold++}){Text("重试形象库")}
                     }
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            val cid=cycle?.get("id")?.jsonPrimitive?.contentOrNull
+            when{
+                journalFailed->Text("休憩状态未能读取；不显示未经确认的模型身体。")
+                journalState==null->Text("正在确认休憩状态…")
+                !enabled->Text(if(cycle!=null)"休憩已暂停，周期保留。" else "休憩箱已关闭。")
+                cycle==null->Text("模型在箱外；可布置或换装。")
+                else->{
+                    Text("休憩中 · 情绪 "+cycle["initial_emotion"]?.jsonPrimitive?.contentOrNull.orEmpty()+" · 精力 "+cycle["initial_energy"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                    Text("入箱原因："+cycle["reason"]?.jsonPrimitive?.contentOrNull.orEmpty(),style=MaterialTheme.typography.bodySmall)
+                }
+            }
+            if(enabled&&cid!=null){
+                Text(if(sourceId.isBlank())"请先打开一个普通聊天或无线电波窗口作为相处来源。" else "相处来源："+sourceTitle,style=MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    FilterChip(selected=!recall,onClick={recall=false},label={Text("箱内相处")})
+                    FilterChip(selected=recall,onClick={recall=true},label={Text("主动召回")})
+                }
+                OutlinedTextField(text,{text=it},label={Text(if(recall)"给模型的召回消息" else "给模型的相处消息")},modifier=Modifier.fillMaxWidth())
+                Text("沿来源窗口正常模型调用；召回不会由人直接关闭周期。",style=MaterialTheme.typography.labelSmall)
+                Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit")}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
+                if(busy)Text("正在沿来源窗口正常聊天；完成后显示已保存的回复。",style=MaterialTheme.typography.labelSmall)
+            }
+            if(logFailed)Text("相处记录读取未确认；原消息未被修改。")
+            for(log in currentLogs.takeLast(3)){
+                for(m in (log["messages"] as? JsonArray)?.map{it.jsonObject}.orEmpty()){
+                    Text((if(m["role"]?.jsonPrimitive?.content=="user")"小寒：" else "模型：")+m["content"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                    (m["source_target"] as? JsonObject)?.let{com.elementeracoast.app.core.model.ChatSearchHit.fromJson(it)}?.let{hit->TextButton(onClick={onOpenSource(hit)}){Text("回到原消息")}}
                 }
             }
         }

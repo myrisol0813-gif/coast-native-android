@@ -21,7 +21,7 @@ import java.util.UUID
 object ChatSyncMapper {
     data class AppendedUser(val history: RemoteHistory, val turnId: String)
 
-    fun appendUser(history: RemoteHistory, text: String, attachments: List<ChatAttachment> = emptyList()): AppendedUser {
+    fun appendUser(history: RemoteHistory, text: String, attachments: List<ChatAttachment> = emptyList(),restHomeIntent:com.elementeracoast.app.core.remote.RemoteRestHomeIntent?=null): AppendedUser {
         val now = Instant.now().toString()
         val turnId = "turn_${UUID.randomUUID()}"
         val variant = RemoteVariant(
@@ -29,6 +29,7 @@ object ChatSyncMapper {
             content = text,
             createdAt = now,
             attachments = attachments.map(::toRemoteAttachment),
+            restHomeIntent = restHomeIntent?.also{require(it.valid())},
             displayAuthor = "小寒"
         )
         val turn = RemoteTurn(
