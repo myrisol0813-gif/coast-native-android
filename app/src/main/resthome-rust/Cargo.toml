@@ -1,0 +1,11 @@
+[package]
+name = "coast-original-art"
+version = "0.1.0"
+edition = "2021"
+[lib]
+name = "coast_original_art"
+crate-type = ["cdylib", "rlib"]
+[dependencies]
+jni = "=0.21.1"
+resvg_new = { package = "resvg", version = "=0.50.0" }
+roxmltree = "=0.20.0"

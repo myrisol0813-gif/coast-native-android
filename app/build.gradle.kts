@@ -33,6 +33,9 @@ val chillHuoSongVersion = "HuoSongv1.000"
 val chillHuoSongZipUrl = "https://github.com/Warren2060/ChillMovableType/releases/download/$chillHuoSongVersion/ChillHuoSong_F.zip"
 val chillHuoSongTarget = layout.projectDirectory.file("src/main/res/font/chill_huo_song_regular.ttf")
 
+val restHomeValidation = providers.gradleProperty("coastRestHomeValidation").map { it == "true" }.orElse(false)
+val restHomeAbis = providers.gradleProperty("coastRestHomeAbis").orElse("arm64-v8a,x86_64")
+
 android {
     namespace = "com.elementeracoast.app"
     compileSdk = 34
@@ -64,6 +67,10 @@ android {
 
     buildTypes {
         debug {
+            if (restHomeValidation.get()) {
+                check(!stableSigningConfigured) { "Isolated validation cannot use stable signing." }
+                applicationIdSuffix = ".resthomevalidation"
+            }
             isMinifyEnabled = false
             if (stableSigningConfigured) signingConfig = signingConfigs.getByName("coastStable")
         }
@@ -160,6 +167,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.compose.ui:ui")
@@ -242,4 +250,20 @@ val prepareCoastEmbedding by tasks.registering {
 android.sourceSets.getByName("main").assets.srcDir(coastEmbeddingAssets)
 tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach {
     dependsOn(prepareCoastEmbedding)
+}
+
+val restHomeRust = layout.projectDirectory.dir("src/main/resthome-rust")
+val restHomeJni = layout.buildDirectory.dir("generated/rest-home-jni")
+val prepareRestHomeNative by tasks.registering(Exec::class) {
+    inputs.dir(restHomeRust)
+    inputs.property("abis", restHomeAbis)
+    outputs.dir(restHomeJni)
+    doFirst { delete(restHomeJni.get().asFile) }
+    commandLine("bash", restHomeRust.file("build-android.sh").asFile.absolutePath,
+        restHomeRust.asFile.absolutePath, layout.buildDirectory.dir("rest-home-rust-work").get().asFile.absolutePath,
+        restHomeJni.get().asFile.absolutePath, restHomeAbis.get())
+}
+android.sourceSets.getByName("main").jniLibs.srcDir(restHomeJni)
+tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach {
+    dependsOn(prepareRestHomeNative)
 }

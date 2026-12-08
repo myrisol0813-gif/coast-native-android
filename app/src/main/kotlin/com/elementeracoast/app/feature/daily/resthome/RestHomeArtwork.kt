@@ -1,0 +1,58 @@
+package com.elementeracoast.app.feature.daily.resthome
+
+import android.content.Context
+import com.elementeracoast.app.core.model.RestHomeContract
+import com.elementeracoast.app.core.model.RestHomeMasterCatalog
+import kotlinx.serialization.json.*
+import java.security.MessageDigest
+
+/** The installed originals are byte-verified against the approved source lock. */
+internal class RestHomeArtwork(context:Context){
+    private val assets=context.applicationContext.assets
+    private val root="rest-home/masters/"
+    private val lock=Json.parseToJsonElement(assets.open(root+"source-lock.json").bufferedReader().use{it.readText()}).jsonObject
+    init{require(lock.getValue("source_commit").jsonPrimitive.content==RestHomeMasterCatalog.VERSION)}
+    private val hashes=lock.getValue("files").jsonObject
+    fun source(path:String):String{
+        val expected=hashes.getValue(path).jsonPrimitive.content
+        val raw=assets.open(root+path).use{it.readBytes()}
+        val md=MessageDigest.getInstance("SHA-1")
+        md.update("blob ${raw.size}\u0000".toByteArray())
+        md.update(raw)
+        require(md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}==expected){"母版校验失败。"}
+        return raw.decodeToString()
+    }
+    fun document(path:String)=Json.parseToJsonElement(source(path)).jsonObject
+    val loaded=RestHomeMasterCatalog.load(::source)
+    val catalog get()=loaded.catalog
+    val bodies=document("creatures/index.json").getValue("bodies").jsonArray.map{it.jsonObject}.associateBy{it.str("id")}
+    val definitions=document("creatures/appearance.json").getValue("bodies").jsonObject
+    val accessories=document("accessories/index.json")
+    private val rooms=catalog.rooms.keys.associateWith{document("rooms/$it.json")}
+    private val furniture=rooms.values.flatMap{it.getValue("assets").jsonArray.map{a->a.jsonObject}}.associateBy{it.str("id")}
+    data class PaintLayer(val id:String,val part:String,val path:String,val x:Double,val y:Double,val width:Double,val height:Double,
+        val mirror:Boolean=false,val actor:RestHomeContract.Actor?=null)
+    data class PaintPlan(val room:String,val width:Double,val height:Double,val layers:List<PaintLayer>)
+    fun plan(room:String,household:RestHomeContract.Household?):PaintPlan{
+        val scene=RestHomeContract.scene(catalog,room,loaded.layouts.getValue(room),household)
+        val meta=rooms.getValue(room)
+        val layers=buildList{
+            add(PaintLayer("environment","whole",meta.str("environment"),0.0,0.0,scene.width,scene.height))
+            for(layer in scene.layers){
+                val actor=layer.actor
+                if(actor!=null)add(PaintLayer(actor.id,"whole",bodies.getValue(actor.appearance.bodyId).str("file"),actor.x,actor.y,layer.width,layer.height,actor=actor))
+                else add(PaintLayer(layer.instance.id,layer.part,furniture.getValue(layer.instance.assetId).str("file"),
+                    layer.instance.x,layer.instance.y,layer.width,layer.height,layer.instance.mirror))
+            }
+            meta["overlay"]?.jsonPrimitive?.contentOrNull?.let{add(PaintLayer("overlay","whole",it,0.0,0.0,scene.width,scene.height))}
+        }
+        return PaintPlan(room,scene.width,scene.height,layers)
+    }
+    fun paint(layer:PaintLayer):String{
+        val raw=source(layer.path)
+        val actor=layer.actor?:return raw
+        return RestHomeCreaturePainter.paint(raw,bodies.getValue(actor.appearance.bodyId),definitions.getValue(actor.appearance.bodyId).jsonObject,accessories,actor.appearance,actor.pose)
+    }
+}
+internal fun JsonObject.str(key:String)=getValue(key).jsonPrimitive.content
+internal fun JsonObject.num(key:String)=getValue(key).jsonPrimitive.double

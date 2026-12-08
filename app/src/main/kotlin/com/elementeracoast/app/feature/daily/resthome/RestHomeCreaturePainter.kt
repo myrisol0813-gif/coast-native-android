@@ -1,0 +1,121 @@
+package com.elementeracoast.app.feature.daily.resthome
+
+import com.elementeracoast.app.core.model.RestHomeContract
+import kotlinx.serialization.json.*
+import org.w3c.dom.Document
+import org.w3c.dom.Element
+import java.io.ByteArrayInputStream
+import java.io.StringWriter
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.transform.TransformerFactory
+import javax.xml.transform.dom.DOMSource
+import javax.xml.transform.stream.StreamResult
+import kotlin.math.floor
+
+/** Static pose counterpart of the approved workshop creature painter.
+ * Original assets are never rewritten on disk. Brand badge paths are excluded
+ * from the public Native candidate pending distribution permission. */
+internal object RestHomeCreaturePainter {
+    private const val NS="http://www.w3.org/2000/svg"
+    private fun parse(raw:String):Document {
+        require(!Regex("<!DOCTYPE|<!ENTITY|@import",RegexOption.IGNORE_CASE).containsMatchIn(raw))
+        return DocumentBuilderFactory.newInstance().apply{isNamespaceAware=true;isExpandEntityReferences=false}
+            .newDocumentBuilder().parse(ByteArrayInputStream(raw.encodeToByteArray()))
+    }
+    private fun elements(e:Element):List<Element> = listOf(e)+(0 until e.childNodes.length).mapNotNull{e.childNodes.item(it) as? Element}.flatMap(::elements)
+    private fun fmt(v:Double)=if(v==v.toLong().toDouble())v.toLong().toString() else v.toString()
+    private fun group(doc:Document,parent:Element,before:Element?,attrs:Map<String,String>):Element=
+        doc.createElementNS(NS,"g").also{g->attrs.forEach{(k,v)->g.setAttribute(k,v)};parent.insertBefore(g,before?.takeIf{it.parentNode===parent})}
+    private fun markup(doc:Document,parent:Element,raw:String){
+        val parsed=parse("<svg xmlns=\"$NS\">$raw</svg>")
+        for(n in (0 until parsed.documentElement.childNodes.length).mapNotNull{parsed.documentElement.childNodes.item(it) as? Element}){
+            require(elements(n).all{it.localName in setOf("g","path","rect","circle","ellipse","line","polygon","polyline")})
+            parent.appendChild(doc.importNode(n,true))
+        }
+    }
+    private val upright=doubleArrayOf(104.0,123.0,82.0,111.0,76.0,69.0,81.0,42.0,85.0,24.0,94.0,30.0,104.0,39.0,121.0,53.0,134.0,70.0,143.0,91.0,146.0,115.0,127.0,132.0,104.0,123.0)
+    private val floppy=doubleArrayOf(104.0,123.0,79.0,119.0,63.0,109.0,57.0,100.0,48.0,84.0,62.0,70.0,85.0,73.0,109.0,75.0,128.0,84.0,143.0,91.0,146.0,115.0,127.0,132.0,104.0,123.0)
+    private val inUp=doubleArrayOf(96.0,78.0,88.0,61.0,91.0,46.0,95.0,43.0,104.0,45.0,115.0,62.0,123.0,76.0,108.0,73.0,102.0,82.0)
+    private val inDown=doubleArrayOf(86.0,101.0,74.0,97.0,65.0,90.0,66.0,85.0,77.0,79.0,100.0,88.0,113.0,92.0,100.0,98.0,92.0,106.0)
+    private fun blend(a:DoubleArray,b:DoubleArray,t:Double)=a.indices.map{fmt(floor((a[it]+(b[it]-a[it])*t)*10+.5)/10)}
+    private fun earPath(p:List<String>,outer:Boolean):String=if(outer)"M"+p.take(2).joinToString(" ")+"C"+p.subList(2,8).joinToString(" ")+"C"+p.subList(8,14).joinToString(" ")+"C"+p.subList(14,20).joinToString(" ")+"C"+p.subList(20,26).joinToString(" ")+"Z"
+        else "M"+p.take(2).joinToString(" ")+"C"+p.subList(2,8).joinToString(" ")+"C"+p.subList(8,14).joinToString(" ")+"Q"+p.subList(14,18).joinToString(" ")+"Z"
+    private fun shade(value:String,target:String)="#"+listOf(1,3,5).joinToString(""){i->
+        (value.substring(i,i+2).toInt(16)+target.substring(i,i+2).toInt(16)-"#555269".substring(i,i+2).toInt(16)).coerceIn(0,255).toString(16).padStart(2,'0')
+    }
+    fun paint(raw:String,body:JsonObject,def:JsonObject,accessories:JsonObject,a:RestHomeContract.Appearance,action:String):String{
+        require(body.str("id")==a.bodyId&&action in setOf("idle","cling","cheer","sad","sit","sleep"))
+        require(a.badge=="none"){"当前候选未包含尚未核准的徽章素材；请保留原形象，待授权后再显示。"}
+        val doc=parse(raw);val svg=doc.documentElement;require(svg.localName=="svg"&&svg.namespaceURI==NS)
+        val all=elements(svg)
+        fun byId(id:String)=all.firstOrNull{it.getAttribute("id")==id}
+        val cfg=body.getValue("config").jsonObject;val kind=cfg.str("kind")
+        val scene=requireNotNull(byId("scene"))
+        val palette=def.getValue("palettes").jsonObject.getValue(a.palette).jsonObject.mapValues{it.value.jsonPrimitive.content}+a.colors
+        val slots=def.getValue("slots").jsonObject
+        val variables=linkedMapOf<String,String>();val literal=linkedMapOf<String,String>()
+        for((k,v) in palette){
+            val slot=slots[k]?.jsonObject?:continue
+            when(slot.str("kind")){
+                "variable"->variables["--$k"]=v
+                "literal"->literal[slot.str("base").lowercase()]=v
+                else->error("unsupported color slot")
+            }
+        }
+        for(e in all)for(attr in listOf("fill","stroke","stop-color"))literal[e.getAttribute(attr).lowercase()]?.let{e.setAttribute(attr,it)}
+        scene.setAttribute("class",if(kind=="snake")action+(if(a.hat)" withHat" else "")+(if(a.tongue)"" else " noTongue") else "$action ${a.palette}"+(a.variant?.let{" $it"}?:""))
+        if(a.bodyId=="wolf"){
+            for((k,v) in listOf("eyeSad" to shade(palette.getValue("eye"),"#66627b"),"eyeCling" to shade(palette.getValue("eye"),"#65647f"),"eyeLine" to shade(palette.getValue("eye"),"#77738d"),"mouthSad" to shade(palette.getValue("mouth"),"#77738d")))variables["--$k"]=v
+            val t=when(action){"sad"->.65;"sleep"->.8;"cling"->.35;"cheer"->0.0;else->.05}
+            byId("outerEar")?.setAttribute("d",earPath(blend(upright,floppy,t),true));byId("innerEar")?.setAttribute("d",earPath(blend(inUp,inDown,t),false))
+        }
+        if(kind=="snake"){
+            if(!a.horn)byId("face")?.let{f->(0 until f.childNodes.length).mapNotNull{f.childNodes.item(it) as? Element}.firstOrNull()?.setAttribute("display","none")}
+            byId("giftAnchor")?.setAttribute("display",if(action=="sleep")"none" else "inline")
+            if(action!="sleep"){
+                val (x,y)=when(action){"cheer"->0.0 to -6.0;"sad"->4.0 to 17.0;"sit"->2.0 to 10.0;else->0.0 to 0.0}
+                byId("bodyShape")?.setAttribute("d","M160 43C106.75 43 89 78 89 113C89 139 103 151 123 154C114 171 115 194 136 210C161 229 207 220 230 196C${245+x} 181 ${251+x} ${161+y} ${244+x} ${157+y}Q${240+x} ${154+y} ${235+x*.65} ${165+y*.7}C${223+x*.45} ${190+y*.18} 188 188 197 154C217 151 231 139 231 113C231 78 213.25 43 160 43Z")
+                byId("bellyShape")?.setAttribute("d","M126 146Q160 153 188 146C178 177 186 198 213 197C${231+.3*x} ${196+.18*y} ${243.656+.48*x} ${181.576+.65*y} ${246.416+.6768*x} ${168.136+.896*y}C${244.76+.64*x} ${176.2+.64*y} ${239+.4*x} 187 230 196C207 220 161 229 136 210C115 194 114 171 123 154Z")
+                byId("giftAnchor")?.setAttribute("transform","translate(${244+x} ${157+y})")
+            }
+        }
+        if(a.bodyId=="lion"&&!a.maneStreaks)byId("goldStreaks")?.setAttribute("display","none")
+        if(!a.hat)byId("hat")?.let{it.setAttribute("style",it.getAttribute("style")+";display:none!important")}
+        scene.setAttribute("style",scene.getAttribute("style").trimEnd(';')+";"+variables.entries.joinToString(";"){it.key+":"+it.value})
+        val pet=requireNotNull(byId(cfg.str("pet")));val head=requireNotNull(byId(cfg.str("head")))
+        if(a.glasses!="none"){
+            val g=group(doc,head,byId("hat"),mapOf("data-audit-mount" to "glasses","transform" to "translate(${cfg.num("x")} ${cfg.num("y")}) scale(${cfg["gs"]?.jsonPrimitive?.double?:1.0})","color" to a.glassesColor,"stroke" to a.glassesColor,"stroke-width" to "2.7","stroke-linecap" to "round","fill" to "none"))
+            markup(doc,g,accessories.getValue("glasses").jsonObject.str(a.glasses))
+        }
+        if(a.neck!="none"){
+            require(def.getValue("neck").jsonPrimitive.boolean)
+            var parent=pet;var before=if(head.parentNode===pet)head else head.parentNode as? Element
+            var anchor=cfg.getValue("neck").jsonArray
+            if(kind=="penguin")before=byId("neckMount")
+            if(kind=="bird"){parent=requireNotNull(byId(if(action=="sleep")"sleepBody" else "standingBody"));before=if(action=="sleep")null else byId("wingL");if(action=="sleep")anchor=cfg.getValue("sleepN").jsonArray}
+            if(kind=="snake"&&a.neck=="scarf"){parent=pet;before=head;anchor=cfg.getValue(if(action=="sleep")"scarfSleepN" else "scarfNeck").jsonArray}
+            else if(kind=="snake"&&action=="sleep"){parent=head;before=byId("eyes");anchor=cfg.getValue("sleepN").jsonArray}
+            val (x,y,w,sz)=anchor.map{it.jsonPrimitive.double}
+            val attrs=linkedMapOf("fill" to a.neckColor,"data-audit-mount" to "neck")
+            val acc=accessories.getValue("neck").jsonObject.getValue(a.neck)
+            val neckMarkup=if(a.neck!="scarf"){attrs["transform"]="translate($x $y) scale($sz)";acc.jsonPrimitive.content}
+                else if(kind=="penguin"){
+                    attrs["transform"]="translate($x $y) scale($sz)";attrs["color"]=a.neckColor
+                    val paths=Regex("<path\\b[^>]*?/>").findAll(acc.jsonObject.str("body")).map{it.value}.toList();require(paths.size==3)
+                    val ww=fmt(w)
+                    val band=paths[0].replace("43",ww).replace("/>"," stroke=\"currentColor\" stroke-width=\"4\" stroke-linejoin=\"round\"/>")
+                    paths[1]+paths[2].replace("M-43 -1Q0 13 43 -1","")+band+paths[2].replace("M6 29L23 32","").replace("43",ww)
+                }else if(kind=="quad"&&def["hasBodyClip"]?.jsonPrimitive?.boolean==true)acc.jsonObject.str("quadClipped")
+                else{
+                    attrs["transform"]="translate($x $y) scale($sz)"
+                    if(kind=="snake")acc.jsonObject.str("snake")
+                    else "<path d=\"M${-w} -10Q0 4 $w -10L$w 7Q0 20 ${-w} 7Z\"/><path d=\"M8 7L26 8L22 38L4 35Z\"/><path d=\"M${-w} -1Q0 13 $w -1M6 29L23 32\" fill=\"none\" stroke=\"#fff8e8\" stroke-width=\"3\" opacity=\".6\"/>"
+                }
+            if(kind=="snake"&&a.neck=="scarf"&&action!="sleep"){
+                val clipped=group(doc,parent,before,mapOf("clip-path" to "url(#bodyClip)"));markup(doc,group(doc,clipped,null,attrs),neckMarkup)
+            }else markup(doc,group(doc,parent,before,attrs),neckMarkup)
+        }
+        // All motion is frozen by NativeRaster; this is the authored pose at phase zero.
+        return StringWriter().also{TransformerFactory.newInstance().newTransformer().transform(DOMSource(doc),StreamResult(it))}.toString()
+    }
+}
