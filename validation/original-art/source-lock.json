@@ -1,0 +1,19 @@
+{
+  "masterCommit": "0cb061bd5f5a75b4e40a5bba2b4a1c9d680f1727",
+  "webCommit": "a195ac64e60cda50f2e892a8938f1bc1ba955354",
+  "assets": {
+    "rooms/living-environment.svg": "9469aea25cc8f17de2eba7fae8475d0342058a5b",
+    "rooms/living-overlay.svg": "26501f3d5eb0c128a7f5c49f237f18468816a3aa",
+    "assets/living-sofa.svg": "7ca6ed2bb850e1df54177cde7a4ee5a670bb9dd2",
+    "assets/living-nest.svg": "46d983d3c56490a7dcbed96fc8d4a5815c6dd7b6",
+    "creatures/cat.svg": "12b5272f8906e25cb4b7c0c208cc4a588a90740b",
+    "creatures/penguin.svg": "72f0efc3ce3a3dcaf9bd1ef08809f9e1a5eaf759",
+    "accessories/index.json": "e8a677f926fb2504899b304cfa1c6268cd30f898"
+  },
+  "webReference": {
+    "creature-paint.js": "9479f45e1c0aa8e28dd61bbde9c885aa96898ef3",
+    "appearance-library.js": "10269bbde6883655ebb606dfccd436da5b157a97",
+    "master-catalog.js": "cd50ef271cfb665193ed915486220fa61b7d751c",
+    "static-room.js": "dd2ecee0a2e42531e8eac48da8fd5e3edd86a6d1"
+  }
+}

@@ -1,0 +1,148 @@
+package com.elementeracoast.validation.originalart
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import org.w3c.dom.Element
+import org.w3c.dom.Node
+import java.io.ByteArrayInputStream
+import java.io.StringWriter
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.transform.TransformerFactory
+import javax.xml.transform.dom.DOMSource
+import javax.xml.transform.stream.StreamResult
+
+/** Static proof for the audited master subset, not a general SVG/CSS implementation. */
+internal object NativeRaster {
+    init { System.loadLibrary("coast_original_art") }
+    private external fun renderPng(input:ByteArray,width:Int,height:Int):ByteArray
+    fun draw(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Bitmap {
+        val prepared=prepare(source,part,width,height,filters)
+        val png=renderPng(prepared.encodeToByteArray(),width,height)
+        return requireNotNull(BitmapFactory.decodeByteArray(png,0,png.size))
+    }
+    private fun elements(n:Element):List<Element> = listOf(n)+(0 until n.childNodes.length)
+        .mapNotNull{n.childNodes.item(it) as? Element}.flatMap(::elements)
+    private fun declarations(css:String):Map<String,String> = css.split(';').mapNotNull { raw ->
+        if(raw.isBlank())null else raw.substringBefore(':').trim() to raw.substringAfter(':').trim()
+    }.toMap()
+    private data class Rule(val selector:String,val props:Map<String,String>,val weight:Int,val order:Int)
+    private fun rules(css:String):List<Rule> {
+        val out=mutableListOf<Rule>()
+        val s=css.replace(Regex("/\\*[\\s\\S]*?\\*/"),"")
+        var start=0
+        while(start<s.length){
+            val open=s.indexOf('{',start)
+            if(open<0){require(s.substring(start).isBlank());break}
+            val selector=s.substring(start,open).trim()
+            var depth=1;var end=open+1
+            while(end<s.length&&depth>0){when(s[end]){'{'->depth++;'}'->depth--};end++}
+            require(depth==0)
+            val body=s.substring(open+1,end-1);start=end
+            if(selector.startsWith("@")){
+                require(selector.startsWith("@keyframes")||selector.startsWith("@media(prefers-reduced-motion"))
+                continue
+            }
+            val props=declarations(body)
+            for(sel in selector.split(',').map{it.trim()}){
+                require(Regex("[A-Za-z0-9_#.*\\- ]+").matches(sel)){"unsupported master selector"}
+                val weight=sel.count{it=='#'}*100+sel.count{it=='.'}*10+sel.split(Regex("\\s+")).count{it.first().isLetter()}
+                out.add(Rule(sel,props,weight,out.size))
+            }
+        }
+        return out
+    }
+    private fun matchesSingle(e:Element,s:String):Boolean {
+        val tag=Regex("^[A-Za-z][A-Za-z0-9-]*").find(s)?.value
+        if(tag!=null&&e.localName!=tag)return false
+        val id=Regex("#([A-Za-z0-9_-]+)").find(s)?.groupValues?.get(1)
+        if(id!=null&&e.getAttribute("id")!=id)return false
+        val classes=e.getAttribute("class").split(Regex("\\s+"))
+        return Regex("\\.([A-Za-z0-9_-]+)").findAll(s).all{it.groupValues[1] in classes}
+    }
+    private fun matches(e:Element,sel:String):Boolean {
+        val pieces=sel.split(Regex("\\s+")).asReversed()
+        if(!matchesSingle(e,pieces.first()))return false
+        var p:Node?=e.parentNode
+        for(piece in pieces.drop(1)){
+            while(p is Element&&!matchesSingle(p,piece))p=p.parentNode
+            if(p !is Element)return false
+            p=p.parentNode
+        }
+        return true
+    }
+    private fun transform(value:String,origin:String):String {
+        if(value=="none")return ""
+        val pattern=Regex("([A-Za-z]+)\\(([^)]*)\\)")
+        val funcs=pattern.findAll(value).toList()
+        require(funcs.isNotEmpty()&&pattern.replace(value,"").isBlank())
+        fun numbers(s:String)=s.trim().split(Regex("[,\\s]+")).map{it.removeSuffix("px").removeSuffix("deg").toDouble().also{v->require(v.isFinite())}}
+        val xy=if(origin.isBlank())listOf(0.0,0.0)else numbers(origin)
+        require(xy.size==2)
+        val body=funcs.joinToString(" "){m->
+            val a=numbers(m.groupValues[2])
+            when(m.groupValues[1]){
+                "translateX"->{require(a.size==1);"translate("+a[0]+" 0)"}
+                "translateY"->{require(a.size==1);"translate(0 "+a[0]+")"}
+                "translate","scale"->{require(a.size in 1..2);m.groupValues[1]+"("+a.joinToString(" ")+")"}
+                "rotate"->{require(a.size==1);"rotate("+a[0]+")"}
+                else->error("unsupported master transform")
+            }
+        }
+        return "translate("+xy[0]+" "+xy[1]+") "+body+" translate("+(-xy[0])+" "+(-xy[1])+")"
+    }
+    fun prepare(source:String,part:String,width:Int,height:Int,filters:Boolean=true):String {
+        require(source.length<=512000&&width in 1..2048&&height in 1..2048)
+        require(!Regex("<!DOCTYPE|<!ENTITY|@import",RegexOption.IGNORE_CASE).containsMatchIn(source))
+        require(Regex("url\\(([^)]+)\\)",RegexOption.IGNORE_CASE).findAll(source).all{it.groupValues[1].trim().trim('"','\'').startsWith("#")})
+        val factory=DocumentBuilderFactory.newInstance().apply{isNamespaceAware=true;isExpandEntityReferences=false}
+        val doc=factory.newDocumentBuilder().parse(ByteArrayInputStream(source.encodeToByteArray()))
+        val svg=doc.documentElement
+        require(svg.localName=="svg"&&svg.namespaceURI=="http://www.w3.org/2000/svg")
+        for(e in elements(svg)){
+            require(e.localName !in setOf("script","foreignObject","image","animate","animateTransform","animateMotion","set"))
+            for(i in 0 until e.attributes.length){
+                val a=e.attributes.item(i);require(!a.nodeName.startsWith("on",true))
+                if(a.localName in setOf("href","src"))require(a.nodeValue.startsWith("#"))
+            }
+        }
+        require(part in setOf("whole","back","front"))
+        if(part!="whole"){
+            val parts=elements(svg).filter{it.hasAttribute("data-part")}
+            require(parts.any{it.getAttribute("data-part")==part})
+            parts.filter{it.getAttribute("data-part")!=part}.forEach{it.parentNode.removeChild(it)}
+        }
+        val all=elements(svg)
+        val sheet=all.filter{it.localName=="style"}
+        val css=rules(sheet.joinToString("\n"){it.textContent})
+        sheet.forEach{it.parentNode.removeChild(it)}
+        val scene=all.firstOrNull{it.getAttribute("id")=="scene"}
+        val palette=declarations(scene?.getAttribute("style").orEmpty()).filterKeys{it.startsWith("--")}
+        fun resolve(v:String)=Regex("var\\((--[A-Za-z0-9_-]+)(?:,\\s*([^)]*))?\\)").replace(v){m->
+            palette[m.groupValues[1]]?:m.groupValues[2].takeIf{it.isNotBlank()}?:error("unresolved master color slot")
+        }
+        for(e in elements(svg)){
+            val static=linkedMapOf<String,String>()
+            for(r in css.filter{matches(e,it.selector)}.sortedWith(compareBy<Rule>{it.weight}.thenBy{it.order}))static.putAll(r.props)
+            static.putAll(declarations(e.getAttribute("style")).filterKeys{!it.startsWith("--")})
+            for(i in 0 until e.attributes.length){val a=e.attributes.item(i);if("var(" in a.nodeValue)a.nodeValue=resolve(a.nodeValue)}
+            val motion=static["transform"]?.removeSuffix("!important")?.trim()
+            if(motion!=null){
+                require(static["transform-box"]!="fill-box"){"active fill-box transform not supported"}
+                e.setAttribute("transform",transform(motion,static["transform-origin"].orEmpty()))
+            }
+            for((k,value) in static){
+                val v=resolve(value.removeSuffix("!important").trim())
+                when {
+                    k=="transform"||k=="transform-origin"||k=="transform-box"||k.startsWith("animation")||k.startsWith("transition")->Unit
+                    k=="filter"->{if(filters)e.setAttribute(k,v)else e.removeAttribute(k)}
+                    k in setOf("display","fill","stroke","opacity","color","stroke-width","stroke-linecap","stroke-linejoin")->e.setAttribute(k,v)
+                    else->error("unsupported master static property: "+k)
+                }
+            }
+            if(!filters)e.removeAttribute("filter")
+            e.removeAttribute("style")
+        }
+        svg.setAttribute("width",width.toString());svg.setAttribute("height",height.toString())
+        return StringWriter().also{TransformerFactory.newInstance().newTransformer().transform(DOMSource(doc),StreamResult(it))}.toString()
+    }
+}

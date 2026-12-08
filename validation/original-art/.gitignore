@@ -1,0 +1,7 @@
+/.gradle/
+/build/
+/node_modules/
+/rust/target/
+/src/main/jniLibs/
+/src/androidTest/assets/fixtures/
+/local.properties

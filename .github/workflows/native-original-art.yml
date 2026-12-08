@@ -1,0 +1,67 @@
+name: Native original art comparison
+on:
+  push:
+    branches: [validation/native-original-art]
+permissions:
+  contents: read
+jobs:
+  original-art:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Generate Chromium references from actual masters
+        working-directory: validation/original-art
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.51.1
+          node reference.mjs
+      - name: Build emulator native renderer
+        working-directory: validation/original-art
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-linux-android
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          if [ ! -d "$ndk" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"; fi
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"
+          export CC_x86_64_linux_android="$CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER"
+          cargo build --manifest-path rust/Cargo.toml --target x86_64-linux-android --release
+          sha256sum rust/Cargo.lock
+          mkdir -p src/main/jniLibs/x86_64
+          cp rust/target/x86_64-linux-android/release/libcoast_original_art.so src/main/jniLibs/x86_64/
+      - name: Build validation application only
+        working-directory: validation/original-art
+        run: gradle assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Compare native and browser on offline Android emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: false
+          script: >-
+            set -eu;
+            adb install -r "$(find validation/original-art/build/outputs/apk/debug -name '*.apk' -type f)";
+            adb install -r "$(find validation/original-art/build/outputs/apk/androidTest/debug -name '*.apk' -type f)";
+            adb shell svc wifi disable;
+            adb shell svc data disable;
+            adb shell wm size 720x1280;
+            adb shell wm density 320;
+            result="$(adb shell am instrument -w -r -e class com.elementeracoast.validation.originalart.OriginalArtDeviceTest com.elementeracoast.validation.originalart.test/androidx.test.runner.AndroidJUnitRunner)";
+            printf '%s\n' "$result";
+            printf '%s\n' "$result" | grep -F 'OK (1 test)';
+            printf '%s\n' "$result" | grep -F 'ORIGINAL_ART_SLICE_OK';
+            if printf '%s\n' "$result" | grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed'; then exit 1; fi
