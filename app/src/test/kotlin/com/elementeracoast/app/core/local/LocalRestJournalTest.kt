@@ -110,6 +110,34 @@ class LocalRestJournalTest{
         assertTrue(audit.any{it["tool_key"]?.jsonPrimitive?.content=="rest_home.write_note"&&it["status"]?.jsonPrimitive?.content=="success"})
         assertFalse(write(recall,"late","""{"kind":"leave","body":"duplicate","reason":"x","emotion":"x","energy":"x"}""").ok)
     }
+    @Test fun furnitureArchivePreservesInstancesAndRejectsDifferentTarget(){
+        val loaded=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->requireNotNull(javaClass.getResourceAsStream("/rest-home/masters/"+path)).bufferedReader().use{it.readText()}}
+        val catalog=loaded.catalog;val contract=com.elementeracoast.app.core.model.RestFurniture
+        val item=com.elementeracoast.app.core.model.RestHomeContract.Instance("fixture-extra","extra-rocker",catalog.version,100.0,120.0,.5,true,true,mapOf("primary" to "#446688"),"library")
+        val doc=contract.validate(catalog,com.elementeracoast.app.core.model.RestFurniture.Layout("living",1,loaded.layouts.getValue("living")+item))
+        val key=contract.key("living")
+        store.put(key,contract.encode(catalog,doc))
+        val dir=java.nio.file.Files.createTempDirectory("furniture-zip").toFile()
+        try{
+            val file=java.io.File(dir,"archive.zip");val app="com.elementeracoast.app"
+            val manifest=ArchiveV2Local.export(store,app,file,restCatalog=catalog)
+            assertTrue(manifest.records.any{it.module==contract.MODULE&&it.id=="living"})
+            val stage=ArchiveV2Stage(dir,"furniture-stage")
+            assertEquals(manifest,ArchiveV2ZipReader.stage(file,stage))
+            val target=MemoryLocalPersistence();val selection=setOf(contract.MODULE)
+            assertEquals(1,ArchiveV2Local.restore(manifest,stage,selection,app,target,false,restCatalog=catalog).counts.getValue(contract.MODULE).ready)
+            assertTrue(target.get(key).isEmpty())
+            ArchiveV2Local.restore(manifest,stage,selection,app,target,true,restCatalog=catalog)
+            assertEquals(doc,contract.decode(catalog,target.get(key)))
+            assertEquals(1,ArchiveV2Local.restore(manifest,stage,selection,app,target,true,restCatalog=catalog).counts.getValue(contract.MODULE).existing)
+            val different=doc.copy(revision=2,instances=doc.instances.dropLast(1))
+            target.put(key,contract.encode(catalog,different))
+            assertTrue(runCatching{ArchiveV2Local.restore(manifest,stage,selection,app,target,true,restCatalog=catalog)}.isFailure)
+            assertEquals(different,contract.decode(catalog,target.get(key)))
+            assertTrue(runCatching{contract.validate(catalog,doc.copy(instances=doc.instances+item))}.isFailure)
+            assertEquals("#446688",contract.color("#91aa9a",catalog.furniture.getValue("extra-rocker"),item.colors))
+        }finally{dir.deleteRecursively()}
+    }
     @Test fun ownerEventsUseSameCycleAndOnlyConfirmedDelivery(){
         journal.saveSettings(0,LocalRestJournal.Settings(rest_enabled=true))
         val entry=begin("a","entry")

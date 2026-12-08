@@ -87,6 +87,6 @@ jobs:
               if name in wanted:
                   seen[name]=int(x.attrib["tests"])
                   assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
-          assert set(seen)==wanted and seen["LocalRestJournalTest"]==4, seen
-          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "new=4")
+          assert set(seen)==wanted and seen["LocalRestJournalTest"]==5, seen
+          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "new=5")
           PY

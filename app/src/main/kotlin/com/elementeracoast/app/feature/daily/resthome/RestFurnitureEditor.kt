@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -19,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
 @Composable
-internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,rows:List<RestHomeContract.Instance>,selected:String?,onSelect:(String)->Unit){
+internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,rows:List<RestHomeContract.Instance>,selected:String?,onMove:(String,Double,Double)->Unit,onSelect:(String)->Unit){
     var width by remember{mutableIntStateOf(0)}
     var frame by remember{mutableStateOf<RestHomeRenderCache.Frame?>(null)}
     var failure by remember{mutableStateOf(false)}
@@ -28,6 +29,8 @@ internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,rows:List<Res
         failure=false
         try{frame=cache.render(room,null,width,layout=rows)}catch(e:CancellationException){throw e}catch(e:Exception){failure=true}
     }
+    var dragging by remember{mutableStateOf<String?>(null)}
+    var dx by remember{mutableDoubleStateOf(0.0)};var dy by remember{mutableDoubleStateOf(0.0)}
     val p=remember{android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)}
     if(failure)Text("家具原画无法绘制；未替换素材。")
     Canvas(Modifier.fillMaxWidth().aspectRatio(1.05f).onSizeChanged{width=it.width}.pointerInput(frame){
@@ -35,10 +38,15 @@ internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,rows:List<Res
             val x=tap.x/size.width*fr.plan.width;val y=tap.y/size.height*fr.plan.height
             fr.layers.asReversed().map{it.plan}.firstOrNull{it.assetId!=null&&x>=it.x&&x<=it.x+it.width&&y>=it.y&&y<=it.y+it.height}?.let{onSelect(it.id)}
         }
+    }.pointerInput(frame){
+        detectDragGesturesAfterLongPress(onDragStart={tap->
+            val fr=frame
+            if(fr!=null){val x=tap.x/size.width*fr.plan.width;val y=tap.y/size.height*fr.plan.height;dragging=fr.layers.asReversed().map{it.plan}.firstOrNull{it.assetId!=null&&x>=it.x&&x<=it.x+it.width&&y>=it.y&&y<=it.y+it.height}?.id;dragging?.let(onSelect);dx=0.0;dy=0.0}
+        },onDrag={change,amount->if(dragging!=null){change.consume();val fr=frame;if(fr!=null){dx+=amount.x/size.width*fr.plan.width;dy+=amount.y/size.height*fr.plan.height}}},onDragEnd={dragging?.let{onMove(it,dx,dy)};dragging=null;dx=0.0;dy=0.0},onDragCancel={dragging=null;dx=0.0;dy=0.0})
     }){
         val fr=frame?:return@Canvas;val sx=size.width/fr.plan.width;val sy=size.height/fr.plan.height
         drawIntoCanvas{canvas->val native=canvas.nativeCanvas
-            for(l in fr.layers){val a=l.plan;val r=android.graphics.RectF((a.x*sx).toFloat(),(a.y*sy).toFloat(),((a.x+a.width)*sx).toFloat(),((a.y+a.height)*sy).toFloat());val save=native.save();if(a.mirror)native.scale(-1f,1f,r.centerX(),r.centerY());native.drawBitmap(l.bitmap,null,r,p);native.restoreToCount(save)}
+            for(l in fr.layers){val a=l.plan;val x=a.x+if(a.id==dragging)dx else 0.0;val y=a.y+if(a.id==dragging)dy else 0.0;val r=android.graphics.RectF((x*sx).toFloat(),(y*sy).toFloat(),((x+a.width)*sx).toFloat(),((y+a.height)*sy).toFloat());val save=native.save();if(a.mirror)native.scale(-1f,1f,r.centerX(),r.centerY());native.drawBitmap(l.bitmap,null,r,p);native.restoreToCount(save)}
         }
         fr.layers.firstOrNull{it.plan.id==selected}?.plan?.let{a->drawRect(Color(0xFFB69B65),androidx.compose.ui.geometry.Offset((a.x*sx).toFloat(),(a.y*sy).toFloat()),androidx.compose.ui.geometry.Size((a.width*sx).toFloat(),(a.height*sy).toFloat()),style=androidx.compose.ui.graphics.drawscope.Stroke(2f))}
     }
@@ -58,7 +66,7 @@ internal fun RestFurnitureEditor(art:RestHomeArtwork,cache:RestHomeRenderCache,r
     val current=value.instances.firstOrNull{it.id==selected}
     fun patch(fn:(RestHomeContract.Instance)->RestHomeContract.Instance){change(value.instances.map{if(it.id==selected)fn(it)else it})}
     Column(Modifier.fillMaxSize().padding(10.dp)){
-        FurnitureCanvas(cache,room,value.instances,selected){selected=it}
+        FurnitureCanvas(cache,room,value.instances,selected,onMove={id,dx,dy->change(value.instances.map{if(it.id==id)it.copy(x=it.x+dx,y=it.y+dy)else it})}){selected=it}
         Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
             Button(enabled=!busy,onClick={busy=true;scope.launch{try{repo.save(receipt.revision,value);onClose()}catch(e:CancellationException){throw e}catch(e:Exception){message=e.message?:"保存未确认"}finally{busy=false}}}){Text("保存")}
             TextButton(enabled=!busy,onClick=onClose){Text("取消")}
