@@ -69,6 +69,7 @@ fun GlobalExcerptScreen(
     onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={}
 ) {
     val snapshot by repository.snapshot.collectAsState()
+    val sourceScope=rememberCoroutineScope()
     PortraitScreen(
         document = snapshot.globalExcerpt,
         title = "自我画像",
@@ -77,7 +78,17 @@ fun GlobalExcerptScreen(
         setAutoOrganize = repository::setGlobalExcerptWriteEnabled,
         setMode = repository::setGlobalExcerptMode,
         restore = repository::restoreGlobalExcerpt,
-        onOpenSource=onOpenSource,
+        onOpenSource={ target ->
+            sourceScope.launch {
+                runCatching { repository.refreshGlobalExcerpt() }
+                    .onSuccess {
+                        val current=repository.snapshot.value.globalExcerpt
+                        if(current.candidates.any{it.sourceTarget==target}||current.revisions.any{it.sourceTarget==target})onOpenSource(target)
+                        else onSnackbar("来源已不可访问。")
+                    }
+                    .onFailure { onSnackbar("来源读取失败，未打开窗口。") }
+            }
+        },
         clear = repository::clearGlobalExcerpt,
         confirm = repository::confirmGlobalExcerptCandidate,
         discard = repository::discardGlobalExcerptCandidate,
