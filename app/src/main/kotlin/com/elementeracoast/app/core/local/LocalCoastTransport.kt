@@ -260,7 +260,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
                     val originals=LocalAttachmentStore(s)
                     if(originals.needsHistoryLink(cid,next))s.atomic{staged->LocalAttachmentStore(staged).linkHistory(cid,next);RemoteCacheStore(staged).putHistory(cid,next)}
                     else{originals.linkHistory(cid,next);c.putHistory(cid,next)}
-                    requireNotNull(c.history(cid))
+                    requireNotNull(c.history(cid)).also{saved->runCatching{LocalRestJournal(s).observe(cid,saved)}}
                 }
                 return ok(r,"source" to JsonPrimitive("local"),"history" to element(RemoteHistory.serializer(),LocalHistoryRevision.receipt(h)))
             }

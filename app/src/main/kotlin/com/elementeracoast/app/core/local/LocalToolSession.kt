@@ -25,7 +25,8 @@ internal class LocalToolSession private constructor(
     private val sequenceId:String?=null,
     private val groupMessageId:String?=null,
     private val invitation:String="",
-    private val autonomousClaim:LocalDreamLedger.Claim?=null
+    private val autonomousClaim:LocalDreamLedger.Claim?=null,
+    private val journalSource:LocalRestJournal.Source?=null
 ) {
     // The tool session retains the version at opening, never a fresh version at tool commit.
     private val excerptRevision=base.globalExcerpt.baseRevision
@@ -39,6 +40,13 @@ internal class LocalToolSession private constructor(
     private fun integer(min:Int,max:Int)=buildJsonObject{put("type","integer");put("minimum",min);put("maximum",max)}
     private fun array(item:JsonObject,max:Int)=buildJsonObject{put("type","array");put("items",item);put("minItems",1);put("maxItems",max)}
     private val specs=buildList {
+        if(journalSource?.let{it.rest||it.ordinary}==true)add(Spec("rest_home_write_note","rest_home.write_note","写休憩札记",
+            "普通摘录 ordinary；enter/leave 原子写必需札记并改变唯一周期，需 reason、emotion、energy；extra 箱内额外札记。ordinary=true 可双结算一份正文。正文最多8000 UTF-8字节。最短间隔未到可仅迁移，不虚构经历。",
+            schema(mapOf("kind" to string(8),"body" to string(8000),"ordinary" to buildJsonObject{put("type","boolean")},"reason" to string(2000),"emotion" to string(400),"energy" to string(400)),listOf("kind","body"))))
+        if(journalSource?.read==true)add(Spec("rest_home_read_notes","rest_home.read_notes","翻阅休憩札记",
+            "读取已授权原文与真实来源，默认最新5条，最多20条，支持类型、窗口、周期、关键词、毫秒时间及分页；不重复双用途正文。",
+            schema(mapOf("kind" to string(16),"query" to string(400),"conversation_id" to string(),"cycle_id" to string(),"cursor" to buildJsonObject{put("type","integer");put("minimum",1)},"limit" to integer(1,20),"since" to buildJsonObject{put("type","integer");put("minimum",0)},"until" to buildJsonObject{put("type","integer");put("minimum",0)}))))
+
         if(stickerSend){
             add(Spec("sticker_search","sticker.search","查找表情包","按文字说明查找已启用的真实素材。不读取像素。",schema(mapOf("q" to string(100),"cursor" to integer(0,100000)))))
             add(Spec("sticker_send","sticker.send","发送表情包","选择素材编号，将真实原件发送到当前回复，不调用生图 API。",schema(mapOf("sticker_id" to string()),listOf("sticker_id"))))
@@ -103,7 +111,7 @@ internal class LocalToolSession private constructor(
     private var calls=0
     private var applyResult:()->Unit = {}
     private var promptDelivered=false
-    private val prompt=invitation.trim().takeIf{specs.isNotEmpty()&&!it.isBlank()}.orEmpty()
+    private val prompt=listOf(invitation.trim(),journalSource?.let{runCatching{store.readConsistent{s->LocalRestJournal(s).guidance(it)}}.getOrDefault("")}.orEmpty()).filter{it.isNotBlank()&&specs.isNotEmpty()}.joinToString("\n\n")
     private val promptBlock=if(prompt.isBlank())"" else "【工作台 / 工具回执】\n以下是本窗口关于工具使用的说明；实际可用工具、权限及预算仍以本轮授权为准。\n没有执行成功的动作不能说成已经完成。\n"+prompt
     private var estimated=base.contextBudget.estimatedTokens+estimate(tools.toString())
     fun withWorkbench(messages:List<RemoteChatMessage>):List<RemoteChatMessage>{
@@ -321,7 +329,7 @@ internal class LocalToolSession private constructor(
             store.atomic{s->
                 if(!allowedNow(s,spec))throw LocalToolFailure("permission_revoked","当前窗口写入权限已关闭或窗口已变化。")
                 if(autonomousClaim!=null){require(LocalDreamLedger(s).toolClaimed(autonomousClaim,callId,spec.name));val e=requireNotNull(autonomousClaim.config.execution);require(spec.name in setOf("create_moment","create_diary","calendar_create","calendar_update","calendar_delete","moment_comment","moment_like","global_excerpt_propose","user_portrait_propose")||spec.name=="library_write"&&when(input["action"]?.jsonPrimitive?.content){"create"->e.allowLibraryWrite;"edit","delete"->e.allowLibraryEdit;else->false})}
-                val value=LocalToolWrites(s,cid,if(autonomousClaim==null)turn else null,modelId,if(autonomousClaim==null)auditId else "dream:"+callId,excerptRevision,excerptMode,excerptGrant).execute(spec.name,input)
+                val value=if(spec.name=="rest_home_write_note")LocalRestJournal(s).write(requireNotNull(journalSource),callId,input) else LocalToolWrites(s,cid,if(autonomousClaim==null)turn else null,modelId,if(autonomousClaim==null)auditId else "dream:"+callId,excerptRevision,excerptMode,excerptGrant).execute(spec.name,input)
                 if(estimated+estimate(arguments)+estimate(value.toString())+32>toolBudget)throw LocalToolFailure("budget_exceeded","本轮工具预算不足，未保存。")
                 auditWrite(s,auditId,spec.key,start,true)
                 value
@@ -373,6 +381,7 @@ internal class LocalToolSession private constructor(
         val side=LocalSideRecords(s);val cache=RemoteCacheStore(s,strictReads=true)
         val codec=Json{encodeDefaults=false;explicitNulls=false}
         when(spec.name){
+            "rest_home_read_notes"->return LocalRestJournal(s).notes(input,requireNotNull(journalSource)) to {}
             "dream_readback"->return LocalDreamArchive(s).chatReadback(cid,str("kind",8),int("offset",0,0..100000),int("limit",1,1..5)) to {}
             "read_mystic_dogtalk"->return buildJsonObject{
                 put("ok",true);put("available",false);put("already_delivered",original.dogtalk.delivered)
@@ -449,7 +458,7 @@ internal class LocalToolSession private constructor(
     private fun JsonObject.filterMetadata()=JsonObject(filterKeys{it !in setOf("reading_logs","progress")})
     companion object {
         const val MAX_CALLS=com.elementeracoast.app.core.network.TurnToolPolicy.MAX_CALLS
-        private val WRITE_NAMES=setOf("image_generate","voice_create","create_moment","create_diary","moment_comment","moment_like","calendar_create","calendar_update","calendar_delete","library_write","memory_write_candidate","global_excerpt_propose","user_portrait_propose")
+        private val WRITE_NAMES=setOf("rest_home_write_note","image_generate","voice_create","create_moment","create_diary","moment_comment","moment_like","calendar_create","calendar_update","calendar_delete","library_write","memory_write_candidate","global_excerpt_propose","user_portrait_propose")
         fun openAutonomous(store:LocalPersistence,claim:LocalDreamLedger.Claim,web:LocalIndependentWeb?=null,voice:LocalVoiceProvider?=null,excerptRevision:Int?=null,excerptMode:String?=null,excerptGrant:String?=null):LocalToolSession?{
             val h=RemoteCacheStore(store,strictReads=true).history(claim.cid)?:return null
             val e=requireNotNull(claim.config.execution)
@@ -469,8 +478,9 @@ internal class LocalToolSession private constructor(
             val write=h.contextSettings.localModelWriteEnabled&&modelId.isNotBlank()
             if(!cross&&!tools&&!write)return null
             val sourceTurn=h.turns.firstOrNull{it.id==turn}?:return null
+            val journal=runCatching{LocalRestJournal(store).prepare(cid,turn,modelId,tools,write)}.getOrNull()
             val mediaId=messageId?.takeIf{mid->(h.contextSettings.stickerAddEnabled||h.contextSettings.stickerSendEnabled)&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")&&requireNotNull(sourceTurn).let{it.assistant.variantsByUserVariant[it.user.active.toString()]}?.any{it.id==mid&&!it.hidden&&it.finishReason in setOf("image_tool_ready","sticker_tool_ready")}==true}
-            return LocalToolSession(store,cid,turn,sourceTurn,cross,tools,write,modelId,base,wireLimit,web?.takeIf{request?.mode!="keyword"&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},voice?.takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},image,mediaId,mediaId!=null&&tools&&write&&h.contextSettings.stickerSendEnabled,mediaId!=null&&write&&h.contextSettings.stickerAddEnabled,sequenceId,messageId,(h.contextSettings.workbenchPrompt?:com.elementeracoast.app.core.model.DEFAULT_WORKBENCH_PROMPT).takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")}.orEmpty())
+            return LocalToolSession(store,cid,turn,sourceTurn,cross,tools,write,modelId,base,wireLimit,web?.takeIf{request?.mode!="keyword"&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},voice?.takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},image,mediaId,mediaId!=null&&tools&&write&&h.contextSettings.stickerSendEnabled,mediaId!=null&&write&&h.contextSettings.stickerAddEnabled,sequenceId,messageId,(h.contextSettings.workbenchPrompt?:com.elementeracoast.app.core.model.DEFAULT_WORKBENCH_PROMPT).takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")}.orEmpty(),journalSource=journal)
         }
     }
 }

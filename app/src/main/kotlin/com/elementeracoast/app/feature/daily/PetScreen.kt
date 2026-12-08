@@ -32,7 +32,7 @@ private data class WardrobeSession(val art:RestHomeArtwork,val store:RestHomeHou
 private data class HomeFrame(val frame:RestHomeRenderCache.Frame,val household:RestHomeContract.Household?)
 
 @Composable
-internal fun PetScreen() {
+internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={}) {
     val context=LocalContext.current.applicationContext
     val pageId=remember{RestHomeObservation.page()}
     DisposableEffect(pageId){
@@ -48,7 +48,9 @@ internal fun PetScreen() {
     }
     var room by remember{mutableStateOf("living")}
     var wardrobe by remember{mutableStateOf<WardrobeSession?>(null)}
-    val editing=wardrobe!=null
+    var journal by remember{mutableStateOf(false)}
+    val journalRepo=remember(context){RestJournalRepository.production(context)}
+    val editing=wardrobe!=null||journal
     var reload by remember{mutableIntStateOf(0)}
     var retryHousehold by remember{mutableIntStateOf(0)}
     var session by remember{mutableStateOf<HomeSession?>(null)}
@@ -115,6 +117,7 @@ internal fun PetScreen() {
         else "原画暂时无法绘制；没有省略图层或替换形象。"}
         catch(e:LinkageError){renderCategory=RestHomeObservation.category(e);RestHomeObservation.record(pageId,requestRoom,"RENDER_ERROR","category="+renderCategory);renderError="原生绘制库不可用；未使用降质替代。"}
     }
+    if(journal){RestJournalScreen(journalRepo,{journal=false},onOpenSource);return}
     wardrobe?.let{draft->
         RestHomeWardrobe(draft.art,draft.editor,draft.store,foreground,
             onSaved={saved->householdRead=RestHomeReadState.Ready(saved);wardrobe=null},
@@ -129,6 +132,7 @@ internal fun PetScreen() {
             TextButton(onClick={reload++}){Text("刷新")}
         }
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.End){
+            TextButton(onClick={journal=true}){Text("札记与设置")}
             val baseline=householdRead as? RestHomeReadState.Ready
             TextButton(enabled=active!=null&&baseline!=null,onClick={
                 val art=requireNotNull(active).art

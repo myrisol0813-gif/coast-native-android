@@ -146,6 +146,7 @@ internal class LocalDirectChatRepository(
                 val result=withContext(Dispatchers.IO){ledger.commit(cid,seq,variant,receipt)}
                     ?:throw CoastApiException(CoastApiErrorKind.Request,"reply_commit_unconfirmed","回复未确认写入；不会自动重放。")
                 val canonical=result.first
+                withContext(Dispatchers.IO){runCatching{store.readConsistent{s->LocalRestJournal(s).observe(cid,canonical)}}}
                 val savedVariant=canonical.turns.single{it.id==tid}.assistant.variantsByUserVariant.getValue(source.user.active.toString()).single{it.id==mid}
                 saved++
                 emit(ReplyRunEvent.Committed(mid,index,LocalHistoryRevision.receipt(canonical),savedVariant))

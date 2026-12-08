@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  wardrobe:
+  journal:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -27,41 +27,29 @@ jobs:
           dependency-graph: disabled
       - name: Prepare existing renderer toolchain
         run: bash scripts/ci/prepare-renderer-ndk.sh
-      - name: Enable emulator acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Compile ordinary app and UI test (runner only)
+      - name: Native journal and existing excerpt permission paths
         shell: bash
         run: |
           set -euo pipefail
-          if ! gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --no-build-cache --no-scan --console=plain >"$RUNNER_TEMP/wardrobe-build.log" 2>&1; then
-            grep -E '^e: file:|^> Task .* FAILED|^FAILURE:|^Execution failed for task' "$RUNNER_TEMP/wardrobe-build.log" | head -n 30 || true
-            echo WARDROBE_BUILD_FAILED
+          trap 'rm -f "$RUNNER_TEMP/rest-journal.log"' EXIT
+          if ! gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain \
+            --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest' \
+            --tests 'com.elementeracoast.app.core.local.LocalToolSessionTest' \
+            --tests 'com.elementeracoast.app.core.local.ExcerptModesTest' \
+            >"$RUNNER_TEMP/rest-journal.log" 2>&1; then
+            grep -E '^e: file:|^> Task .* FAILED|^FAILURE:|^Execution failed for task|^.*Test > .* FAILED' "$RUNNER_TEMP/rest-journal.log" | head -n 30 || true
             exit 1
           fi
-          echo WARDROBE_UI_COMPILED
-      - name: Actual wardrobe save reopen cancel in fresh offline product
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          api-level: 34
-          arch: x86_64
-          target: default
-          disable-animations: true
-          script: >-
-            set -eu;
-            adb install -r app/build/outputs/apk/debug/app-debug.apk;
-            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk;
-            adb shell svc wifi disable;
-            adb shell svc data disable;
-            adb shell wm size 720x1280;
-            adb shell wm density 320;
-            adb shell am instrument -w -r -e class com.elementeracoast.app.feature.daily.resthome.RestHomeWardrobeDeviceTest com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$RUNNER_TEMP/wardrobe-device.log" 2>&1;
-            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/wardrobe-device.log" || grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$RUNNER_TEMP/wardrobe-device.log"; then grep -E 'control_missing:|state_missing:|wardrobe_option_missing:|rest_home_entry_missing|AssertionError|FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' "$RUNNER_TEMP/wardrobe-device.log" | head -n 20 || true; exit 1; fi;
-            echo WARDROBE_DEVICE_SAVE_REOPEN_CANCEL_OK
-      - name: Remove runner-only binaries and logs
-        if: always()
-        run: |
-          rm -rf app/build/outputs/apk
-          rm -f "$RUNNER_TEMP/wardrobe-build.log" "$RUNNER_TEMP/wardrobe-device.log"
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          wanted={"LocalRestJournalTest","LocalToolSessionTest","ExcerptModesTest"}
+          seen={}
+          for p in pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
+              x=ET.parse(p).getroot()
+              name=x.attrib["name"].rsplit(".",1)[-1]
+              if name in wanted:
+                  seen[name]=int(x.attrib["tests"])
+                  assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
+          assert set(seen)==wanted and seen["LocalRestJournalTest"]==2, seen
+          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "new=2")
+          PY

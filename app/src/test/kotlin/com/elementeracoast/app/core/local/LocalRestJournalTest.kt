@@ -1,0 +1,73 @@
+package com.elementeracoast.app.core.local
+
+import com.elementeracoast.app.core.model.ConversationContextSettings
+import com.elementeracoast.app.core.remote.*
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class LocalRestJournalTest{
+    private val store=MemoryLocalPersistence()
+    private val cache=RemoteCacheStore(store,strictReads=true)
+    private val journal=LocalRestJournal(store)
+    private val model="local:fixture/model"
+    private val histories=mutableMapOf<String,RemoteHistory>()
+    init{
+        cache.putConversations(listOf(RemoteConversation("a","Fixture A"),RemoteConversation("b","Fixture B",roomType="radio"),RemoteConversation("l","Fixture Lighthouse",roomType="lighthouse")))
+    }
+    private fun begin(cid:String,tid:String):LocalToolSession{
+        val h=histories[cid]?:RemoteHistory(conversationId=cid,contextSettings=ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true))
+        val t=RemoteTurn(tid,user=RemoteUserBranch(variants=listOf(RemoteVariant("u-"+tid,"fixture "+tid))))
+        histories[cid]=h.copy(turns=h.turns+t).also{cache.putHistory(cid,it)}
+        return requireNotNull(LocalToolSession.open(store,cid,tid,RemoteCrossWindowRequest("off"),RemoteDeskSlip(contextBudget=RemoteDeskContextBudget(comfortCeiling=16000)),model))
+    }
+    private fun finish(cid:String,tid:String){
+        val h=requireNotNull(histories[cid])
+        val done=h.copy(turns=h.turns.map{t->if(t.id==tid)t.copy(assistant=RemoteAssistantBranches(variantsByUserVariant=mapOf("0" to listOf(RemoteVariant("a-"+tid,"reply",modelId=model,finishReason="stop",generationSource="chat")))))else t})
+        histories[cid]=done;cache.putHistory(cid,done);store.readConsistent{LocalRestJournal(it).observe(cid,done)}
+    }
+    private fun notes()=journal.notes(buildJsonObject{}).getValue("items").jsonArray
+    private fun active()=journal.settings()["active_cycle"] as? JsonObject
+    private fun write(s:LocalToolSession,id:String,input:String)=s.execute(id,"rest_home_write_note",input)
+    private fun settings()=LocalRestJournal.json.decodeFromJsonElement(LocalRestJournal.Settings.serializer(),journal.settings().getValue("settings"))
+    private fun revision()=journal.settings().getValue("revision").jsonPrimitive.int
+    @Test fun actualToolAtomicCycleDualUseAndReopen(){
+        journal.saveSettings(0,LocalRestJournal.Settings(rest_enabled=true,excerpt_enabled=true,excerpt_min=1))
+        val a=begin("a","one")
+        assertFalse(write(a,"early","""{"kind":"ordinary","body":"too early"}""").ok)
+        finish("a","one")
+        val b=begin("a","two")
+        val concurrent=begin("b","stale")
+        val result=write(b,"entry","""{"kind":"enter","body":"entry","reason":"rest","emotion":"calm","energy":"low","ordinary":true}""")
+        assertTrue(result.output,result.ok);assertEquals(1,notes().size)
+        val id=active()!!.getValue("id").jsonPrimitive.content
+        assertFalse(write(concurrent,"collision","""{"kind":"enter","body":"race","reason":"x","emotion":"x","energy":"x"}""").ok)
+        finish("a","two")
+        val c=begin("b","exit")
+        assertFalse(write(c,"missing","""{"kind":"leave","body":"missing fields"}""").ok)
+        assertEquals(id,active()!!.getValue("id").jsonPrimitive.content)
+        val leave=write(c,"leave","""{"kind":"leave","body":"exit","reason":"ready","emotion":"calm","energy":"rested"}""")
+        assertTrue(leave.output,leave.ok);assertNull(active());assertEquals(2,notes().size)
+        val fresh=LocalRestJournal(store)
+        val cycle=fresh.cycles().getValue("items").jsonArray.single().jsonObject
+        assertEquals(id,cycle.getValue("id").jsonPrimitive.content)
+        assertEquals(1,fresh.notes(buildJsonObject{put("kind","ordinary")}).getValue("items").jsonArray.size)
+        assertEquals("u-two",notes().last().jsonObject.getValue("source_target").jsonObject.getValue("message_id").jsonPrimitive.content)
+    }
+    @Test fun permissionRevocationIndependentCountersAndNonOwnerSurfaces(){
+        journal.saveSettings(0,LocalRestJournal.Settings(rest_enabled=true,excerpt_enabled=true,excerpt_min=1))
+        val a=begin("a","one")
+        journal.saveSettings(revision(),settings().copy(rest_enabled=false,rest_history=false))
+        assertFalse(write(a,"stale","""{"kind":"enter","body":"stale","reason":"x","emotion":"x","energy":"x"}""").ok)
+        finish("a","one")
+        val b=begin("a","two")
+        assertTrue(write(b,"ordinary","""{"kind":"ordinary","body":"ordinary after rest disabled"}""").ok)
+        assertFalse(write(b,"enter","""{"kind":"enter","body":"no","reason":"x","emotion":"x","energy":"x"}""").ok)
+        assertTrue(begin("l","letter").tools.toString().contains("rest_home_").not())
+        val h=requireNotNull(histories["a"])
+        val changed=h.copy(contextSettings=h.contextSettings.copy(localModelWriteEnabled=false))
+        cache.putHistory("a",changed)
+        assertFalse(write(b,"revoked","""{"kind":"ordinary","body":"no"}""").ok)
+        assertEquals(1,notes().size)
+    }
+}

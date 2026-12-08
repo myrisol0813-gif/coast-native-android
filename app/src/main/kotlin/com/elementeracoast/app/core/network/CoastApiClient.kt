@@ -302,6 +302,16 @@ class CoastApiClient(
         val payload=buildJsonObject{put("expected_revision",expectedRevision);put("household",household)}
         return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/appearance")).put(jsonBody(payload.toString())).build()).jsonObject
     }
+    internal suspend fun getRestJournal(path:String="",query:Map<String,String> = emptyMap()):JsonObject{
+        require(config.localTransport==null&&path in setOf("","/notes","/cycles"))
+        val suffix=query.entries.joinToString("&"){encodeQuery(it.key)+"="+encodeQuery(it.value)}
+        return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/journal"+path+if(suffix.isEmpty())"" else "?"+suffix)).get().build()).jsonObject
+    }
+    internal suspend fun putRestJournalSettings(expected:Int,settings:JsonObject):JsonObject{
+        require(config.localTransport==null)
+        val payload=buildJsonObject{put("expected_revision",expected);put("settings",settings)}
+        return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/journal/settings")).put(jsonBody(payload.toString())).build()).jsonObject
+    }
     suspend fun getDailyProfile(): RemoteDailyProfile =
         jsonRequest(Request.Builder().url(config.url("/api/daily/profile")).get().build(), RemoteDailyProfileResponse.serializer()).profile
 
