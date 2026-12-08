@@ -39,7 +39,7 @@ internal object ArchiveV2Knowledge {
         for(module in LocalPortraitStore.modules){
             val d=portraits.read(module)?:continue
             for((kind,items) in listOf(module to listOf(d.root),module+"_candidates" to d.candidates,module+"_revisions" to d.revisions)){
-                items.forEach{result.add(Row(module,identity(kind,it.str("id")),it,kind))}
+                items.forEach{result.add(Row(module,identity(kind,it.str("id")),if(kind=="self_portrait")JsonObject(it-"write_mode")else it,kind))}
             }
         }
         val soils=LocalSoilStore(store).read()
@@ -135,7 +135,9 @@ internal object ArchiveV2Knowledge {
         for(module in selection.intersect(LocalPortraitStore.modules)){
             val group=rows.filter{it.module==module}
             if(group.isEmpty())continue
-            val root=group.single{it.kind==module}.data
+            val rawRoot=group.single{it.kind==module}.data
+            require(module!="self_portrait"||"write_mode" !in rawRoot){"归档不能携带自主授权。"}
+            val root=rawRoot
             val document=LocalPortraitStore.normalize(module,LocalPortraitStore.Document(root,group.filter{it.kind==module+"_candidates"}.map{it.data}.sortedBy{it.str("id")},group.filter{it.kind==module+"_revisions"}.map{it.data}.sortedBy{it.getValue("revision").jsonPrimitive.int}))
             LocalPortraitStore.validate(document,module)
             val old=portraits.read(module)

@@ -634,6 +634,7 @@ class CoastApiClient(
             put("expected_assistant_id", prepared.expectedAssistantId)
             put("expected_soil_revision", prepared.expectedSoilRevision)
             prepared.expectedGlobalExcerptRevision?.let{put("expected_global_excerpt_revision",it)}
+            prepared.expectedGlobalExcerptGrant?.let{put("expected_global_excerpt_grant",it)}
             sequenceId?.let{put("reply_sequence_id",it);put("expected_history_revision",prepared.expectedHistoryRevision)}
             put("result_text", text)
             put("usage", buildJsonObject {

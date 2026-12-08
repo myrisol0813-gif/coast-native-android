@@ -128,6 +128,10 @@ class MemoryRemoteDataSource(
         RemoteGlobalExcerptResponse.serializer()
     )
 
+    suspend fun setGlobalExcerptMode(mode:String):RemoteGlobalExcerptResponse=request(
+        Request.Builder().url(config.url("/api/memory/global-excerpt")).patch(body(kotlinx.serialization.json.buildJsonObject{put("write_mode",kotlinx.serialization.json.JsonPrimitive(mode));put("confirm_autonomous",kotlinx.serialization.json.JsonPrimitive(mode=="autonomous"))}.toString())).build(),RemoteGlobalExcerptResponse.serializer())
+    suspend fun restoreGlobalExcerpt(revision:Int,expectedRevision:Int):RemoteGlobalExcerptResponse=request(
+        Request.Builder().url(config.url("/api/memory/global-excerpt")).patch(body(kotlinx.serialization.json.buildJsonObject{put("action",kotlinx.serialization.json.JsonPrimitive("restore"));put("revision",kotlinx.serialization.json.JsonPrimitive(revision));put("expected_revision",kotlinx.serialization.json.JsonPrimitive(expectedRevision))}.toString())).build(),RemoteGlobalExcerptResponse.serializer())
     suspend fun setGlobalExcerptWriteEnabled(enabled: Boolean): RemoteGlobalExcerptResponse = request(
         Request.Builder().url(config.url("/api/memory/global-excerpt")).patch(
             body(json.encodeToString(RemoteGlobalExcerptPatchRequest(writeEnabled = enabled)))

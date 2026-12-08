@@ -29,6 +29,8 @@ internal class LocalToolSession private constructor(
 ) {
     // The tool session retains the version at opening, never a fresh version at tool commit.
     private val excerptRevision=base.globalExcerpt.baseRevision
+    private val excerptMode=base.globalExcerpt.writeMode
+    private val excerptGrant=base.globalExcerpt.writeGrant
     private data class Spec(val name:String,val key:String,val title:String,val description:String,val parameters:JsonObject)
     private fun schema(fields:Map<String,JsonObject> = emptyMap(),required:List<String> = emptyList())=buildJsonObject {
         put("type","object");put("properties",JsonObject(fields));put("required",JsonArray(required.map(::JsonPrimitive)));put("additionalProperties",false)
@@ -70,8 +72,8 @@ internal class LocalToolSession private constructor(
         if(writeAllowed){
             if(image!=null)add(Spec("image_generate","image.generate","绘制图片","自行决定是否绘制一张图，使用已选生图模型、正常API计费。本轮至多一次；只发送必要绘图提示。收到原件像素才可声称看见。",schema(mapOf("prompt" to string(4000)),listOf("prompt"))))
             if(voice?.configured()==true) add(Spec("voice_create","voice.create","留下语音","把自己写的一小段文字念成真实MP3，普通聊天保存在当前轮次，自主活动保存在该次活动下。使用已授权的独立ElevenLabs额度，遵守当前活动的语音尝试上限；只发送待朗读文字。",schema(mapOf("text" to string(2400)),listOf("text"))))
-            if(excerptRevision!=null && (if(autonomousClaim==null)base.thinkingSoil.enabled else LocalSoilStore(store).current(cid)?.get("auto_refresh_enabled")?.jsonPrimitive?.intOrNull==1) && LocalPortraitStore(store).read("self_portrait")?.root?.get("write_enabled")?.jsonPrimitive?.int != 0)
-                add(Spec("global_excerpt_propose","memory.global_excerpt_propose","提出自我画像修改稿","仅在自动整理和画像写入均开启时提出整篇完整修改稿，说明长期价值；只进入待确认区，不覆盖正式正文。本机单次工具参数最多12000字符；不要提交截断的正文。",schema(mapOf("proposed_body" to string(10000),"reason" to string(4000),"change_kind" to string(40)),listOf("proposed_body","reason"))))
+            if(excerptRevision!=null && excerptMode!="read_only" && (if(autonomousClaim==null)base.thinkingSoil.enabled else LocalSoilStore(store).current(cid)?.get("auto_refresh_enabled")?.jsonPrimitive?.intOrNull==1) && LocalPortraitStore(store).read("self_portrait")?.root?.get("write_enabled")?.jsonPrimitive?.int != 0)
+                add(Spec("global_excerpt_propose","memory.global_excerpt_propose","修改自我画像","仅在自动整理和画像写入均开启时提交整篇完整修改稿，说明长期价值；"+(if(excerptMode=="autonomous")"当前已授权自主写入，成功直接保存正式修订。" else "当前等待屋主确认。")+"本机单次工具参数最多12000字符；不要提交截断的正文。",schema(mapOf("proposed_body" to string(10000),"reason" to string(4000),"change_kind" to string(40)),listOf("proposed_body","reason"))))
             if((if(autonomousClaim==null)base.thinkingSoil.enabled else LocalSoilStore(store).current(cid)?.get("auto_refresh_enabled")?.jsonPrimitive?.intOrNull==1) && LocalPortraitStore(store).read("user_portrait")?.root?.get("write_enabled")?.jsonPrimitive?.int != 0)
                 add(Spec("user_portrait_propose","memory.user_portrait_propose","提出用户画像修改稿","仅在自动整理和画像写入均开启时提出整篇完整修改稿，说明长期价值；只进入待确认区，不覆盖正式正文。本机单次工具参数最多12000字符；不要提交截断的正文。",schema(mapOf("proposed_body" to string(10000),"reason" to string(4000),"change_kind" to string(40)),listOf("proposed_body","reason"))))
             add(Spec("create_moment","daily.create_moment","写碳硅圈","以模型身份新增正式动态。",schema(mapOf("date" to string(10),"text" to string(4000)),listOf("date","text"))))
@@ -319,7 +321,7 @@ internal class LocalToolSession private constructor(
             store.atomic{s->
                 if(!allowedNow(s,spec))throw LocalToolFailure("permission_revoked","当前窗口写入权限已关闭或窗口已变化。")
                 if(autonomousClaim!=null){require(LocalDreamLedger(s).toolClaimed(autonomousClaim,callId,spec.name));val e=requireNotNull(autonomousClaim.config.execution);require(spec.name in setOf("create_moment","create_diary","calendar_create","calendar_update","calendar_delete","moment_comment","moment_like","global_excerpt_propose","user_portrait_propose")||spec.name=="library_write"&&when(input["action"]?.jsonPrimitive?.content){"create"->e.allowLibraryWrite;"edit","delete"->e.allowLibraryEdit;else->false})}
-                val value=LocalToolWrites(s,cid,if(autonomousClaim==null)turn else null,modelId,if(autonomousClaim==null)auditId else "dream:"+callId,excerptRevision).execute(spec.name,input)
+                val value=LocalToolWrites(s,cid,if(autonomousClaim==null)turn else null,modelId,if(autonomousClaim==null)auditId else "dream:"+callId,excerptRevision,excerptMode,excerptGrant).execute(spec.name,input)
                 if(estimated+estimate(arguments)+estimate(value.toString())+32>toolBudget)throw LocalToolFailure("budget_exceeded","本轮工具预算不足，未保存。")
                 auditWrite(s,auditId,spec.key,start,true)
                 value
@@ -448,7 +450,7 @@ internal class LocalToolSession private constructor(
     companion object {
         const val MAX_CALLS=com.elementeracoast.app.core.network.TurnToolPolicy.MAX_CALLS
         private val WRITE_NAMES=setOf("image_generate","voice_create","create_moment","create_diary","moment_comment","moment_like","calendar_create","calendar_update","calendar_delete","library_write","memory_write_candidate","global_excerpt_propose","user_portrait_propose")
-        fun openAutonomous(store:LocalPersistence,claim:LocalDreamLedger.Claim,web:LocalIndependentWeb?=null,voice:LocalVoiceProvider?=null,excerptRevision:Int?=null):LocalToolSession?{
+        fun openAutonomous(store:LocalPersistence,claim:LocalDreamLedger.Claim,web:LocalIndependentWeb?=null,voice:LocalVoiceProvider?=null,excerptRevision:Int?=null,excerptMode:String?=null,excerptGrant:String?=null):LocalToolSession?{
             val h=RemoteCacheStore(store,strictReads=true).history(claim.cid)?:return null
             val e=requireNotNull(claim.config.execution)
             val read=h.contextSettings.localModelToolsEnabled
@@ -456,7 +458,7 @@ internal class LocalToolSession private constructor(
             val cross=e.allowCrossWindow&&h.contextSettings.crossWindowAuto
             if(!read&&!write&&!cross)return null
             val session=LocalToolSession(store,claim.cid,"",null,cross,read,write,claim.model,
-                RemoteDeskSlip(contextBudget=RemoteDeskContextBudget(comfortCeiling=e.tokenBudget),globalExcerpt=RemoteDeskGlobalExcerpt(baseRevision=excerptRevision)),web=web,
+                RemoteDeskSlip(contextBudget=RemoteDeskContextBudget(comfortCeiling=e.tokenBudget),globalExcerpt=RemoteDeskGlobalExcerpt(baseRevision=excerptRevision,writeMode=excerptMode,writeGrant=excerptGrant)),web=web,
                 voice=voice,autonomousClaim=claim)
             return session.takeIf{it.completionsTools.isNotEmpty()}
         }

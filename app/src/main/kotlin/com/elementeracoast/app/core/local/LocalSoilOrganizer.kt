@@ -191,6 +191,7 @@ internal object LocalSoilRun {
                 val permitted=wakePortraits==null||module in wakePortraits
                 val body=if(permitted)root?.str("body").orEmpty()else ""
                 put(if(module=="user_portrait")"user" else "self",buildJsonObject {
+                    if(module=="self_portrait")put("write_mode",if(permitted)LocalPortraitStore.mode(root) else "read_only")
                     put("auto_organize_enabled",permitted&&(root==null || root.enabled("write_enabled")) && body.length<=MAX_PORTRAIT)
                     put("current_body",body.take(MAX_PORTRAIT))
                 })
@@ -290,7 +291,11 @@ internal object LocalSoilRun {
             buildJsonObject { put("candidate_id",id);put("title",c.title);put("content",c.content);put("source_refs",c.refs);put("source_excerpt",c.excerpt) }
         }) }
         val portraitSummaries=result.portraits.mapValues { (module,v) ->
-            if(!v.update || v.body==p.portraitRoots[module]?.str("body")) JsonNull else {
+            if(!v.update || v.body==p.portraitRoots[module]?.str("body")) JsonNull else if(module=="self_portrait"&&LocalPortraitStore.mode(p.portraitRoots[module])=="autonomous"){
+                val root=requireNotNull(p.portraitRoots[module])
+                portraits.submitSelf(v.body,"rewrite",v.reason,p.cid,latest.assistant.id,p.model,root.getValue("revision").jsonPrimitive.int,"autonomous",LocalPortraitStore.grant(root),maxChars=MAX_PORTRAIT)
+                JsonNull
+            }else {
                 val d=portraits.read(module)?:LocalPortraitStore.Document(buildJsonObject{
                     put("id","global");put("body","");put("write_enabled",1);put("revision",1);put("created_at",now);put("updated_at",now)
                 },emptyList(),emptyList())

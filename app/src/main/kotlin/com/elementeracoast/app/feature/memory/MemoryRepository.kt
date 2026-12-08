@@ -33,6 +33,8 @@ interface MemoryRepository {
     suspend fun confirmUserPortraitCandidate(id: String, editedBody: String? = null)
     suspend fun discardUserPortraitCandidate(id: String)
     suspend fun refreshGlobalExcerpt()
+    suspend fun setGlobalExcerptMode(mode:String)
+    suspend fun restoreGlobalExcerpt(revision:Int,expectedRevision:Int)
     suspend fun setGlobalExcerptWriteEnabled(enabled: Boolean)
     suspend fun clearGlobalExcerpt(expectedRevision: Int)
     suspend fun confirmGlobalExcerptCandidate(id: String, editedBody: String? = null)
@@ -180,6 +182,8 @@ class DefaultMemoryRepository(
         mutableSnapshot.value = mutableSnapshot.value.copy(globalExcerpt = toGlobalExcerpt(response))
     }
 
+    override suspend fun setGlobalExcerptMode(mode:String){remote.setGlobalExcerptMode(mode);refreshGlobalExcerpt()}
+    override suspend fun restoreGlobalExcerpt(revision:Int,expectedRevision:Int){remote.restoreGlobalExcerpt(revision,expectedRevision);refreshGlobalExcerpt()}
     override suspend fun setGlobalExcerptWriteEnabled(enabled: Boolean) {
         remote.setGlobalExcerptWriteEnabled(enabled)
         refreshGlobalExcerpt()
@@ -343,6 +347,7 @@ class DefaultMemoryRepository(
             writeGuidance = response.excerpt.writeGuidance,
             body = response.excerpt.body,
             writeEnabled = response.excerpt.writeEnabled,
+            writeMode=response.excerpt.writeMode?:if(response.excerpt.writeEnabled)"candidate" else "read_only",
             revision = response.excerpt.revision,
             createdAt = response.excerpt.createdAt,
             updatedAt = response.excerpt.updatedAt,

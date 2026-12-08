@@ -154,7 +154,9 @@ data class RemoteDeskGlobalExcerpt(
     @SerialName("estimated_tokens") val estimatedTokens: Int = 0,
     val length: Int = 0,
     val content: String = "",
-    @SerialName("base_revision") val baseRevision: Int? = null
+    @SerialName("base_revision") val baseRevision: Int? = null,
+    @SerialName("write_mode") val writeMode:String?=null,
+    @SerialName("write_grant") val writeGrant:String?=null
 )
 
 @Serializable
@@ -486,7 +488,8 @@ data class RemotePlanSoilPrepareResponse(
     @SerialName("expected_soil_revision") val expectedSoilRevision: Int = 0,
     @SerialName("expected_history_revision") val expectedHistoryRevision:String="",
     @SerialName("max_result_chars") val maxResultChars: Int = 10000,
-    @SerialName("expected_global_excerpt_revision") val expectedGlobalExcerptRevision: Int? = null
+    @SerialName("expected_global_excerpt_revision") val expectedGlobalExcerptRevision: Int? = null,
+    @SerialName("expected_global_excerpt_grant") val expectedGlobalExcerptGrant:String?=null
 )
 
 @Serializable

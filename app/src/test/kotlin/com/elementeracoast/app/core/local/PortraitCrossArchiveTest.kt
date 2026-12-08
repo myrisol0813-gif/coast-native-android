@@ -25,9 +25,9 @@ class PortraitCrossArchiveTest {
             assertEquals(4,manifest.records.size)
             assertTrue(manifest.records.all{it.module==module&&it.mediaObjects.isEmpty()&&it.dependencies.isEmpty()})
             val rows=ArchiveV2Knowledge.read(manifest,stage,setOf(module),app)
-            val expected=LocalPortraitStore.Document(rows.single{it.kind==module}.data,
+            val expected=LocalPortraitStore.normalize(module,LocalPortraitStore.Document(rows.single{it.kind==module}.data,
                 rows.filter{it.kind==module+"_candidates"}.map{it.data}.sortedBy{it.getValue("id").jsonPrimitive.content},
-                rows.filter{it.kind==module+"_revisions"}.map{it.data}.sortedBy{it.getValue("revision").jsonPrimitive.int})
+                rows.filter{it.kind==module+"_revisions"}.map{it.data}.sortedBy{it.getValue("revision").jsonPrimitive.int}))
             val store=MemoryLocalPersistence()
             assertEquals(4,ArchiveV2Local.restore(manifest,stage,setOf(module),app,store,false).counts.getValue(module).ready)
             assertNull(LocalPortraitStore(store).read(module))

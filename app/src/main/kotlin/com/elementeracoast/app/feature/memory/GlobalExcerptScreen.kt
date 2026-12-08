@@ -74,6 +74,8 @@ fun GlobalExcerptScreen(
         versionedCandidates = true,
         refresh = repository::refreshGlobalExcerpt,
         setAutoOrganize = repository::setGlobalExcerptWriteEnabled,
+        setMode = repository::setGlobalExcerptMode,
+        restore = repository::restoreGlobalExcerpt,
         clear = repository::clearGlobalExcerpt,
         confirm = repository::confirmGlobalExcerptCandidate,
         discard = repository::discardGlobalExcerptCandidate,
@@ -91,7 +93,9 @@ private fun PortraitScreen(
     clear: suspend (Int) -> Unit,
     confirm: suspend (String, String?) -> Unit,
     discard: suspend (String) -> Unit,
-    onSnackbar: (String) -> Unit
+    onSnackbar: (String) -> Unit,
+    setMode: (suspend (String)->Unit)?=null,
+    restore: (suspend (Int,Int)->Unit)?=null
 ) {
     val scope = rememberCoroutineScope()
     var guidanceOpen by remember(title) { mutableStateOf(false) }
@@ -101,6 +105,8 @@ private fun PortraitScreen(
     var editBody by remember(title) { mutableStateOf("") }
     var busyId by remember(title) { mutableStateOf<String?>(null) }
     var clearConfirmation by remember(title) { mutableStateOf(false) }
+    var autonomousConfirmation by remember(title){mutableStateOf(false)}
+    var restoreRequest by remember(title){mutableStateOf<Pair<Int,Int>?>(null)}
 
     LaunchedEffect(title) {
         runCatching { refresh() }
@@ -118,6 +124,8 @@ private fun PortraitScreen(
         }
     }
 
+    if(autonomousConfirmation&&setMode!=null)AlertDialog(onDismissRequest={autonomousConfirmation=false},title={Text("授权自主写入？")},text={Text("模型可在正常调用中直接保存正式正文的新修订，历史保留。")},confirmButton={Button(enabled=busyId==null,onClick={autonomousConfirmation=false;runAction(success="自主写入已开启。"){setMode("autonomous")}}){Text("明确授权")}},dismissButton={TextButton(onClick={autonomousConfirmation=false}){Text("取消")}})
+    restoreRequest?.let{(revision,base)->if(restore!=null)AlertDialog(onDismissRequest={restoreRequest=null},title={Text("恢复历史 revision "+revision+"？")},text={Text("恢复会创建新修订，不删除原来的历史。")},confirmButton={Button(enabled=busyId==null,onClick={restoreRequest=null;runAction(success="历史已恢复为新修订。"){restore(revision,base)}}){Text("确认恢复")}},dismissButton={TextButton(onClick={restoreRequest=null}){Text("取消")}})}
     if (clearConfirmation) {
         AlertDialog(
             onDismissRequest = { if (busyId == null) clearConfirmation = false },
@@ -187,7 +195,15 @@ private fun PortraitScreen(
                 fallbackColor = MaterialTheme.colorScheme.surfaceVariant,
                 fallbackShape = RoundedCornerShape(20.dp)
             ) {
-                Row(
+                if(setMode!=null){
+                    Column(Modifier.fillMaxWidth().padding(horizontal=17.dp,vertical=13.dp)){
+                        Text("写入模式",fontWeight=FontWeight.SemiBold)
+                        Text("只读不写入；候选等待确认；自主写入直接保存正式修订。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        listOf("read_only" to "只读","candidate" to "候选确认","autonomous" to "自主写入").forEach{(mode,label)->
+                            TextButton(enabled=busyId==null&&document.writeMode!=mode,onClick={if(mode=="autonomous")autonomousConfirmation=true else runAction(success="写入模式已更新。"){setMode(mode)}}){Text((if(document.writeMode==mode)"✓ " else "")+label)}
+                        }
+                    }
+                }else Row(
                     Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 13.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -251,7 +267,7 @@ private fun PortraitScreen(
                 )
             }
             items(document.candidates, key = { it.id }) { candidate ->
-                val canConfirm = !versionedCandidates || document.writeEnabled && candidate.baseRevision == document.revision
+                val canConfirm = !versionedCandidates || document.writeMode=="candidate" && candidate.baseRevision == document.revision
                 val diff = diffPreview(
                     document.body,
                     candidate.proposedBody,
@@ -393,6 +409,10 @@ private fun PortraitScreen(
                                         Spacer(Modifier.height(5.dp))
                                         Text("修改后", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                                         Text(revision.afterBody, style = MaterialTheme.typography.bodySmall)
+                                        if(restore!=null){
+                                            TextButton(enabled=busyId==null,onClick={restoreRequest=(revision.revision-1) to document.revision}){Text("恢复修改前正文")}
+                                            if(revision.revision<document.revision)TextButton(enabled=busyId==null,onClick={restoreRequest=revision.revision to document.revision}){Text("恢复此版")}
+                                        }
                                     }
                                 }
                             }

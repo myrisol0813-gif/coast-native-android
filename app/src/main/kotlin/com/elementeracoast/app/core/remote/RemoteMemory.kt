@@ -198,7 +198,8 @@ data class RemoteGlobalExcerpt(
     @SerialName("write_enabled") val writeEnabled: Boolean = false,
     val revision: Int = 1,
     @SerialName("created_at") val createdAt: String? = null,
-    @SerialName("updated_at") val updatedAt: String? = null
+    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("write_mode") val writeMode:String?=null
 )
 
 @Serializable

@@ -88,7 +88,8 @@ data class GlobalExcerpt(
     val createdAt: String? = null,
     val updatedAt: String? = null,
     val candidates: List<GlobalExcerptCandidate> = emptyList(),
-    val revisions: List<GlobalExcerptRevision> = emptyList()
+    val revisions: List<GlobalExcerptRevision> = emptyList(),
+    val writeMode:String=if(writeEnabled)"candidate" else "read_only"
 )
 
 data class MemorySnapshot(
