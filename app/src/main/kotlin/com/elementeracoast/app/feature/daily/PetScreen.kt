@@ -20,7 +20,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.elementeracoast.app.core.model.RestFurniture
 import com.elementeracoast.app.core.model.RestHomeContract
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import com.elementeracoast.app.core.model.RestHomeEditor
 import com.elementeracoast.app.feature.daily.resthome.*
 import kotlinx.coroutines.CancellationException
@@ -35,7 +38,7 @@ private data class WardrobeSession(val art:RestHomeArtwork,val store:RestHomeHou
 private data class HomeFrame(val frame:RestHomeRenderCache.Frame,val household:RestHomeContract.Household?,val modelPresent:Boolean)
 
 @Composable
-internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},sourceId:String="",sourceTitle:String="",onSend:(String,String,String,String)->Unit={_,_,_,_->},busy:Boolean=false,selectedModel:String="") {
+internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},sourceId:String="",sourceTitle:String="",onSend:(String,String,String,String)->Unit={_,_,_,_->},busy:Boolean=false,selectedModel:String="",onFurnitureOpen:(String)->Unit={}) {
     val context=LocalContext.current.applicationContext
     val pageId=remember{RestHomeObservation.page()}
     DisposableEffect(pageId){
@@ -53,7 +56,11 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     var wardrobe by remember{mutableStateOf<WardrobeSession?>(null)}
     var journal by remember{mutableStateOf(false)}
     val journalRepo=remember(context){RestJournalRepository.production(context)}
-    val editing=wardrobe!=null||journal
+    var furnitureEditing by remember{mutableStateOf(false)}
+    var furniture by remember(room){mutableStateOf<RestFurnitureRepository.Receipt?>(null)}
+    var furnitureFailed by remember(room){mutableStateOf(false)}
+    var association by remember(room){mutableStateOf<String?>(null)}
+    val editing=wardrobe!=null||journal||furnitureEditing
     var journalState by remember{mutableStateOf<JsonObject?>(null)}
     var journalFailed by remember{mutableStateOf(false)}
     var text by remember{mutableStateOf("")}
@@ -128,15 +135,20 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         }
         catch(e:CancellationException){throw e}catch(e:Exception){logFailed=true}
     }
+    LaunchedEffect(active,room,foreground,editing,reload){
+        if(active==null||!foreground||editing)return@LaunchedEffect
+        furniture=null;furnitureFailed=false
+        try{furniture=RestFurnitureRepository.production(context,active.art.catalog).read(room)}catch(e:CancellationException){throw e}catch(e:Exception){furnitureFailed=true}
+    }
     val visibleHousehold=householdRead.documentOrNull
-    LaunchedEffect(active,visibleHousehold,room,width,foreground,editing,modelPresent){
+    LaunchedEffect(active,visibleHousehold,room,width,foreground,editing,modelPresent,furniture){
         frame=null
         if(active==null||width<=0||!foreground||editing)return@LaunchedEffect
         renderError=null;renderCategory=null
         val requestRoom=room
         RestHomeObservation.record(pageId,requestRoom,"RENDER_START","width="+width)
         try{
-            val rendered=active.cache.render(requestRoom,visibleHousehold,width,modelPresent=modelPresent){stage,index->
+            val rendered=active.cache.render(requestRoom,visibleHousehold,width,modelPresent=modelPresent,layout=furniture?.layout?.instances){stage,index->
                 RestHomeObservation.record(pageId,requestRoom,stage,"index="+index)
             }
             frame=HomeFrame(rendered,visibleHousehold,modelPresent)
@@ -149,6 +161,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         else "原画暂时无法绘制；没有省略图层或替换形象。"}
         catch(e:LinkageError){renderCategory=RestHomeObservation.category(e);RestHomeObservation.record(pageId,requestRoom,"RENDER_ERROR","category="+renderCategory);renderError="原生绘制库不可用；未使用降质替代。"}
     }
+    if(furnitureEditing&&active!=null&&furniture!=null){RestFurnitureEditor(active.art,active.cache,RestFurnitureRepository.production(context,active.art.catalog),room,requireNotNull(furniture)){furnitureEditing=false};return}
     if(journal){RestJournalScreen(journalRepo,{journal=false},onOpenSource);return}
     wardrobe?.let{draft->
         RestHomeWardrobe(draft.art,draft.editor,draft.store,foreground,
@@ -164,6 +177,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             TextButton(onClick={reload++}){Text("刷新")}
         }
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.End){
+            TextButton(enabled=active!=null&&furniture!=null,onClick={furnitureEditing=true}){Text("布置房间")}
             TextButton(onClick={journal=true}){Text("札记与设置")}
             val baseline=householdRead as? RestHomeReadState.Ready
             TextButton(enabled=active!=null&&baseline!=null,onClick={
@@ -184,7 +198,11 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             .onSizeChanged{width=it.width;RestHomeObservation.record(pageId,room,"CANVAS_SIZE","width="+it.width+" height="+it.height)}.clipToBounds(),contentAlignment=Alignment.Center){
             if(current!=null&&artworkMessage==null&&foreground){
                 val drew=remember(current){java.util.concurrent.atomic.AtomicBoolean(false)}
-                Canvas(Modifier.fillMaxSize().semantics{
+                Canvas(Modifier.fillMaxSize().pointerInput(current,furniture){detectTapGestures{tap->
+                    val x=tap.x/size.width*current.plan.width;val y=tap.y/size.height*current.plan.height
+                    val hit=current.layers.asReversed().map{it.plan}.firstOrNull{it.assetId!=null&&x>=it.x&&x<=it.x+it.width&&y>=it.y&&y<=it.y+it.height}
+                    association=furniture?.layout?.instances?.firstOrNull{it.id==hit?.id}?.association
+                }}.semantics{
                     contentDescription="休憩箱画面 "+room
                     stateDescription="layers="+current.layers.size+";actors="+current.layers.count{it.plan.actor!=null}+
                         ";hits="+current.hits+";misses="+current.misses+";elapsedMs="+current.elapsedMs
@@ -215,6 +233,8 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 }
             }else if(foreground){CircularProgressIndicator()}
         }
+        association?.let{k->Row{TextButton(onClick={association=null;onFurnitureOpen(k)}){Text("打开 "+RestFurniture.associations.getValue(k))};TextButton(onClick={association=null}){Text("取消")}}}
+        if(furnitureFailed)TextButton(onClick={reload++}){Text("家具布置未确认 · 重试")}
         val status=when{
             artError!=null->"error:catalog:"+artError
             renderCategory!=null->"error:render:"+renderCategory

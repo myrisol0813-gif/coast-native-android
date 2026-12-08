@@ -1,6 +1,7 @@
 package com.elementeracoast.app.feature.daily.resthome
 
 import android.content.Context
+import com.elementeracoast.app.core.model.RestFurniture
 import com.elementeracoast.app.core.model.RestHomeContract
 import com.elementeracoast.app.core.model.RestHomeMasterCatalog
 import kotlinx.serialization.json.*
@@ -45,12 +46,12 @@ internal class RestHomeArtwork(context:Context){
     val definitions=document("creatures/appearance.json").getValue("bodies").jsonObject
     val accessories=document("accessories/index.json")
     private val rooms=catalog.rooms.keys.associateWith{document("rooms/$it.json")}
-    private val furniture=rooms.values.flatMap{it.getValue("assets").jsonArray.map{a->a.jsonObject}}.associateBy{it.str("id")}
+    private val furniture=(rooms.values+listOf(document("extras/afternoon.json"),document("extras/stationery.json"))).flatMap{it.getValue("assets").jsonArray.map{a->a.jsonObject}}.associateBy{it.str("id")}
     data class PaintLayer(val id:String,val part:String,val path:String,val x:Double,val y:Double,val width:Double,val height:Double,
-        val mirror:Boolean=false,val actor:RestHomeContract.Actor?=null)
+        val mirror:Boolean=false,val actor:RestHomeContract.Actor?=null,val assetId:String?=null,val colors:Map<String,String> = emptyMap())
     data class PaintPlan(val room:String,val width:Double,val height:Double,val layers:List<PaintLayer>)
-    fun plan(room:String,household:RestHomeContract.Household?,modelPresent:Boolean=true):PaintPlan{
-        val scene=RestHomeContract.scene(catalog,room,loaded.layouts.getValue(room),household)
+    fun plan(room:String,household:RestHomeContract.Household?,modelPresent:Boolean=true,layout:List<RestHomeContract.Instance>?=null):PaintPlan{
+        val scene=RestHomeContract.scene(catalog,room,layout?:loaded.layouts.getValue(room),household)
         val meta=rooms.getValue(room)
         val layers=buildList{
             add(PaintLayer("environment","whole",meta.str("environment"),0.0,0.0,scene.width,scene.height))
@@ -59,14 +60,14 @@ internal class RestHomeArtwork(context:Context){
                 if(actor?.role=="model"&&!modelPresent)continue
                 if(actor!=null)add(PaintLayer(actor.id,"whole",bodies.getValue(actor.appearance.bodyId).str("file"),actor.x,actor.y,layer.width,layer.height,actor=actor))
                 else add(PaintLayer(layer.instance.id,layer.part,furniture.getValue(layer.instance.assetId).str("file"),
-                    layer.instance.x,layer.instance.y,layer.width,layer.height,layer.instance.mirror))
+                    layer.instance.x,layer.instance.y,layer.width,layer.height,layer.instance.mirror,assetId=layer.instance.assetId,colors=layer.instance.colors))
             }
             meta["overlay"]?.jsonPrimitive?.contentOrNull?.let{add(PaintLayer("overlay","whole",it,0.0,0.0,scene.width,scene.height))}
         }
         return PaintPlan(room,scene.width,scene.height,layers)
     }
     fun paint(layer:PaintLayer):String{
-        val actor=layer.actor?:return source(layer.path)
+        val actor=layer.actor?:return if(layer.assetId!=null&&layer.colors.isNotEmpty())RestFurniture.color(source(layer.path),catalog.furniture.getValue(layer.assetId),layer.colors)else source(layer.path)
         return paintAppearance(actor.appearance,actor.pose)
     }
     fun namedAppearance(bodyId:String,id:String,name:String):RestHomeContract.Appearance{

@@ -190,7 +190,7 @@ fun DailyLanding(
                     onShelfChanged = { libraryShelf = it },
                     onReadingChromeChanged = { libraryChromeVisible = it }
                 )
-                DailyPage.Pet -> PetScreen(onOpenSource,restSourceId,restSourceTitle,onRestHomeSend,restBusy,selectedModel)
+                DailyPage.Pet -> PetScreen(onOpenSource,restSourceId,restSourceTitle,onRestHomeSend,restBusy,selectedModel,onFurnitureOpen={key->when(key){"library"->page=DailyPage.Library;"vault"->page=DailyPage.Vault;"diary"->page=DailyPage.Diary;"chat"->onBackToChat();else->onSnackbar("请从现有摘录入口打开全局摘录。")}})
             }
         }
       }

@@ -19,7 +19,7 @@ import kotlinx.coroutines.CancellationException
  * its result or any subsequent layer from being published to a departed page. */
 internal class RestHomeRenderCache(private val art:RestHomeArtwork){
     private data class Key(val path:String,val part:String,val w:Int,val h:Int,
-        val appearance:RestHomeContract.Appearance?,val pose:String?)
+        val appearance:RestHomeContract.Appearance?,val pose:String?,val colors:Map<String,String> = emptyMap())
     private val cache=object:LruCache<Key,Bitmap>(48*1024*1024){
         override fun sizeOf(key:Key,value:Bitmap)=value.allocationByteCount
     }
@@ -35,9 +35,9 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
         if(!closed){closed=true;cache.evictAll();check(cache.size()==0);closedPages.incrementAndGet()}
     }}
     internal fun retainedBytes():Int=synchronized(lock){cache.size()}
-    suspend fun render(room:String,household:RestHomeContract.Household?,width:Int,modelPresent:Boolean=true,onProgress:(String,Int)->Unit={_,_->}):Frame=withContext(Dispatchers.Default){
+    suspend fun render(room:String,household:RestHomeContract.Household?,width:Int,modelPresent:Boolean=true,layout:List<RestHomeContract.Instance>?=null,onProgress:(String,Int)->Unit={_,_->}):Frame=withContext(Dispatchers.Default){
         val start=SystemClock.elapsedRealtimeNanos()
-        val plan=art.plan(room,household,modelPresent)
+        val plan=art.plan(room,household,modelPresent,layout)
         val planNanos=SystemClock.elapsedRealtimeNanos()-start
         require(width in 1..2048){"当前画布宽度超出原生栅格限制。"}
         val density=width/plan.width
@@ -48,7 +48,7 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
             val w=(layer.width*density).roundToInt().coerceAtLeast(1)
             val h=(layer.height*density).roundToInt().coerceAtLeast(1)
             require(w<=2048&&h<=2048){"图层尺寸超出原生栅格限制。"}
-            val key=Key(layer.path,layer.part,w,h,layer.actor?.appearance,layer.actor?.pose)
+            val key=Key(layer.path,layer.part,w,h,layer.actor?.appearance,layer.actor?.pose,layer.colors)
             val cached=synchronized(lock){check(!closed);cache.get(key)}
             val bitmap=if(cached!=null){hits++;cached}else{
                 misses++

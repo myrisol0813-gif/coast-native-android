@@ -21,7 +21,7 @@ internal object RestHomeContract {
     private val hex=Regex("#[0-9a-fA-F]{6}")
     data class Body(val palettes:Set<String>,val variants:Set<String> = emptySet(),val slots:Set<String> = emptySet(),val neck:Boolean=false,val viewWidth:Double?=null,val viewHeight:Double?=null)
     data class Anchor(val id:String,val x:Double,val y:Double,val action:String="idle",val scale:Double=1.0)
-    data class Furniture(val width:Double,val height:Double,val front:Boolean=false,val anchors:List<Anchor> = emptyList())
+    data class Furniture(val width:Double,val height:Double,val front:Boolean=false,val anchors:List<Anchor> = emptyList(),val name:String="",val colorSlots:Map<String,Map<String,String>> = emptyMap())
     data class Room(val width:Double,val height:Double)
     data class Catalog(val version:String,val bodies:Map<String,Body>,val furniture:Map<String,Furniture>,val rooms:Map<String,Room>)
     @Serializable data class Appearance(
@@ -103,7 +103,7 @@ internal object RestHomeContract {
         return validate(catalog,next.copy(revision=current.revision+1))
     }
     @Serializable data class Instance(val id:String,val assetId:String,val assetVersion:String,val x:Double,val y:Double,
-        val scale:Double=1.0,val mirror:Boolean=false,val visible:Boolean=true)
+        val scale:Double=1.0,val mirror:Boolean=false,val visible:Boolean=true,val colors:Map<String,String> = emptyMap(),val association:String?=null)
     data class WorldAnchor(val id:String,val x:Double,val y:Double,val action:String="idle",val scale:Double=1.0)
     data class Actor(val role:String,val appearance:Appearance,val anchorId:String,val pose:String,val x:Double,val y:Double) {
         val id:String get()="actor:$role"

@@ -31,7 +31,7 @@ internal object RestHomeMasterCatalog {
             }
             require(box.size==4&&box.all{it.isFinite()}&&box[2]>0&&box[3]>0)
             require(anchors.map{it.id}.toSet().size==anchors.size)
-            require(furniture.put(a.str("id"),RestHomeContract.Furniture(box[2],box[3],a.flag("hasFront"),anchors))==null)
+            require(furniture.put(a.str("id"),RestHomeContract.Furniture(box[2],box[3],a.flag("hasFront"),anchors,a.str("name"),(a["colorSlots"] as? JsonObject)?.mapValues{(_,v)->v.jsonObject.mapValues{it.value.jsonPrimitive.content}}.orEmpty()))==null)
         }
         val rooms=linkedMapOf<String,RestHomeContract.Room>()
         val layouts=linkedMapOf<String,List<RestHomeContract.Instance>>()

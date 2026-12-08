@@ -11,8 +11,8 @@ import kotlinx.serialization.json.*
 internal object ArchiveV2Local {
     private val json=Json { ignoreUnknownKeys=false }
     private val modules=CoastTransferCodec.supportedModules
-    val localModules=modules+ArchiveV2Knowledge.modules+setOf("attachments","appearance","rest_journal",ArchiveV2ChatLayout.MODULE)+LocalSideRecords.modules+LocalDogtalkStore.modules
-    val cloudModules get()=ArchiveV2CloudToLocal.supportedModules+ArchiveV2Knowledge.modules+setOf("attachments","appearance","rest_journal",ArchiveV2ChatLayout.MODULE)+LocalSideRecords.modules+LocalDogtalkStore.modules
+    val localModules=modules+ArchiveV2Knowledge.modules+setOf("attachments","appearance","rest_journal","rest_furniture",ArchiveV2ChatLayout.MODULE)+LocalSideRecords.modules+LocalDogtalkStore.modules
+    val cloudModules get()=ArchiveV2CloudToLocal.supportedModules+ArchiveV2Knowledge.modules+setOf("attachments","appearance","rest_journal","rest_furniture",ArchiveV2ChatLayout.MODULE)+LocalSideRecords.modules+LocalDogtalkStore.modules
     private fun describe(bytes:ByteArray):ArchiveV2Object {
         val chunk=ArchiveV2Chunks.CHUNK_BYTES
         val hashes=(bytes.indices step chunk).map { ArchiveV2Chunks.digest(bytes.copyOfRange(it,minOf(it+chunk,bytes.size))) }
@@ -78,6 +78,12 @@ internal object ArchiveV2Local {
                     add(row.module,row.id,row.kind,row.data,media,row.dependencies)
                 }
                 if(applicationId=="com.elementeracoast.app"){
+                    for(room in com.elementeracoast.app.core.model.RestFurniture.rooms){
+                        store.get(com.elementeracoast.app.core.model.RestFurniture.key(room)).takeIf{it.isNotEmpty()}?.let{raw->
+                            val value=com.elementeracoast.app.core.model.RestFurniture.decode(requireNotNull(restCatalog),raw)
+                            add("rest_furniture",room,"rest_furniture",Json.parseToJsonElement(com.elementeracoast.app.core.model.RestFurniture.encode(restCatalog,value)))
+                        }
+                    }
                     LocalRestJournal(store).archive()?.let{add("rest_journal",ArchiveV2Manifests.REST_HOME_ID,"rest_journal",it)}
                     store.get(ArchiveV2Manifests.REST_HOME_ID).takeIf{it.isNotEmpty()}?.let{raw->
                         val catalog=requireNotNull(restCatalog){"居所形象归档需要已验证母版"}
@@ -96,7 +102,7 @@ internal object ArchiveV2Local {
                 }
                 val counts=records.groupingBy { it.module }.eachCount()
                 val manifest=ArchiveV2Manifest("elementera-coast-archive",2,"local",applicationId,payload.getValue("exportedAt").jsonPrimitive.content,
-                    ArchiveV2Manifests.modules.map { ArchiveV2Coverage(it,if(it in localModules&&(it!="appearance"||appearanceRoot!=null||counts[it]!=null)&&(it!="rest_journal"||applicationId=="com.elementeracoast.app"))"partial" else "unavailable",counts[it]?:0) },records,objects.values.toList())
+                    ArchiveV2Manifests.modules.map { ArchiveV2Coverage(it,if(it in localModules&&(it!="appearance"||appearanceRoot!=null||counts[it]!=null)&&(it !in setOf("rest_journal","rest_furniture")||applicationId=="com.elementeracoast.app"))"partial" else "unavailable",counts[it]?:0) },records,objects.values.toList())
                 ArchiveV2Manifests.validate(manifest);writer.finish(manifest);return manifest
             }
         }catch(e:Throwable){output.delete();throw e}
@@ -158,7 +164,7 @@ internal object ArchiveV2Local {
             }
         }else emptyList()
         val extra=selection.intersect(ArchiveV2Knowledge.modules)
-        val base=selection-extra-setOf("attachments","appearance","rest_journal",ArchiveV2ChatLayout.MODULE)-LocalSideRecords.modules-LocalDogtalkStore.modules
+        val base=selection-extra-setOf("attachments","appearance","rest_journal","rest_furniture",ArchiveV2ChatLayout.MODULE)-LocalSideRecords.modules-LocalDogtalkStore.modules
         val layout=ArchiveV2ChatLayout.read(manifest,stage,selection)
         val incomingChatRows=if("chat" in selection)manifest.records.filter{it.module=="chat"}.map{r->
             val raw=Json.parseToJsonElement(stage.verify(objects.getValue(r.recordObject),CoastTransferCodec.MAX_BYTES.toLong()).readBytes().decodeToString(throwOnInvalidSequence=true)).jsonObject
@@ -173,6 +179,13 @@ internal object ArchiveV2Local {
             val raw=Json.parseToJsonElement(stage.verify(objects.getValue(r.recordObject),1800000).readBytes().decodeToString(throwOnInvalidSequence=true)).jsonObject
             require(raw.keys==setOf("kind","data")&&raw["kind"]==JsonPrimitive(module));raw.getValue("data").jsonObject
         }
+        val furnitureRows=if("rest_furniture" in selection)manifest.records.filter{it.module=="rest_furniture"}.map{r->
+            require(manifest.applicationId==applicationId&&applicationId=="com.elementeracoast.app"&&r.dependencies.isEmpty()&&r.mediaObjects.isEmpty())
+            val raw=Json.parseToJsonElement(stage.verify(objects.getValue(r.recordObject),1800000).readText()).jsonObject
+            require(raw.keys==setOf("kind","data")&&raw["kind"]==JsonPrimitive("rest_furniture"))
+            val catalog=requireNotNull(restCatalog);val doc=com.elementeracoast.app.core.model.RestFurniture.decode(catalog,raw.getValue("data").toString())
+            require(doc.id==r.id);doc.id to com.elementeracoast.app.core.model.RestFurniture.encode(catalog,doc)
+        }else emptyList()
         val journal=portableRecord("rest_journal")
         val household=portableRecord("appearance")?.let{v->
             require(v.keys==setOf("id","household")&&v["id"]==JsonPrimitive(ArchiveV2Manifests.REST_HOME_ID))
@@ -247,7 +260,16 @@ internal object ArchiveV2Local {
                 mapOf("appearance" to device.copy(ready=device.ready+shared.ready,existing=device.existing+shared.existing))
             }else emptyMap()
             val journalCounts=if(journal!=null)mapOf("rest_journal" to LocalRestJournal(target).restoreArchive(journal,write))else emptyMap()
-            return LocalRestorePreview(manifest.workspace,report?.counts.orEmpty()+extras+files+sideCounts+dogtalkCounts+appearanceCounts+layoutCounts+journalCounts,report?.unsupportedModules.orEmpty())
+            val furnitureCounts=if("rest_furniture" in selection){
+                var fresh=0;var same=0
+                for((room,encoded) in furnitureRows){
+                    val key=com.elementeracoast.app.core.model.RestFurniture.key(room);val prior=target.get(key).takeIf{it.isNotEmpty()}
+                    require(prior==null||Json.parseToJsonElement(prior)==Json.parseToJsonElement(encoded)){"目标房间已有不同布置；不覆盖。"}
+                    if(prior==null){fresh++;if(write)target.put(key,encoded)}else same++
+                }
+                mapOf("rest_furniture" to LocalRestoreCount(fresh,same,0))
+            }else emptyMap()
+            return LocalRestorePreview(manifest.workspace,report?.counts.orEmpty()+extras+files+sideCounts+dogtalkCounts+appearanceCounts+layoutCounts+journalCounts+furnitureCounts,report?.unsupportedModules.orEmpty())
         }
         return if(confirm)store.atomic{run(it,true)}else store.readConsistent{run(it,false)}
     }
