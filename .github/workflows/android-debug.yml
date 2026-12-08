@@ -173,6 +173,12 @@ jobs:
           if [[ -s "docs/release-notes/${COAST_VERSION_NAME}.md" ]]; then
             notes="$(cat "docs/release-notes/${COAST_VERSION_NAME}.md")"
           fi
+          notes="$notes" "$tag" "$apk" artifact/SHA256SUMS.txt artifact/BUILD_INFO.txt \
+            --target "$GITHUB_SHA" \
+            --title "$title" \
+            --notes "$notes" \
+            --prerelease
+\n\n'"Corresponding Native source and build scripts: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
           bash scripts/ci/assert-release-unused.sh "$tag"
           gh release create "$tag" "$apk" artifact/SHA256SUMS.txt artifact/BUILD_INFO.txt \
             --target "$GITHUB_SHA" \

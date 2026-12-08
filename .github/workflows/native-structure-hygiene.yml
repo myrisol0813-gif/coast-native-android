@@ -23,6 +23,10 @@ jobs:
           test "$(git hash-object app/src/main/res/font/orbit_pixelify.ttf)" = 2d7eb388ee499fbcf3e992723ec409c095640104
           test "$(git hash-object app/src/main/assets/licenses/pixelify_sans_ofl.txt)" = 6aa5bfbae9e8654b83e5fff942b9540830403022
           echo PIXELIFY_ORIGINAL_EVIDENCE_OK
+          test "$(git hash-object app/src/main/assets/licenses/runtime-third-party-notices.txt)" = e2d0372817759a69eb438b076101f712f5f238d8
+          printf '%s  %s\n' 'ecbca538872f6fa2e8271907998c8c7f9a329d93a769c065aa9f15897b44b988' app/src/main/assets/licenses/runtime-third-party-notices.txt | sha256sum -c --status
+          cmp LICENSE app/src/main/assets/licenses/coast-agpl-3.0.txt
+          echo RUNTIME_ORIGINAL_NOTICES_SOURCE_OK components=174 texts=146
 
   source-notices:
     if: contains(github.event.head_commit.message, '[license-evidence]')
