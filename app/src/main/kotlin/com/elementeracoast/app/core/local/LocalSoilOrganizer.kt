@@ -254,14 +254,15 @@ internal object LocalSoilRun {
         put("display_author",row.str("display_author"));put("created_at",now)
     }
     fun validate(p:Prepared,raw:String) { try{parse(p,raw)}catch(_:Exception){throw LocalSoilFailure("整理回包格式不符合约定")} }
-    fun commit(store:LocalPersistence,p:Prepared,raw:String) {
+    fun commit(store:LocalPersistence,p:Prepared,raw:String,wakeClaim:LocalDreamLedger.Claim?=null) {
         val result=try{parse(p,raw)}catch(_:Exception){throw LocalSoilFailure("整理回包格式不符合约定")}
         // Ordinary soil-only replies need one atomic file write, not a clone of all attachments.
         // Candidate updates span several canonical files and use the existing all-or-nothing transaction.
         val multi=result.candidates.values.any { it.isNotEmpty() } || result.portraits.values.any { it.update }
-        try{if(multi)store.atomic { apply(it,p,result) } else store.readConsistent { apply(it,p,result) }}catch(_:Exception){throw LocalSoilFailure("本机保存校验未通过或资料已变化")}
+        try{if(multi)store.atomic { apply(it,p,result,wakeClaim) } else store.readConsistent { apply(it,p,result,wakeClaim) }}catch(_:Exception){throw LocalSoilFailure("本机保存校验未通过或资料已变化")}
     }
-    private fun apply(s:LocalPersistence,p:Prepared,result:Parsed) {
+    private fun apply(s:LocalPersistence,p:Prepared,result:Parsed,wakeClaim:LocalDreamLedger.Claim?) {
+        if(wakeClaim!=null){require(wakeClaim.cid==p.cid&&LocalDreamLedger(s).authorized(wakeClaim));if(result.portraits["self_portrait"]?.update==true&&LocalPortraitStore.mode(p.portraitRoots["self_portrait"])=="autonomous")require(wakeClaim.config.execution?.allowSelfPortraitProposal==true)}
         val soil=LocalSoilStore(s);val rows=soil.read()
         val old=rows.current.singleOrNull { it.str("conversation_id")==p.cid }
         val cache=RemoteCacheStore(s,strictReads=true)

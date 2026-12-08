@@ -444,7 +444,7 @@ internal class LocalDreamExecutor(
                                             put("cost",billed?.let(::JsonPrimitive)?:JsonNull);put("finish_reason",choice?.str("finish_reason").orEmpty())
                                         },clock()))
                                         if(!ok)soilStatus("failed","soil_result_unconfirmed")
-                                        else {checkAuthorization();LocalSoilRun.commit(store,prepared,requireNotNull(response).str("content"));soilStatus("completed")}
+                                        else {checkAuthorization();LocalSoilRun.commit(store,prepared,requireNotNull(response).str("content"),wakeClaim=c);soilStatus("completed")}
                                     }
                                 }
                             }
