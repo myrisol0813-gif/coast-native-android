@@ -1,0 +1,124 @@
+package com.elementeracoast.app.feature.daily.resthome
+
+import android.content.Intent
+import android.os.SystemClock
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import com.elementeracoast.app.core.local.FileLocalPersistence
+import com.elementeracoast.app.core.local.NativeWorkspace
+import com.elementeracoast.app.core.model.RestHomeContract
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Runs only on a fresh CI emulator using the ordinary product UI, not a
+ * validation activity, preseeded household, test edition, or real account. */
+@RunWith(AndroidJUnit4::class)
+class RestHomeWardrobeDeviceTest {
+    @Test fun actualWardrobeSaveReopenCancel(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val context=inst.targetContext
+        assertEquals("com.elementeracoast.app",context.packageName)
+        assertTrue(NativeWorkspace.select(context,true))
+        NativeWorkspace.initialize(context)
+        val art=RestHomeArtwork(context)
+        val store=RestHomeHouseholds.production(context,art.catalog)
+        runBlocking{assertNull("fresh synthetic workspace required; never clear existing data",store.read())}
+        val device=UiDevice.getInstance(inst)
+        fun await(label:String,description:Boolean=false,seconds:Long=90):UiObject2{
+            val end=SystemClock.elapsedRealtime()+seconds*1000
+            while(SystemClock.elapsedRealtime()<end){
+                val found=device.findObject(if(description)By.desc(label)else By.text(label))
+                if(found!=null&&found.visibleBounds.width()>0&&found.visibleBounds.height()>0)return found
+                SystemClock.sleep(200)
+            }
+            error("control_missing: "+label)
+        }
+        fun stateOf(label:String,node:android.view.accessibility.AccessibilityNodeInfo?):String?{
+            if(node==null)return null
+            if(node.contentDescription?.toString()==label)return node.stateDescription?.toString()
+            for(i in 0 until node.childCount)stateOf(label,node.getChild(i))?.let{return it}
+            return null
+        }
+        fun state(label:String,expected:String){
+            val end=SystemClock.elapsedRealtime()+90_000
+            while(SystemClock.elapsedRealtime()<end){
+                if(stateOf(label,inst.uiAutomation.rootInActiveWindow)?.contains(expected)==true)return
+                SystemClock.sleep(200)
+            }
+            error("state_missing: "+label+" "+expected)
+        }
+        fun openHome(){
+            val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+            context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            await("打开侧边栏",true).click()
+            await("海岸日报").click()
+            val end=SystemClock.elapsedRealtime()+30_000
+            while(SystemClock.elapsedRealtime()<end){
+                val card=device.findObjects(By.res("daily_rest_home_entry").clickable(true).enabled(true)).singleOrNull()
+                if(card!=null&&card.visibleBounds.width()>0&&card.visibleBounds.height()>0){card.click();return}
+                val list=device.findObject(By.res("daily_home_list"))
+                if(list!=null){val b=list.visibleBounds;device.swipe(b.centerX(),b.top+b.height()*4/5,b.centerX(),b.top+b.height()/3,20)}
+                SystemClock.sleep(300)
+            }
+            error("rest_home_entry_missing")
+        }
+        fun option(label:String){
+            val end=SystemClock.elapsedRealtime()+30_000
+            while(SystemClock.elapsedRealtime()<end){
+                val panel=await("衣帽间选项",true,5)
+                val b=panel.visibleBounds
+                val target=device.findObject(By.text(label))
+                if(target!=null&&b.contains(target.visibleBounds.centerX(),target.visibleBounds.centerY())){
+                    target.click();return
+                }
+                device.swipe(b.centerX(),b.top+b.height()*4/5,b.centerX(),b.top+b.height()/5,20)
+                SystemClock.sleep(250)
+            }
+            error("wardrobe_option_missing: "+label)
+        }
+        openHome()
+        state("休憩箱状态","household=empty")
+        await("动物形象").click()
+        state("衣帽间预览","ready:wolf:idle")
+        option("复制")
+        option("绑定到模型形象")
+        await("配色").click()
+        option("预设配色：原色")
+        await("金色").click()
+        state("衣帽间预览","palette=gold")
+        await("配饰").click()
+        option("眼镜：无")
+        await("圆框").click()
+        state("衣帽间预览","glasses=round")
+        await("保存形象库").click()
+        state("休憩箱状态","household=saved")
+        state("休憩箱画面 living","actors=1")
+        val saved=runBlocking{requireNotNull(store.read())}
+        assertEquals(1,saved.revision)
+        assertEquals(3,saved.appearances.size)
+        val current=saved.appearances.single{it.id==saved.bindings.getValue("model")}
+        assertEquals("gold",current.palette)
+        assertEquals("round",current.glasses)
+        // Recreate the activity and construct a fresh disk store, then read
+        // via the actual page. No fabricated successful save or UI fixture.
+        openHome()
+        state("休憩箱状态","household=saved")
+        state("休憩箱画面 living","actors=1")
+        val fresh=FileLocalPersistence(File(context.noBackupFilesDir,"coast-local-v1"))
+        assertEquals(saved,RestHomeContract.decode(art.catalog,fresh.get(RestHomeHouseholds.KEY)))
+        await("动物形象").click()
+        state("衣帽间预览","palette=gold")
+        state("衣帽间预览","glasses=round")
+        option("新建")
+        await("取消试装").click()
+        state("休憩箱状态","household=saved")
+        assertEquals(saved,runBlocking{store.read()})
+        assertEquals(saved,RestHomeContract.decode(art.catalog,fresh.get(RestHomeHouseholds.KEY)))
+    }
+}

@@ -82,6 +82,26 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
         currentCoroutineContext().ensureActive()
         Frame(plan,layers,hits,misses,(SystemClock.elapsedRealtimeNanos()-start)/1_000_000,planNanos,paintNanos,queueNanos,timings,retainedBytes())
     }
+    /** Actual pixel-density wardrobe and thumbnail rendering, sharing the
+     * same original renderer and bounded page cache as the room. */
+    suspend fun preview(a:RestHomeContract.Appearance,pose:String,width:Int,height:Int):Bitmap=withContext(Dispatchers.Default){
+        require(width in 1..2048&&height in 1..2048)
+        val visual=a.copy(id="preview",name="preview")
+        val key=Key(art.bodies.getValue(a.bodyId).str("file"),"whole",width,height,visual,pose)
+        renderer.withLock{
+            synchronized(lock){check(!closed);cache.get(key)}?.let{return@withLock it}
+            currentCoroutineContext().ensureActive()
+            val bitmap=NativeRaster.drawDetailed(art.paintAppearance(visual,pose),"whole",width,height).bitmap
+            try{
+                currentCoroutineContext().ensureActive()
+                synchronized(lock){
+                    if(closed)throw CancellationException("rest home cache closed")
+                    cache.put(key,bitmap)
+                }
+            }catch(e:CancellationException){bitmap.recycle();throw e}
+            bitmap
+        }
+    }
     companion object{
         private val renderer=Mutex()
         // Lifetime count only, no retained page, image, ID, or user content.

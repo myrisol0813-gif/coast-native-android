@@ -49,9 +49,18 @@ internal class RestHomeArtwork(context:Context){
         return PaintPlan(room,scene.width,scene.height,layers)
     }
     fun paint(layer:PaintLayer):String{
-        val raw=source(layer.path)
-        val actor=layer.actor?:return raw
-        return RestHomeCreaturePainter.paint(raw,bodies.getValue(actor.appearance.bodyId),definitions.getValue(actor.appearance.bodyId).jsonObject,accessories,actor.appearance,actor.pose)
+        val actor=layer.actor?:return source(layer.path)
+        return paintAppearance(actor.appearance,actor.pose)
+    }
+    fun namedAppearance(bodyId:String,id:String,name:String):RestHomeContract.Appearance{
+        val def=definitions.getValue(bodyId).jsonObject
+        return RestHomeContract.validate(catalog,RestHomeContract.Appearance(id,name,bodyId,catalog.version,
+            def.str("defaultPalette"),def["defaultVariant"]?.jsonPrimitive?.contentOrNull))
+    }
+    fun paintAppearance(a:RestHomeContract.Appearance,pose:String):String{
+        val body=bodies.getValue(a.bodyId)
+        return RestHomeCreaturePainter.paint(source(body.str("file")),body,definitions.getValue(a.bodyId).jsonObject,accessories,
+            RestHomeContract.validate(catalog,a),pose)
     }
 }
 internal fun JsonObject.str(key:String)=getValue(key).jsonPrimitive.content

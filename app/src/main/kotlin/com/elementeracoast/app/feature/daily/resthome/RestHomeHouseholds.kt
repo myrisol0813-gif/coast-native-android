@@ -5,6 +5,7 @@ import com.elementeracoast.app.core.auth.AndroidKeystoreAuthStore
 import com.elementeracoast.app.core.local.LocalPersistence
 import com.elementeracoast.app.core.local.NativeWorkspace
 import com.elementeracoast.app.core.model.RestHomeContract
+import com.elementeracoast.app.core.model.RestHomeEditor
 import com.elementeracoast.app.core.network.CoastApiClient
 import com.elementeracoast.app.core.network.CoastApiException
 import com.elementeracoast.app.core.network.CoastApiErrorKind
@@ -23,7 +24,9 @@ internal class RestHomeHouseholds(private val catalog:RestHomeContract.Catalog,
         if(local!=null)local.readConsistent{p->p.get(KEY).takeIf{it.isNotEmpty()}?.let{RestHomeContract.decode(catalog,it)}}
         else RestHomeContract.decodeReceipt(catalog,requireNotNull(api).getRestHomeAppearance())
     }
-    /** Same validated local storage boundary for the future wardrobe and device test.
+    suspend fun save(editor:RestHomeEditor):RestHomeContract.Household =
+        if(local!=null)saveLocal(editor.baseRevision,editor.document) else editor.commit(requireNotNull(api))
+    /** Same validated local storage boundary for the wardrobe and device test.
      * Does not perform a network call or save a presentation pose. */
     suspend fun saveLocal(expectedRevision:Int,document:RestHomeContract.Household):RestHomeContract.Household=withContext(Dispatchers.IO){
         val p=requireNotNull(local)

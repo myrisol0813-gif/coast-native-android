@@ -21,12 +21,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.elementeracoast.app.core.model.RestHomeContract
+import com.elementeracoast.app.core.model.RestHomeEditor
 import com.elementeracoast.app.feature.daily.resthome.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private data class HomeSession(val art:RestHomeArtwork,val cache:RestHomeRenderCache,val catalogMs:Long)
+private data class WardrobeSession(val art:RestHomeArtwork,val store:RestHomeHouseholds,val editor:RestHomeEditor)
 private data class HomeFrame(val frame:RestHomeRenderCache.Frame,val household:RestHomeContract.Household?)
 
 @Composable
@@ -45,6 +47,8 @@ internal fun PetScreen() {
         onDispose{owner.lifecycle.removeObserver(observer)}
     }
     var room by remember{mutableStateOf("living")}
+    var wardrobe by remember{mutableStateOf<WardrobeSession?>(null)}
+    val editing=wardrobe!=null
     var reload by remember{mutableIntStateOf(0)}
     var retryHousehold by remember{mutableIntStateOf(0)}
     var session by remember{mutableStateOf<HomeSession?>(null)}
@@ -80,8 +84,8 @@ internal fun PetScreen() {
     }
     val active=session
     DisposableEffect(active){onDispose{active?.cache?.close()}}
-    LaunchedEffect(active,retryHousehold,foreground){
-        if(active==null||!foreground)return@LaunchedEffect
+    LaunchedEffect(active,retryHousehold,foreground,editing){
+        if(active==null||!foreground||editing)return@LaunchedEffect
         householdRead=RestHomeReadState.Loading
         val readStart=SystemClock.elapsedRealtime()
         householdRead=RestHomeReadState.load{RestHomeHouseholds.production(context,active.art.catalog).read()}
@@ -91,9 +95,9 @@ internal fun PetScreen() {
         else RestHomeObservation.record(pageId,"none","HOUSEHOLD_DONE","elapsedMs="+householdMs)
     }
     val visibleHousehold=householdRead.documentOrNull
-    LaunchedEffect(active,visibleHousehold,room,width,foreground){
+    LaunchedEffect(active,visibleHousehold,room,width,foreground,editing){
         frame=null
-        if(active==null||width<=0||!foreground)return@LaunchedEffect
+        if(active==null||width<=0||!foreground||editing)return@LaunchedEffect
         renderError=null;renderCategory=null
         val requestRoom=room
         RestHomeObservation.record(pageId,requestRoom,"RENDER_START","width="+width)
@@ -111,12 +115,31 @@ internal fun PetScreen() {
         else "原画暂时无法绘制；没有省略图层或替换形象。"}
         catch(e:LinkageError){renderCategory=RestHomeObservation.category(e);RestHomeObservation.record(pageId,requestRoom,"RENDER_ERROR","category="+renderCategory);renderError="原生绘制库不可用；未使用降质替代。"}
     }
+    wardrobe?.let{draft->
+        RestHomeWardrobe(draft.art,draft.editor,draft.store,foreground,
+            onSaved={saved->householdRead=RestHomeReadState.Ready(saved);wardrobe=null},
+            onCancel={wardrobe=null})
+        return
+    }
     val rooms=listOf("living" to "客厅","study" to "书房","bedroom" to "卧室")
     Column(Modifier.fillMaxSize()){
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             for((id,label) in rooms)FilterChip(selected=room==id,onClick={room=id},label={Text(label)})
             Spacer(Modifier.weight(1f))
             TextButton(onClick={reload++}){Text("刷新")}
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.End){
+            val baseline=householdRead as? RestHomeReadState.Ready
+            TextButton(enabled=active!=null&&baseline!=null,onClick={
+                val art=requireNotNull(active).art
+                val saved=requireNotNull(baseline).document
+                // Defaults exist only in this explicit, unsaved draft.
+                val doc=saved?:RestHomeContract.initial(art.catalog,
+                    art.namedAppearance("wolf",java.util.UUID.randomUUID().toString(),"默认形象"),
+                    art.namedAppearance("cat",java.util.UUID.randomUUID().toString(),"我的形象"))
+                wardrobe=WardrobeSession(art,RestHomeHouseholds.production(context,art.catalog),
+                    RestHomeEditor(art.catalog,doc,saved?.revision?:0))
+            }){Text("动物形象")}
         }
         val dimensions=active?.art?.catalog?.rooms?.get(room)
         val current=frame?.takeIf{it.frame.plan.room==room&&it.household==visibleHousehold}?.frame
