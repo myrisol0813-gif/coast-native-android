@@ -61,6 +61,8 @@ class LocalCoastTransport(private val store: LocalPersistence,
             failure(request,error.status,error.type,error.message)
         } catch (error: LocalCalendarError) {
             failure(request, error.status, error.type, error.message.orEmpty())
+        } catch (error: LocalToolFailure) {
+            failure(request,409,error.code,error.message.orEmpty())
         } catch (error: IllegalArgumentException) {
             failure(request, 400, "local_validation", error.message?.take(240) ?: "本机资料未通过校验。")
         } catch (_: Exception) {

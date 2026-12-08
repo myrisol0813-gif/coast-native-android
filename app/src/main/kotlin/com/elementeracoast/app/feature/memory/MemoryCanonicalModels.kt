@@ -62,7 +62,8 @@ data class GlobalExcerptCandidate(
     val sourceConversationId: String? = null,
     val sourceMessageId: String? = null,
     val sourceModel: String = "",
-    val createdAt: String? = null
+    val createdAt: String? = null,
+    val baseRevision: Int? = null
 )
 
 data class GlobalExcerptRevision(
@@ -75,7 +76,8 @@ data class GlobalExcerptRevision(
     val modelReason: String = "",
     val confirmationMode: String = "",
     val operator: String = "",
-    val createdAt: String? = null
+    val createdAt: String? = null,
+    val sourceModel: String = ""
 )
 
 data class GlobalExcerpt(

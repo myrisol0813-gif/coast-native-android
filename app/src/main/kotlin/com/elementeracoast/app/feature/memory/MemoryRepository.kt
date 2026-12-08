@@ -358,7 +358,8 @@ class DefaultMemoryRepository(
             sourceConversationId = value.sourceConversationId,
             sourceMessageId = value.sourceMessageId,
             sourceModel = value.sourceModel,
-            createdAt = value.createdAt
+            createdAt = value.createdAt,
+            baseRevision = value.baseRevision
         )
 
         fun toGlobalExcerptRevision(value: RemoteGlobalExcerptRevision) = GlobalExcerptRevision(
@@ -371,7 +372,8 @@ class DefaultMemoryRepository(
             modelReason = value.modelReason,
             confirmationMode = value.confirmationMode,
             operator = value.operator,
-            createdAt = value.createdAt
+            createdAt = value.createdAt,
+            sourceModel = value.sourceModel
         )
 
         fun toInstructions(value: RemoteCustomInstructions) = CustomInstructions(

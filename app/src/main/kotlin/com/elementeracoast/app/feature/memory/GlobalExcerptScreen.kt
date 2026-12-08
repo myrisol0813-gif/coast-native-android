@@ -71,6 +71,7 @@ fun GlobalExcerptScreen(
     PortraitScreen(
         document = snapshot.globalExcerpt,
         title = "自我画像",
+        versionedCandidates = true,
         refresh = repository::refreshGlobalExcerpt,
         setAutoOrganize = repository::setGlobalExcerptWriteEnabled,
         clear = repository::clearGlobalExcerpt,
@@ -84,6 +85,7 @@ fun GlobalExcerptScreen(
 private fun PortraitScreen(
     document: GlobalExcerpt,
     title: String,
+    versionedCandidates: Boolean = false,
     refresh: suspend () -> Unit,
     setAutoOrganize: suspend (Boolean) -> Unit,
     clear: suspend (Int) -> Unit,
@@ -249,6 +251,7 @@ private fun PortraitScreen(
                 )
             }
             items(document.candidates, key = { it.id }) { candidate ->
+                val canConfirm = !versionedCandidates || document.writeEnabled && candidate.baseRevision == document.revision
                 val diff = diffPreview(
                     document.body,
                     candidate.proposedBody,
@@ -280,6 +283,7 @@ private fun PortraitScreen(
                             Text(diff.removedText, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
                         Spacer(Modifier.height(12.dp))
+                        if(!canConfirm)Text("写入已关闭或候选基准已失效；原文保留，可驳回后重新生成。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         if (editingCandidateId == candidate.id) {
                             OutlinedTextField(
                                 value = editBody,
@@ -291,7 +295,7 @@ private fun PortraitScreen(
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
-                                    enabled = busyId == null && editBody.isNotBlank(),
+                                    enabled = canConfirm && busyId == null && editBody.isNotBlank(),
                                     onClick = {
                                         runAction(candidate.id, "编辑后的$title 已确认。") {
                                             confirm(candidate.id, editBody)
@@ -304,14 +308,14 @@ private fun PortraitScreen(
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Button(
-                                    enabled = busyId == null,
+                                    enabled = canConfirm && busyId == null,
                                     onClick = {
                                         runAction(candidate.id, "$title 已确认更新。") {
                                             confirm(candidate.id, null)
                                         }
                                     }
                                 ) { Text("确认") }
-                                TextButton(onClick = {
+                                TextButton(enabled = canConfirm && busyId == null, onClick = {
                                     editingCandidateId = candidate.id
                                     editBody = candidate.proposedBody
                                 }) { Text("编辑后确认") }
@@ -372,6 +376,7 @@ private fun PortraitScreen(
                                         listOf(
                                             revision.confirmationMode.ifBlank { "confirm" },
                                             revision.operator.ifBlank { "user" },
+                                            revision.sourceModel,
                                             revision.sourceConversationId.orEmpty()
                                         ).filter(String::isNotBlank).joinToString(" · "),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,

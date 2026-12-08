@@ -13,28 +13,32 @@ internal class LocalPortraitStore(private val store:LocalPersistence) {
         val raw=store.get(key(module));if(raw.isEmpty())return null
         val v=Json.parseToJsonElement(raw).jsonObject
         require(v.keys==setOf("root","candidates","revisions"))
-        return Document(v.getValue("root").jsonObject,v.getValue("candidates").jsonArray.map{it.jsonObject},v.getValue("revisions").jsonArray.map{it.jsonObject}).also(::validate)
+        return Document(v.getValue("root").jsonObject,v.getValue("candidates").jsonArray.map{it.jsonObject},v.getValue("revisions").jsonArray.map{it.jsonObject}).let{normalize(module,it).also{d->validate(d,module)}}
     }
-    fun write(module:String,d:Document){
-        validate(d)
-        store.put(key(module),buildJsonObject{put("root",d.root);put("candidates",JsonArray(d.candidates));put("revisions",JsonArray(d.revisions))}.toString())
-        require(read(module)==d)
+    fun write(module:String,d:Document)=store.readConsistent {
+        val normalized=normalize(module,d)
+        validate(normalized,module)
+        store.put(key(module),buildJsonObject{put("root",normalized.root);put("candidates",JsonArray(normalized.candidates));put("revisions",JsonArray(normalized.revisions))}.toString())
+        require(read(module)==normalized)
     }
     private fun blank(now:Long)=Document(buildJsonObject{put("id","global");put("body","");put("write_enabled",1);put("revision",1);put("created_at",now);put("updated_at",now)},emptyList(),emptyList())
-    fun propose(module:String,body:String,kind:String,reason:String,cid:String,turn:String?,model:String,candidateId:String?=null):String{
+    fun propose(module:String,body:String,kind:String,reason:String,cid:String,turn:String?,model:String,candidateId:String?=null,expectedRevision:Int?=null):String=store.readConsistent {
         val now=System.currentTimeMillis();val d=read(module)?:blank(now)
         if(d.root.getValue("write_enabled").jsonPrimitive.int!=1)throw LocalToolFailure("permission_revoked","该画像写入开关已关闭。")
+        val base=d.root.getValue("revision").jsonPrimitive.int
+        if(module=="self_portrait"&&expectedRevision!=null&&expectedRevision!=base)throw LocalToolFailure("global_excerpt_revision_conflict","自我画像已更新，请重新生成候选。")
         require(body.isNotBlank()&&body.length<=10000&&reason.isNotBlank()&&reason.length<=4000&&kind in setOf("append","rewrite","refine"))
         if(d.root.str("body").length>10000)throw LocalToolFailure("portrait_too_large","正式画像超过本机单次工具容量，不能用不完整正文覆盖。")
         if(body==d.root.str("body"))throw LocalToolFailure("unchanged","候选与正式正文相同，无需新增。")
-        if(candidateId==null)d.candidates.firstOrNull{it.str("proposed_body")==body}?.let{return it.str("id")}
+        if(candidateId==null)d.candidates.firstOrNull{it.str("proposed_body")==body&&(module!="self_portrait"||it["base_revision"]?.jsonPrimitive?.intOrNull==base)}?.let{return@readConsistent it.str("id")}
         val id=candidateId?:UUID.randomUUID().toString()
-        d.candidates.firstOrNull{it.str("id")==id}?.let{require(it.str("proposed_body")==body&&it.str("reason")==reason);return id}
+        d.candidates.firstOrNull{it.str("id")==id}?.let{require(it.str("proposed_body")==body&&it.str("reason")==reason);return@readConsistent id}
         write(module,d.copy(candidates=d.candidates+buildJsonObject{
             put("id",id);put("proposed_body",body);put("change_kind",kind);put("reason",reason)
             put("source_conversation_id",cid);put("source_message_id",turn?.let(::JsonPrimitive)?:JsonNull);put("source_model",model.take(200));put("created_at",now)
+            if(module=="self_portrait")put("base_revision",base)
         }))
-        return id
+        id
     }
     fun body(module:String)=read(module)?.root?.str("body").orEmpty()
     fun response(module:String):JsonObject{
@@ -46,7 +50,7 @@ internal class LocalPortraitStore(private val store:LocalPersistence) {
             put("revisions",JsonArray(d?.revisions.orEmpty().sortedByDescending{it.getValue("revision").jsonPrimitive.int}.map(::wire)))
         }
     }
-    fun patch(module:String,request:JsonObject):JsonObject{
+    fun patch(module:String,request:JsonObject):JsonObject=store.readConsistent {
         val now=System.currentTimeMillis();val d=read(module)?:blank(now)
         val next=if(request.keys==setOf("write_enabled")){
             val enabled=request.getValue("write_enabled").jsonPrimitive.boolean
@@ -54,30 +58,35 @@ internal class LocalPortraitStore(private val store:LocalPersistence) {
         }else{
             require(request.keys==setOf("action","expected_revision")&&request.str("action")=="clear")
             require(request.getValue("expected_revision").jsonPrimitive.int==d.root.getValue("revision").jsonPrimitive.int){"画像已更新，请刷新后确认。"}
-            if(d.root.str("body").isEmpty())return response(module)
-            revised(d,"","clear","user","用户主动清空正式正文",null,now)
+            if(d.root.str("body").isEmpty())return@readConsistent response(module)
+            revised(module,d,"","clear","user","用户主动清空正式正文",null,now)
         }
-        write(module,next);return response(module)
+        write(module,next);response(module)
     }
-    fun confirm(module:String,id:String,request:RemoteGlobalExcerptConfirmRequest):JsonObject{
+    fun confirm(module:String,id:String,request:RemoteGlobalExcerptConfirmRequest):JsonObject=store.readConsistent {
         require(request.action=="confirm"&&request.operator.length<=40)
         val d=requireNotNull(read(module));val c=requireNotNull(d.candidates.find{it.str("id")==id}){"候选不存在。"}
+        if(module=="self_portrait"){
+            if(d.root.getValue("write_enabled").jsonPrimitive.int!=1)throw LocalToolFailure("global_excerpt_read_only","自我画像写入开关已关闭。")
+            if(c["base_revision"]?.jsonPrimitive?.intOrNull!=d.root.getValue("revision").jsonPrimitive.int)throw LocalToolFailure("global_excerpt_revision_conflict","候选基准已失效，请重新生成。")
+        }
         val after=(request.editedBody?:c.str("proposed_body")).trim();require(after.isNotEmpty()&&after.length<=240000)
-        val next=revised(d,after,if(request.editedBody==null)"confirm" else "edited_confirm",request.operator,c.str("reason"),c,System.currentTimeMillis())
-        write(module,next.copy(candidates=next.candidates.filterNot{it.str("id")==id}));return response(module)
+        val next=revised(module,d,after,if(request.editedBody==null)"confirm" else "edited_confirm",if(module=="self_portrait")"user" else request.operator,c.str("reason"),c,System.currentTimeMillis())
+        write(module,next.copy(candidates=next.candidates.filterNot{it.str("id")==id}));response(module)
     }
-    fun discard(module:String,id:String):Boolean{
-        val d=read(module)?:return false
+    fun discard(module:String,id:String):Boolean=store.readConsistent {
+        val d=read(module)?:return@readConsistent false
         val kept=d.candidates.filterNot{it.str("id")==id}
-        if(kept.size==d.candidates.size)return false
-        write(module,d.copy(candidates=kept));return true
+        if(kept.size==d.candidates.size)return@readConsistent false
+        write(module,d.copy(candidates=kept));true
     }
-    private fun revised(d:Document,body:String,mode:String,operator:String,reason:String,c:JsonObject?,now:Long):Document{
+    private fun revised(module:String,d:Document,body:String,mode:String,operator:String,reason:String,c:JsonObject?,now:Long):Document{
         val revision=Math.addExact(d.root.getValue("revision").jsonPrimitive.int,1)
         val r=buildJsonObject{
             put("id",UUID.randomUUID().toString());put("revision",revision);put("before_body",d.root.str("body"));put("after_body",body)
             for(k in listOf("source_conversation_id","source_message_id"))put(k,c?.get(k)?:JsonNull)
             put("model_reason",reason);put("confirmation_mode",mode);put("operator",operator);put("created_at",now)
+            if(module=="self_portrait")put("source_model",c?.get("source_model")?:JsonPrimitive(""))
         }
         return d.copy(root=JsonObject(d.root+mapOf("body" to JsonPrimitive(body),"revision" to JsonPrimitive(revision),"updated_at" to JsonPrimitive(now))),revisions=d.revisions+r)
     }
@@ -93,7 +102,14 @@ internal class LocalPortraitStore(private val store:LocalPersistence) {
             "write_enabled"->JsonPrimitive(x.jsonPrimitive.int==1)
             else->x
         }})
-        fun validate(d:Document){
+        // Normalize old self-portrait archives without fabricating the revision seen by a model.
+        fun normalize(module:String,d:Document):Document {
+            if(module!="self_portrait")return d
+            return d.copy(
+                candidates=d.candidates.map{if(it.keys==candidateKeys)JsonObject(it+("base_revision" to JsonNull))else it},
+                revisions=d.revisions.map{if(it.keys==revisionKeys)JsonObject(it+("source_model" to JsonPrimitive("")))else it})
+        }
+        fun validate(d:Document,module:String?=null){
             fun text(v:JsonObject,k:String,n:Int){require(v.str(k).length<=n)}
             fun num(v:JsonObject,k:String):Long{val x=v.getValue(k).jsonPrimitive;require(!x.isString&&x.long>=0);return x.long}
             fun common(v:JsonObject){require(safeId.matches(v.str("id")));num(v,"created_at")}
@@ -101,11 +117,11 @@ internal class LocalPortraitStore(private val store:LocalPersistence) {
             val r=d.root;require(r.keys==rootKeys&&r.str("id")=="global");common(r);text(r,"body",240000);num(r,"updated_at")
             require(num(r,"write_enabled") in 0L..1L);val rev=num(r,"revision");require(rev in 1..Int.MAX_VALUE.toLong())
             require(d.candidates.map{it.str("id")}.distinct().size==d.candidates.size&&d.revisions.map{it.str("id")}.distinct().size==d.revisions.size)
-            for(c in d.candidates){require(c.keys==candidateKeys);common(c);source(c);text(c,"proposed_body",240000);require(c.str("proposed_body").isNotBlank());text(c,"change_kind",40);text(c,"reason",4000);text(c,"source_model",200)}
+            for(c in d.candidates){require(c.keys==candidateKeys&&module!="self_portrait"||c.keys==candidateKeys+"base_revision"&&module!="user_portrait");if("base_revision" in c&&c["base_revision"]!=JsonNull)require(num(c,"base_revision") in 1L..rev);common(c);source(c);text(c,"proposed_body",240000);require(c.str("proposed_body").isNotBlank());text(c,"change_kind",40);text(c,"reason",4000);text(c,"source_model",200)}
             val history=d.revisions.sortedBy{num(it,"revision")}
             require(history.size.toLong()==rev-1){"画像修订史不完整。"}
             for((i,h) in history.withIndex()){
-                require(h.keys==revisionKeys);common(h);source(h);require(num(h,"revision")==i+2L)
+                require(h.keys==revisionKeys&&module!="self_portrait"||h.keys==revisionKeys+"source_model"&&module!="user_portrait");if("source_model" in h)text(h,"source_model",200);common(h);source(h);require(num(h,"revision")==i+2L)
                 text(h,"before_body",240000);text(h,"after_body",240000);text(h,"model_reason",4000);text(h,"operator",40)
                 require(h.str("confirmation_mode") in setOf("confirm","edited_confirm","clear"))
                 require(i==0||h.str("before_body")==history[i-1].str("after_body")){"画像修订链断裂。"}

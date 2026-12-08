@@ -10,7 +10,7 @@ internal class LocalToolFailure(val code:String,message:String):IllegalArgumentE
 
 /** Model writes use canonical local stores and retain their source; never impersonate the owner. */
 internal class LocalToolWrites(private val s:LocalPersistence,private val cid:String,private val turn:String?,
-    private val model:String,private val auditId:String) {
+    private val model:String,private val auditId:String,private val excerptRevision:Int?=null) {
     private val cache=RemoteCacheStore(s,strictReads=true)
     private val room=cache.conversations().first{it.id==cid}.roomType
     private val label=model.take(120)
@@ -127,7 +127,7 @@ internal class LocalToolWrites(private val s:LocalPersistence,private val cid:St
                 if(kind !in setOf("append","rewrite","refine"))throw LocalToolFailure("invalid_arguments","请选择 append、rewrite 或 refine。")
                 if(LocalSoilStore(s).current(cid)?.get("auto_refresh_enabled")?.jsonPrimitive?.int!=1)
                     throw LocalToolFailure("permission_revoked","当前窗口未开启自动整理。")
-                val candidate=LocalPortraitStore(s).propose(if(name=="user_portrait_propose")"user_portrait" else "self_portrait",body,kind,reason,cid,turn,label,if(turn==null)"portrait_dream_"+auditId.removePrefix("dream:").replace(':','_')else null)
+                val candidate=LocalPortraitStore(s).propose(if(name=="user_portrait_propose")"user_portrait" else "self_portrait",body,kind,reason,cid,turn,label,if(turn==null)"portrait_dream_"+auditId.removePrefix("dream:").replace(':','_')else null,if(name=="global_excerpt_propose")excerptRevision else null)
                 result(candidate)
             }
             "memory_write_candidate"->{

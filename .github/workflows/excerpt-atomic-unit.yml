@@ -1,0 +1,23 @@
+name: Excerpt transaction unit tests
+on:
+  push:
+    branches: [validation/excerpt-atomic]
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Run existing Native debug unit tests (synthetic data, no signing or publication)
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
