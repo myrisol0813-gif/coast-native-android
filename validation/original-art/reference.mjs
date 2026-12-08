@@ -48,7 +48,7 @@ try{
       const img=new Image();const url=URL.createObjectURL(new Blob([raw],{type:'image/svg+xml'}));
       try{img.src=url;await img.decode();const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);return c}finally{URL.revokeObjectURL(url)}
     }
-    let unfiltered=null;
+    let unfiltered=null,overlayDirect=null,overlayStats=null;
     for(const layer of scene.paint){
       const input=layer.role?creatureSvg(sources[layer.asset.path],{id:layer.body.id,config:layer.body.rig},defs.bodies,accessories,layer.appearance,layer.pose,{reducedMotion:true}):sources[layer.asset.path];
       const part=layer.role?'whole':layer.part;
@@ -63,9 +63,32 @@ try{
         for(const style of svg.querySelectorAll('style'))style.textContent=style.textContent.replace(/filter\s*:[^;}]+;?/g,'');
         unfiltered=(await image(new XMLSerializer().serializeToString(svg),width,height)).toDataURL('image/png').split(',')[1];
       }
+      if(layer.id==='overlay'){
+        if(layer.asset.path!==room.overlay||input!==sources[room.overlay]||part!=='whole'||x!==0||y!==0||width!==720||height!==684)throw Error('overlay source/coordinates mismatch');
+        const doc=new DOMParser().parseFromString(reference,'image/svg+xml'),svg=doc.documentElement;
+        const natural=new Image(),url=URL.createObjectURL(new Blob([reference],{type:'image/svg+xml'}));natural.src=url;await natural.decode();
+        const naturalSize=natural.naturalWidth+'x'+natural.naturalHeight;URL.revokeObjectURL(url);
+        svg.setAttribute('width',width);svg.setAttribute('height',height);
+        const explicit=await image(new XMLSerializer().serializeToString(svg),width,height);
+        const direct=document.createElement('canvas');direct.width=width;direct.height=height;
+        const dc=direct.getContext('2d'),box=svg.getAttribute('viewBox').split(/\s+/).map(Number);
+        dc.scale(width/box[2],height/box[3]);dc.translate(-box[0],-box[1]);
+        const dots=[...svg.querySelectorAll('circle')];if(dots.length!==6)throw Error('overlay expected six original circles');
+        for(const dot of dots){
+          const fill=dot.closest('[fill]')?.getAttribute('fill');if(!/^#[a-f0-9]{6}$/i.test(fill))throw Error('unsupported original circle fill');
+          dc.fillStyle=fill;dc.beginPath();dc.arc(...['cx','cy','r'].map(k=>Number(dot.getAttribute(k))),0,2*Math.PI);dc.fill();
+        }
+        const rgba=canvas=>canvas.getContext('2d').getImageData(0,0,width,height).data;
+        const baseline=rgba(c),ex=rgba(explicit),arcs=rgba(direct);
+        let explicitDiff=0,directDiff=0,active=0,mass=0;
+        for(let i=0;i<baseline.length;i++){if(baseline[i]!==ex[i])explicitDiff++;if(baseline[i]!==arcs[i])directDiff++;if(i%4===3){if(baseline[i]>=8)active++;mass+=baseline[i];}}
+        if(explicitDiff||directDiff)throw Error('overlay independent browser reference differs: explicit='+explicitDiff+' direct='+directDiff);
+        overlayStats={naturalSize,explicitDiff,directDiff,active,mass,dots:dots.length};
+        overlayDirect=direct.toDataURL('image/png').split(',')[1];
+      }
       layers.push({id:layer.id,part,x,y,w,h,width,height,input,png:c.toDataURL('image/png').split(',')[1]});
     }
-    return {layers,unfiltered,room:canvas.toDataURL('image/png').split(',')[1]};
+    return {layers,unfiltered,overlayDirect,overlayStats,room:canvas.toDataURL('image/png').split(',')[1]};
   },{sources,room,bodies,defs,version:lock.masterCommit});
   assert.equal(result.layers.filter(l=>l.id.startsWith('actor:')).length,2);
   assert.equal(result.layers.length,8);
@@ -75,6 +98,9 @@ try{
     await writeFile(resolve(output,i+'.svg'),input);await writeFile(resolve(output,i+'.png'),Buffer.from(png,'base64'));manifest.layers.push(layer);
   }
   await writeFile(resolve(output,'room.png'),Buffer.from(result.room,'base64'));await writeFile(resolve(output,'unfiltered.png'),Buffer.from(result.unfiltered,'base64'));
+  assert.ok(result.overlayDirect&&result.overlayStats);
+  await writeFile(resolve(output,'overlay-direct.png'),Buffer.from(result.overlayDirect,'base64'));
+  console.log('ORIGINAL_ART_OVERLAY_BROWSER '+JSON.stringify(result.overlayStats));
   await writeFile(resolve(output,'manifest.json'),JSON.stringify(manifest));
   console.log('ORIGINAL_ART_BROWSER_REFERENCE chrome='+browser.version()+' dimensions=720x684 layers='+result.layers.length+' originalBlobs='+Object.keys(lock.assets).length+' referenceSourceBlobs='+Object.keys(lock.webReference).length+' no external screenshot upload');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}

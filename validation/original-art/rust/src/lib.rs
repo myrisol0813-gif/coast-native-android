@@ -79,7 +79,6 @@ macro_rules! engine {
         }
     }
 }
-engine!(baseline,resvg_old);
 engine!(candidate,resvg_new);
 
 /// Select explicitly; never fall back to the other engine or omit an effect.
@@ -87,7 +86,6 @@ pub fn render(input:&[u8],w:u32,h:u32,version:i32)->Result<Vec<u8>,Failure>{
     install_hook();clear_site();
     validate(input,w,h)?;
     match version{
-        45=>baseline::render(input,w,h),
         50=>candidate::render(input,w,h),
         _=>Err("ENGINE_UNKNOWN"),
     }

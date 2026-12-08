@@ -58,7 +58,7 @@ class OriginalArtDeviceTest {
         val first=list.getJSONObject(0)
         val firstRaw=bytes("0.svg").decodeToString()
         val probe=bytes("probe.svg").decodeToString()
-        for(engine in listOf(NativeRaster.BASELINE,NativeRaster.CANDIDATE)){
+        for(engine in listOf(NativeRaster.CANDIDATE)){
             val simple=NativeRaster.diagnostic(probe,"whole",64,64,"raw",engine)
             receipt("ORIGINAL_ART_ENGINE_PROBE platform=android engine="+engine+" case=normal result="+simple+" site="+NativeRaster.safeSite())
             for(mode in listOf("legacy","raw","prepared")){
@@ -70,20 +70,62 @@ class OriginalArtDeviceTest {
         val probeBitmap=NativeRaster.draw(probe,"whole",64,64)
         assertEquals(Color.rgb(0x25,0x8a,0xa2),probeBitmap.getPixel(32,32))
         probeBitmap.recycle()
-        receipt("ORIGINAL_ART_ENGINE_SELECTED engine=50 reason=explicit_candidate_no_fallback")
+        receipt("ORIGINAL_ART_ENGINE_SELECTED engine=50 reason=fixed_full_svg_backend")
+        val overlayIndex=list.length()-1
+        assertEquals("overlay",list.getJSONObject(overlayIndex).getString("id"))
+        val overlaySource=bytes(overlayIndex.toString()+".svg").decodeToString()
+        val overlayMeta=list.getJSONObject(overlayIndex)
+        assertEquals("whole",overlayMeta.getString("part"))
+        assertEquals(720,overlayMeta.getInt("width"));assertEquals(684,overlayMeta.getInt("height"))
+        val plan=requireNotNull(NativeRaster.circlePlan(overlaySource,"whole",720,684))
+        assertEquals(6,plan.dots.size)
+        assertEquals(1.8,plan.scale,1e-9)
+        // The narrow path must never consume an effect it cannot implement.
+        for(attribute in listOf("opacity=\".5\"","transform=\"translate(1 1)\"","filter=\"url(#x)\"","stroke=\"#112233\"","display=\"none\"")){
+            val altered=overlaySource.replaceFirst("<circle ","<circle "+attribute+" ")
+            assertNull("unsupported primitive attribute must use full SVG backend",NativeRaster.circlePlan(altered,"whole",720,684))
+        }
+        val overlayExpected=bitmap(overlayIndex.toString()+".png")
+        val directReference=bitmap("overlay-direct.png")
+        val browserParity=difference(directReference,overlayExpected)
+        assertEquals("browser SVG versus direct circles",0.0,browserParity.alphaMae,0.0)
+        assertEquals("browser direct white-composited RGB",0.0,browserParity.mae,0.0)
+        directReference.recycle()
+        val oldOverlay=NativeRaster.resvgControl(overlaySource,"whole",720,684)
+        val nativeOverlay=plan.draw()
+        val resvgDelta=difference(oldOverlay,overlayExpected)
+        val circleDelta=difference(nativeOverlay,overlayExpected)
+        receipt("ORIGINAL_ART_OVERLAY_DIAG browserDirectAlphaMae="+browserParity.alphaMae+" resvgMae="+resvgDelta.mae+" resvgHigh="+resvgDelta.high+" resvgAlphaMae="+resvgDelta.alphaMae+" canvasMae="+circleDelta.mae+" canvasHigh="+circleDelta.high+" canvasAlphaMae="+circleDelta.alphaMae+" foreground="+circleDelta.count)
+        fun alphaStats(b:Bitmap,dot:StaticCircleScene.Dot):String{
+            val cx=(dot.cx-plan.x)*plan.scale;val cy=(dot.cy-plan.y)*plan.scale;val radius=dot.r*plan.scale
+            val x0=kotlin.math.floor(cx-radius-2).toInt().coerceAtLeast(0);val x1=kotlin.math.ceil(cx+radius+2).toInt().coerceAtMost(b.width-1)
+            val y0=kotlin.math.floor(cy-radius-2).toInt().coerceAtLeast(0);val y1=kotlin.math.ceil(cy+radius+2).toInt().coerceAtMost(b.height-1)
+            var mass=0L;var count=0;var mx=0.0;var my=0.0
+            for(y in y0..y1)for(x in x0..x1){
+                val a=Color.alpha(b.getPixel(x,y));mass+=a;if(a>=8)count++
+                mx+=(x+.5)*a;my+=(y+.5)*a
+            }
+            return "mass="+mass+",count="+count+",dx="+(if(mass>0)mx/mass-cx else Double.NaN)+",dy="+(if(mass>0)my/mass-cy else Double.NaN)
+        }
+        for((i,dot) in plan.dots.withIndex()){
+            receipt("ORIGINAL_ART_OVERLAY_DOT index="+i+" browser="+alphaStats(overlayExpected,dot)+" resvg="+alphaStats(oldOverlay,dot)+" canvas="+alphaStats(nativeOverlay,dot))
+        }
+        overlayExpected.recycle();oldOverlay.recycle();nativeOverlay.recycle()
         for(i in 0 until list.length()){
             val item=list.getJSONObject(i);val id=item.getString("id");val w=item.getInt("width");val h=item.getInt("height")
             val raw=bytes(i.toString()+".svg").decodeToString();val part=item.getString("part")
             val start=SystemClock.elapsedRealtimeNanos()
             receipt("ORIGINAL_ART_BEGIN id="+id+" part="+part+" px="+w+"x"+h)
-            val actual=try{NativeRaster.draw(raw,part,w,h)}catch(e:Exception){
+            val rendered=try{NativeRaster.drawDetailed(raw,part,w,h)}catch(e:Exception){
                 val category=e.message?.takeIf{Regex("[A-Z][A-Z0-9_]{2,64}").matches(it)}?:"RASTER_"+e.javaClass.simpleName
                 receipt("ORIGINAL_ART_FAILURE id="+id+" part="+part+" category="+category+" site="+NativeRaster.safeSite())
                 throw AssertionError("original art raster failed: "+id+"/"+part+" "+category)
             }
+            val actual=rendered.bitmap
+            assertEquals("expected backend for "+id,if(id=="overlay")"android-skia-circle" else "resvg-0.50.0",rendered.backend)
             val elapsed=(SystemClock.elapsedRealtimeNanos()-start)/1e6;timings.add(elapsed)
             val expected=bitmap(i.toString()+".png");val delta=difference(actual,expected)
-            receipt("ORIGINAL_ART_LAYER id="+id+" part="+part+" px="+w+"x"+h+" mae="+delta.mae+" high="+delta.high+" alphaMae="+delta.alphaMae+" foreground="+delta.count+" rasterMs="+elapsed)
+            receipt("ORIGINAL_ART_LAYER id="+id+" part="+part+" px="+w+"x"+h+" mae="+delta.mae+" high="+delta.high+" alphaMae="+delta.alphaMae+" foreground="+delta.count+" rasterMs="+elapsed+" backend="+rendered.backend)
             if(delta.mae>8.0||delta.high>.10||delta.alphaMae>8.0)failures.add(id+"/"+part)
             if(i==0){
                 val noFilter=try{NativeRaster.draw(raw,part,w,h,false)}catch(e:Exception){
@@ -115,7 +157,7 @@ class OriginalArtDeviceTest {
             fun p95(values:List<Double>):Double{val s=values.sorted();return s[(ceil(s.size*.95).toInt()-1).coerceIn(0,s.lastIndex)]}
             val mem=Debug.MemoryInfo().also{Debug.getMemoryInfo(it)}
             assertTrue("actual Compose redraw frame metrics",frames.size>=10)
-            receipt("ORIGINAL_ART_PERF api="+Build.VERSION.SDK_INT+" model="+Build.MODEL+" abi="+Build.SUPPORTED_ABIS.joinToString(",")+" density="+inst.targetContext.resources.displayMetrics.densityDpi+" rasterTotalMs="+timings.sum()+" rasterP95Ms="+p95(timings)+" redrawFrames="+frames.size+" totalP95Ms="+p95(frames.map{it.first/1e6})+" drawP95Ms="+p95(frames.map{it.second/1e6})+" over16_7="+frames.count{it.first>16_700_000}+" pssKb="+mem.totalPss+" staticStressRedraw=true animation=NOT_MEASURED energy=NOT_MEASURED")
+            receipt("ORIGINAL_ART_PERF api="+Build.VERSION.SDK_INT+" model="+Build.MODEL+" abi="+Build.SUPPORTED_ABIS.joinToString(",")+" density="+inst.targetContext.resources.displayMetrics.densityDpi+" rasterTotalMs="+timings.sum()+" rasterP95Ms="+p95(timings)+" redrawFrames="+frames.size+" totalP95Ms="+p95(frames.map{it.first/1e6})+" drawP95Ms="+p95(frames.map{it.second/1e6})+" over16_7="+frames.count{it.first>16_700_000}+" pssKb="+mem.totalPss+" firstFullPassAfterProbes=true staticStressRedraw=true animation=NOT_MEASURED energy=NOT_MEASURED")
             assertTrue("reference comparison failures: "+failures.joinToString(),failures.isEmpty())
             receipt("ORIGINAL_ART_SLICE_OK living subset, native raster, Compose pixels, browser reference; not product route or physical device")
         }finally{inst.runOnMainSync{activity.finish()}}

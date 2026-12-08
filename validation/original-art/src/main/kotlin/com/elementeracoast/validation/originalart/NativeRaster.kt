@@ -19,15 +19,28 @@ internal object NativeRaster {
     init { System.loadLibrary("coast_original_art") }
     private external fun renderPng(input:ByteArray,width:Int,height:Int,engine:Int):ByteArray
     external fun lastPanicSite():String
-    const val BASELINE=45
     const val CANDIDATE=50
     fun safeSite():String=lastPanicSite().takeIf{Regex("[A-Za-z0-9_./:-]{1,190}").matches(it)}?:"none"
-    fun draw(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Bitmap {
-        val prepared=try { prepare(source,part,width,height,filters) }
+    data class Rendered(val bitmap:Bitmap,val backend:String)
+    private fun checkedDocument(source:String,part:String,width:Int,height:Int,filters:Boolean):Document =
+        try{prepareDocument(source,part,width,height,filters)}
         catch(e:Exception){throw IllegalArgumentException("PREPARE_"+e.javaClass.simpleName)}
-        val png=renderPng(prepared.encodeToByteArray(),width,height,CANDIDATE)
+    private fun resvg(doc:Document,width:Int,height:Int):Bitmap{
+        val png=renderPng(serializeSvg(doc).encodeToByteArray(),width,height,CANDIDATE)
         return requireNotNull(BitmapFactory.decodeByteArray(png,0,png.size)){"ANDROID_PNG_DECODE"}
     }
+    fun drawDetailed(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Rendered{
+        val doc=checkedDocument(source,part,width,height,filters)
+        val primitive=StaticCircleScene.read(doc,width,height)
+        return if(primitive!=null)Rendered(primitive.draw(),"android-skia-circle")
+        else Rendered(resvg(doc,width,height),"resvg-0.50.0")
+    }
+    fun draw(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Bitmap =
+        drawDetailed(source,part,width,height,filters).bitmap
+    fun resvgControl(source:String,part:String,width:Int,height:Int):Bitmap =
+        resvg(checkedDocument(source,part,width,height,true),width,height)
+    fun circlePlan(source:String,part:String,width:Int,height:Int):StaticCircleScene.Plan? =
+        StaticCircleScene.read(checkedDocument(source,part,width,height,true),width,height)
     /** Isolated comparison of the former transformer and original source on the same device.
      * Return only allowlisted stage codes; never XML or exception details. */
     fun diagnostic(source:String,part:String,width:Int,height:Int,mode:String,engine:Int):String {
