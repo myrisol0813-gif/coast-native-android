@@ -291,6 +291,17 @@ class CoastApiClient(
         return jsonRequest(Request.Builder().url(config.url("/api/chat/profile")).put(jsonBody(payload)).build(), RemoteProfileResponse.serializer()).profile
     }
 
+    // Shared owner document only. The public APK has no bundled private catalogue;
+    // callers must supply a validated catalogue before editing or painting it.
+    internal suspend fun getRestHomeAppearance(): JsonObject {
+        require(config.localTransport==null){"本机模式不访问在线形象库。"}
+        return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/appearance")).get().build()).jsonObject
+    }
+    internal suspend fun putRestHomeAppearance(expectedRevision:Int,household:JsonObject):JsonObject {
+        require(config.localTransport==null){"本机模式不访问在线形象库。"}
+        val payload=buildJsonObject{put("expected_revision",expectedRevision);put("household",household)}
+        return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/appearance")).put(jsonBody(payload.toString())).build()).jsonObject
+    }
     suspend fun getDailyProfile(): RemoteDailyProfile =
         jsonRequest(Request.Builder().url(config.url("/api/daily/profile")).get().build(), RemoteDailyProfileResponse.serializer()).profile
 

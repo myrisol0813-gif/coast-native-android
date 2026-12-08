@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ArchiveV2ManifestTest {
+    @Test fun sharedAppearanceSelectionNeverUploadsDeviceAppearance(){
+        fun obj(n:Int):ArchiveV2Object{val bytes=byteArrayOf(n.toByte());val chunks=listOf(ArchiveV2Chunks.digest(bytes));return ArchiveV2Object(1,chunks,ArchiveV2Chunks.fingerprint(1,chunks))}
+        val a=obj(1);val b=obj(2);val rows=listOf(ArchiveV2Record("appearance",ArchiveV2Manifests.REST_HOME_ID,a.objectSha256,emptyList(),emptyList()),ArchiveV2Record("appearance","native-appearance",b.objectSha256,emptyList(),emptyList()))
+        val m=ArchiveV2Manifest("elementera-coast-archive",2,"local","com.elementeracoast.app","2026-01-01T00:00:00Z",ArchiveV2Manifests.modules.map{ArchiveV2Coverage(it,if(it=="appearance")"partial" else "unavailable",if(it=="appearance")2 else 0)},rows,listOf(a,b))
+        val selected=ArchiveV2Manifests.forRestore(m,"appearance",ArchiveV2Manifests.REST_HOME_ID)
+        assertEquals(listOf(rows[0]),selected.records);assertEquals(listOf(a),selected.objects)
+        assertTrue(runCatching{ArchiveV2Manifests.forRestore(m,"appearance","native-appearance")}.isFailure)
+        assertTrue(runCatching{ArchiveV2Manifests.forRestore(m.copy(applicationId="com.elementeracoast.source"),"appearance",ArchiveV2Manifests.REST_HOME_ID)}.isFailure)
+    }
     @Test fun checksCoverageAndReferences() {
         val data=byteArrayOf(1,2,3)
         val chunks=listOf(ArchiveV2Chunks.digest(data))

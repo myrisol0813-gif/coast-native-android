@@ -1,6 +1,7 @@
 package com.elementeracoast.app.core.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
  * Presentation identity is independent of runtime model, conversation, events
@@ -8,6 +9,8 @@ import kotlinx.serialization.Serializable
  * in the public product source. No storage or model call is made here.
  */
 internal object RestHomeContract {
+    const val DOCUMENT_BYTES=1700000
+    private val wireJson=Json{encodeDefaults=true;explicitNulls=true;ignoreUnknownKeys=false}
     val roles=setOf("model","human")
     private val stableId=Regex("[A-Za-z0-9_-]{1,100}")
     private val hex=Regex("#[0-9a-fA-F]{6}")
@@ -48,8 +51,12 @@ internal object RestHomeContract {
         require(doc.version==1&&doc.revision in 1 until Int.MAX_VALUE&&doc.bindings.keys==roles)
         val normalized=doc.appearances.map{validate(catalog,it)}
         require(normalized.map{it.id}.toSet().size==normalized.size&&doc.bindings.values.all{id->normalized.any{it.id==id}})
-        return doc.copy(appearances=normalized)
+        val result=doc.copy(appearances=normalized,bindings=roles.associateWith{doc.bindings.getValue(it)})
+        require(wireJson.encodeToString(Household.serializer(),result).encodeToByteArray().size<=DOCUMENT_BYTES){"形象库超过 1,700,000 UTF-8 字节。"}
+        return result
     }
+    fun encode(catalog:Catalog,doc:Household)=wireJson.encodeToString(Household.serializer(),validate(catalog,doc))
+    fun decode(catalog:Catalog,raw:String)=validate(catalog,wireJson.decodeFromString(Household.serializer(),raw))
     fun initial(catalog:Catalog,model:Appearance,human:Appearance)=validate(catalog,
         Household(appearances=listOf(model,human),bindings=mapOf("model" to model.id,"human" to human.id)))
     fun apply(catalog:Catalog,doc:Household,expectedRevision:Int,edit:Edit):Household {

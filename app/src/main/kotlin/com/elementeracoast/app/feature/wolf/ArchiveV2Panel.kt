@@ -113,6 +113,7 @@ internal fun ArchiveV2Panel(operations:ArchiveV2Operations,archive:GlobalArchive
         text={
             Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 Text("来源："+input.manifest.workspace+" · "+input.manifest.records.size+" 项记录")
+                if(localMode&&input.manifest.records.any{it.module=="appearance"&&it.id==com.elementeracoast.app.core.local.ArchiveV2Manifests.REST_HOME_ID})Text("居所共享形象库暂不能恢复至本机：缺少已验证的本机母版与存储接线。保留 ZIP 原件。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(localMode) Text("全量迁入建议保留所有可选模块。分项恢复需保留关联窗口及其原件；已有不同内容的画像不会被覆盖。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 input.manifest.modules.forEach { m->
                     val label=v2Labels[m.module]?:m.module

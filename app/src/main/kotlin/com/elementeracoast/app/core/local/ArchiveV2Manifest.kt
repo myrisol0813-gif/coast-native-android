@@ -22,16 +22,18 @@ data class ArchiveV2Manifest(
 data class ArchiveV2ManifestSummary(val bytes: Long, val records: Int, val objects: Int, val declaredComplete: Boolean)
 object ArchiveV2Manifests {
     val modules = listOf("chat","attachments","dogtalk_records","dogtalk_snapshots","voice","memory_entries","memory_pockets","thinking_soil","thinking_soil_history","calendar","daily","model_profile","user_portrait","self_portrait","worldbook","custom_instructions","vault","library","appearance","tools","chat_layout")
+    const val REST_HOME_ID="rest-home-owner"
     private val id = Regex("[A-Za-z0-9_.:-]{1,200}")
     /** Match cloud restore group boundaries, then include declared dependencies.
      * Never include unrelated archive objects; each choice gets its own staging session. */
     fun forRestore(m:ArchiveV2Manifest,kind:String,recordId:String):ArchiveV2Manifest{
-        require(kind!="appearance")
+        require(kind!="appearance"||recordId==REST_HOME_ID&&m.applicationId=="com.elementeracoast.app")
         val module=if(kind=="book")"library" else kind
         val rootId=if(kind=="book")"library_books:"+ArchiveV2Chunks.digest(kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive(recordId))).toString().encodeToByteArray()) else recordId
         val rootKey="$module/$rootId"
         val indexed=m.records.associateBy { it.module+"/"+it.id }
         require(rootKey in indexed){"所选资料不在归档清单中。"}
+        if(kind=="appearance")require(indexed.getValue(rootKey).let{it.dependencies.isEmpty()&&it.mediaObjects.isEmpty()})
         val keep=linkedSetOf(rootKey)
         val chatChildren=setOf("attachments","voice","dogtalk_records","dogtalk_snapshots","thinking_soil","thinking_soil_history")
         for(r in m.records){
