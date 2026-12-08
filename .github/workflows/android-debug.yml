@@ -60,38 +60,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/assert-release-unused.sh "coast-v1-closeout-native-${COAST_VERSION_CODE}"
 
-      - name: Configure stable Android signing for release
-        if: github.event_name == 'push' && github.ref_name == 'main'
-        shell: bash
-        env:
-          COAST_ANDROID_KEYSTORE_B64: ${{ secrets.COAST_ANDROID_KEYSTORE_B64 }}
-          COAST_ANDROID_KEYSTORE_PASSWORD_SECRET: ${{ secrets.COAST_ANDROID_KEYSTORE_PASSWORD }}
-          COAST_ANDROID_KEY_ALIAS_SECRET: ${{ secrets.COAST_ANDROID_KEY_ALIAS }}
-          COAST_ANDROID_KEY_PASSWORD_SECRET: ${{ secrets.COAST_ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [[ -n "${COAST_ANDROID_KEYSTORE_B64:-}" \
-             && -n "${COAST_ANDROID_KEYSTORE_PASSWORD_SECRET:-}" \
-             && -n "${COAST_ANDROID_KEY_ALIAS_SECRET:-}" \
-             && -n "${COAST_ANDROID_KEY_PASSWORD_SECRET:-}" ]]; then
-            key_path="$RUNNER_TEMP/coast-stable.jks"
-            printf '%s' "$COAST_ANDROID_KEYSTORE_B64" | base64 --decode > "$key_path"
-            chmod 600 "$key_path"
-            {
-              echo "COAST_ANDROID_KEYSTORE_PATH=$key_path"
-              echo "COAST_ANDROID_KEYSTORE_PASSWORD=$COAST_ANDROID_KEYSTORE_PASSWORD_SECRET"
-              echo "COAST_ANDROID_KEY_ALIAS=$COAST_ANDROID_KEY_ALIAS_SECRET"
-              echo "COAST_ANDROID_KEY_PASSWORD=$COAST_ANDROID_KEY_PASSWORD_SECRET"
-              echo "COAST_STABLE_SIGNING=true"
-            } >> "$GITHUB_ENV"
-            echo "Stable signing: configured from repository secrets."
-          else
-            echo 'Stable signing is required for release.' >&2
-            exit 1
-          fi
-
       - name: Verify Native single-source structure and public hygiene
         run: bash scripts/ci/verify-native-structure.sh
+
+      - name: Collect actual release toolchain notices
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        run: python3 scripts/ci/release-runtime-evidence.py prepare
 
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
@@ -102,21 +76,36 @@ jobs:
       - name: Assemble debug
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Sign and verify distributable APK
+      - name: Verify exact release runtime inputs
         if: github.event_name == 'push' && github.ref_name == 'main'
         shell: bash
         run: |
           set -euo pipefail
-          echo "Stable signing configured: ${COAST_STABLE_SIGNING:-false}"
-          test "${COAST_STABLE_SIGNING:-false}" = true
-          test -f app/build/outputs/apk/debug/app-debug.apk
+          gradle -I scripts/ci/runtime-evidence.init.gradle :app:coastRuntimeEvidence --no-daemon --no-build-cache --no-scan --console=plain >"$RUNNER_TEMP/runtime-evidence-gradle.log" 2>&1 || { echo RELEASE_RUNTIME_INPUT_RESOLUTION_FAILED; exit 1; }
+          python3 scripts/ci/release-runtime-evidence.py inputs
 
-          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-          test -n "$sdk_root"
-          build_tools_dir="$sdk_root/build-tools/37.0.0"
-          apksigner="$build_tools_dir/apksigner"
+      - name: Sign and verify distributable APK
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COAST_ANDROID_KEYSTORE_B64: ${{ secrets.COAST_ANDROID_KEYSTORE_B64 }}
+          COAST_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.COAST_ANDROID_KEYSTORE_PASSWORD }}
+          COAST_ANDROID_KEY_ALIAS: ${{ secrets.COAST_ANDROID_KEY_ALIAS }}
+          COAST_ANDROID_KEY_PASSWORD: ${{ secrets.COAST_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$COAST_ANDROID_KEYSTORE_B64" && test -n "$COAST_ANDROID_KEYSTORE_PASSWORD" && test -n "$COAST_ANDROID_KEY_ALIAS" && test -n "$COAST_ANDROID_KEY_PASSWORD" || { echo RELEASE_STABLE_SIGNING_MISSING; exit 1; }
+          export COAST_ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/coast-stable.jks"
+          trap 'rm -f "$COAST_ANDROID_KEYSTORE_PATH" "$RUNNER_TEMP/release-sign.log" "$RUNNER_TEMP/release-verify.log" "$RUNNER_TEMP/release-apk-entries.txt"' EXIT
+          printf '%s' "$COAST_ANDROID_KEYSTORE_B64" | base64 --decode >"$COAST_ANDROID_KEYSTORE_PATH" 2>/dev/null || { echo RELEASE_KEYSTORE_DECODE_FAILED; exit 1; }
+          unset COAST_ANDROID_KEYSTORE_B64
+          test -s "$COAST_ANDROID_KEYSTORE_PATH"
+          sdk="$ANDROID_HOME/build-tools/37.0.0"
+          apksigner="$sdk/apksigner"
           test -x "$apksigner"
-
+          test -s app/build/outputs/apk/debug/app-debug.apk
           mkdir -p artifact
           apk="artifact/CoastGPT-native-${COAST_VERSION_NAME}-debug.apk"
           "$apksigner" sign \
@@ -129,14 +118,17 @@ jobs:
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out "$apk" \
-            app/build/outputs/apk/debug/app-debug.apk
-
-          verify_output=$("$apksigner" verify --verbose --print-certs --min-sdk-version 23 "$apk")
-          printf '%s\n' "$verify_output"
-          grep -Fq 'Verified using v1 scheme (JAR signing): true' <<<"$verify_output"
-          grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$verify_output"
-          grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' <<<"$verify_output"
-          unzip -Z1 "$apk" | grep -Eq '^META-INF/.*\.(SF|RSA|DSA|EC)$'
+            app/build/outputs/apk/debug/app-debug.apk >"$RUNNER_TEMP/release-sign.log" 2>&1 || { echo RELEASE_SIGN_FAILED; exit 1; }
+          "$apksigner" verify --verbose --min-sdk-version 23 "$apk" >"$RUNNER_TEMP/release-verify.log" 2>&1 || { echo RELEASE_CRYPTO_FAILED; exit 1; }
+          grep -Fq 'Verified using v1 scheme (JAR signing): true' "$RUNNER_TEMP/release-verify.log"
+          grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/release-verify.log"
+          grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' "$RUNNER_TEMP/release-verify.log"
+          unzip -Z1 "$apk" >"$RUNNER_TEMP/release-apk-entries.txt"
+          grep -Eq '^META-INF/.*\.(SF|RSA|DSA|EC)$' "$RUNNER_TEMP/release-apk-entries.txt"
+          echo RELEASE_V1_V2_V3_OK
+          bash scripts/ci/verify-release-signer.sh "$apk"
+          python3 scripts/ci/release-runtime-evidence.py apk "$apk"
+          echo RELEASE_SIGNED_APK_AUDIT_OK
 
       - name: Stage signed APK receipts
         if: github.event_name == 'push' && github.ref_name == 'main'
@@ -153,12 +145,6 @@ jobs:
           printf 'stable_signing=true\nsignature_verified=true\nv1_signature_file=true\n' > artifact/BUILD_INFO.txt
           printf 'versionName=%s\nversionCode=%s\napplicationId=com.elementeracoast.app\n' "$COAST_VERSION_NAME" "$COAST_VERSION_CODE" >> artifact/BUILD_INFO.txt
 
-      - name: Verify signed APK and update continuity
-        if: github.event_name == 'push' && github.ref_name == 'main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/verify-release-signer.sh "artifact/CoastGPT-native-${COAST_VERSION_NAME}-debug.apk"
-
       - name: Publish closeout APK as prerelease asset
         if: github.event_name == 'push' && github.ref_name == 'main'
         shell: bash
@@ -173,15 +159,37 @@ jobs:
           if [[ -s "docs/release-notes/${COAST_VERSION_NAME}.md" ]]; then
             notes="$(cat "docs/release-notes/${COAST_VERSION_NAME}.md")"
           fi
-          notes="$notes" "$tag" "$apk" artifact/SHA256SUMS.txt artifact/BUILD_INFO.txt \
-            --target "$GITHUB_SHA" \
-            --title "$title" \
-            --notes "$notes" \
-            --prerelease
-\n\n'"Corresponding Native source and build scripts: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+          notes="$(printf '%s\n\nCorresponding Native source and build scripts: https://github.com/%s/tree/%s\n' "$notes" "$GITHUB_REPOSITORY" "$GITHUB_SHA")"
           bash scripts/ci/assert-release-unused.sh "$tag"
           gh release create "$tag" "$apk" artifact/SHA256SUMS.txt artifact/BUILD_INFO.txt \
             --target "$GITHUB_SHA" \
             --title "$title" \
             --notes "$notes" \
             --prerelease
+
+      - name: Read back published public APK
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="coast-v1-closeout-native-${COAST_VERSION_CODE}"
+          apk="artifact/CoastGPT-native-${COAST_VERSION_NAME}-debug.apk"
+          name="$(basename "$apk")"
+          expected="$(sha256sum "$apk" | cut -d' ' -f1)"
+          size="$(stat -c %s "$apk")"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$name"
+          meta="$(mktemp -d)"
+          trap 'rm -rf "$meta"' EXIT
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >"$meta/release.json"
+          jq -e --arg sha "$GITHUB_SHA" --arg name "$name" --arg digest "sha256:$expected" --arg url "$url" --argjson size "$size" '.draft == false and .prerelease == true and .target_commitish == $sha and ([.assets[] | select(.name == $name and .digest == $digest and .browser_download_url == $url and .size == $size and .state == "uploaded")] | length == 1)' "$meta/release.json" >/dev/null
+          curl -fsSL --retry 2 --max-time 180 "$url" -o "$meta/$name"
+          test "$(sha256sum "$meta/$name" | cut -d' ' -f1)" = "$expected"
+          test "$(stat -c %s "$meta/$name")" = "$size"
+          for receipt in SHA256SUMS.txt BUILD_INFO.txt; do
+            curl -fsSL --retry 2 --max-time 60 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$receipt" -o "$meta/$receipt"
+            cmp "artifact/$receipt" "$meta/$receipt"
+          done
+          (cd "$meta" && sha256sum -c SHA256SUMS.txt)
+          printf 'RELEASE_PUBLIC_DOWNLOAD_OK code=%s version=%s bytes=%s sha256=%s\n' "$COAST_VERSION_CODE" "$COAST_VERSION_NAME" "$size" "$expected"

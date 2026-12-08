@@ -27,5 +27,15 @@ test "$("$analyzer" manifest application-id "${previous[0]}")" = com.elementerac
 test "$("$analyzer" manifest version-code "${previous[0]}")" = "$((COAST_VERSION_CODE - 1))"
 java -cp "$cp" FormalApkSigner "${previous[0]}" "$tmp/stable.der"
 echo RELEASE_SIGNER_CONTINUITY_OK
+# Verify the same real JNI exports on both ABIs in the final signed bytes.
+nm="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+for abi in arm64-v8a x86_64; do
+  unzip -p "$apk" "lib/$abi/libcoast_original_art.so" >"$tmp/renderer.so"
+  "$nm" -D --defined-only "$tmp/renderer.so" >"$tmp/symbols"
+  for symbol in renderPng lastRenderTimings; do
+    grep -Eq "Java_com_elementeracoast_app_feature_daily_resthome_NativeRaster_${symbol}$" "$tmp/symbols"
+  done
+done
+echo RELEASE_JNI_SYMBOLS_OK rendererABIs=2
 python3 validation/formal-android-build/audit.py "$apk"
 python3 scripts/ci/verify-bundled-notices.py "$apk"
