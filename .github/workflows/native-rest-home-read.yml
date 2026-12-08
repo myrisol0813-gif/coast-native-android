@@ -1,0 +1,58 @@
+name: Native rest-home read regression
+
+on:
+  push:
+    branches: [validation/rest-home-online-read]
+
+permissions:
+  contents: read
+
+jobs:
+  rest-home-read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+          add-job-summary: never
+          dependency-graph: disabled
+      - name: Prepare existing renderer toolchain
+        run: bash scripts/ci/prepare-renderer-ndk.sh
+      - name: Run affected normal-product JVM tests only
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/rest-home-read.log"' EXIT
+          if ! gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain \
+            --tests 'com.elementeracoast.app.feature.daily.resthome.RestHomeOnlineReadTest' \
+            --tests 'com.elementeracoast.app.core.model.RestHomeEditorTest' \
+            --tests 'com.elementeracoast.app.core.model.RestHomeContractTest' \
+            --tests 'com.elementeracoast.app.core.model.RestHomeMasterSceneTest' \
+            >"$RUNNER_TEMP/rest-home-read.log" 2>&1; then
+            grep -E '^e: file:|^> Task .* FAILED|^FAILURE:|^Execution failed for task|^.*Test > .* FAILED' "$RUNNER_TEMP/rest-home-read.log" | head -n 30 || true
+            echo REST_HOME_READ_REGRESSION_FAILED
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          root=pathlib.Path("app/build/test-results/testDebugUnitTest")
+          wanted={"RestHomeOnlineReadTest","RestHomeEditorTest","RestHomeContractTest","RestHomeMasterSceneTest"}
+          seen={}
+          for p in root.glob("TEST-*.xml"):
+              x=ET.parse(p).getroot()
+              name=x.attrib["name"].rsplit(".",1)[-1]
+              if name in wanted:
+                  seen[name]=int(x.attrib["tests"])
+                  assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
+          assert set(seen)==wanted and seen["RestHomeOnlineReadTest"]==6, seen
+          print("REST_HOME_READ_REGRESSION_OK",sum(seen.values()),"tests", "new="+str(seen["RestHomeOnlineReadTest"]))
+          PY

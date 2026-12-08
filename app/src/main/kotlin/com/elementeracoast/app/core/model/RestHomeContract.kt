@@ -2,6 +2,11 @@ package com.elementeracoast.app.core.model
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.int
 
 /**
  * Presentation identity is independent of runtime model, conversation, events
@@ -57,6 +62,17 @@ internal object RestHomeContract {
     }
     fun encode(catalog:Catalog,doc:Household)=wireJson.encodeToString(Household.serializer(),validate(catalog,doc))
     fun decode(catalog:Catalog,raw:String)=validate(catalog,wireJson.decodeFromString(Household.serializer(),raw))
+    /** Only an acknowledged successful response can establish an empty or saved baseline. */
+    fun decodeReceipt(catalog:Catalog,response:JsonObject):Household? {
+        require(response["ok"]==JsonPrimitive(true)){"形象库读取或保存未确认。"}
+        val rev=response.getValue("revision").jsonPrimitive
+        require(!rev.isString)
+        val revision=rev.int
+        require(revision>=0)
+        val value=response.getValue("household")
+        require((value==JsonNull)==(revision==0))
+        return if(value==JsonNull)null else decode(catalog,value.toString()).also{require(it.revision==revision)}
+    }
     fun initial(catalog:Catalog,model:Appearance,human:Appearance)=validate(catalog,
         Household(appearances=listOf(model,human),bindings=mapOf("model" to model.id,"human" to human.id)))
     fun apply(catalog:Catalog,doc:Household,expectedRevision:Int,edit:Edit):Household {

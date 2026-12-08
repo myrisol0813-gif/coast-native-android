@@ -6,11 +6,13 @@ import com.elementeracoast.app.core.local.LocalPersistence
 import com.elementeracoast.app.core.local.NativeWorkspace
 import com.elementeracoast.app.core.model.RestHomeContract
 import com.elementeracoast.app.core.network.CoastApiClient
+import com.elementeracoast.app.core.network.CoastApiException
+import com.elementeracoast.app.core.network.CoastApiErrorKind
+import kotlinx.coroutines.CancellationException
 import com.elementeracoast.app.core.network.CoastApiConfig
 import com.elementeracoast.app.core.network.CoastHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.*
 
 /** One canonical local document, or the existing authenticated owner API.
  * Missing documents stay missing; entering a room never writes defaults. */
@@ -19,13 +21,7 @@ internal class RestHomeHouseholds(private val catalog:RestHomeContract.Catalog,
     init{require((local==null)!=(api==null))}
     suspend fun read():RestHomeContract.Household?=withContext(Dispatchers.IO){
         if(local!=null)local.readConsistent{p->p.get(KEY).takeIf{it.isNotEmpty()}?.let{RestHomeContract.decode(catalog,it)}}
-        else {
-            val response=requireNotNull(api).getRestHomeAppearance()
-            val revision=response.getValue("revision").jsonPrimitive.int
-            val value=response.getValue("household")
-            require((value==JsonNull)==(revision==0))
-            if(value==JsonNull)null else RestHomeContract.decode(catalog,value.toString()).also{require(it.revision==revision)}
-        }
+        else RestHomeContract.decodeReceipt(catalog,requireNotNull(api).getRestHomeAppearance())
     }
     /** Same validated local storage boundary for the future wardrobe and device test.
      * Does not perform a network call or save a presentation pose. */
@@ -47,5 +43,43 @@ internal class RestHomeHouseholds(private val catalog:RestHomeContract.Catalog,
             return if(config.localTransport!=null)RestHomeHouseholds(catalog,NativeWorkspace.persistence(app),null)
             else RestHomeHouseholds(catalog,null,CoastApiClient(config,CoastHttpClient(config,AndroidKeystoreAuthStore(app)).client))
         }
+    }
+}
+
+/** A read failure is not an empty household. Only a confirmed read may
+ * expose an editable baseline. Original room assets remain independent. */
+internal sealed interface RestHomeReadState {
+    data object Loading:RestHomeReadState
+    data class Ready(val document:RestHomeContract.Household?):RestHomeReadState
+    data class Unavailable(val reason:Reason):RestHomeReadState
+    enum class Reason(val label:String){
+        AUTH("在线形象库登录状态失效（HTTP 401）"),
+        FORBIDDEN("在线形象库无访问权限（HTTP 403）"),
+        NOT_FOUND("在线形象接口未找到（HTTP 404）"),
+        SERVER("在线形象服务暂不可用"),
+        NETWORK("在线形象库连接失败或超时"),
+        RESPONSE("形象库返回的数据未能确认"),
+        REQUEST("在线形象库请求失败"),
+        STORAGE("形象库或存储资料读取失败")
+    }
+    val documentOrNull get()=(this as? Ready)?.document
+    val isConfirmedEmpty get()=this is Ready&&document==null
+    companion object{
+        suspend fun load(read:suspend ()->RestHomeContract.Household?):RestHomeReadState=try{
+            Ready(read())
+        }catch(e:CancellationException){throw e}
+        catch(e:CoastApiException){
+            Unavailable(when{
+                e.status==401->Reason.AUTH
+                e.status==403->Reason.FORBIDDEN
+                e.status==404->Reason.NOT_FOUND
+                e.kind==CoastApiErrorKind.Decode->Reason.RESPONSE
+                e.kind==CoastApiErrorKind.Network->Reason.NETWORK
+                e.status>=500->Reason.SERVER
+                else->Reason.REQUEST
+            })
+        }catch(e:IllegalArgumentException){Unavailable(Reason.RESPONSE)}
+        catch(e:NoSuchElementException){Unavailable(Reason.RESPONSE)}
+        catch(e:Exception){Unavailable(Reason.STORAGE)}
     }
 }

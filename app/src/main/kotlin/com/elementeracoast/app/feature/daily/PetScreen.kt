@@ -9,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.layout.onSizeChanged
@@ -27,7 +26,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private data class HomeSession(val art:RestHomeArtwork,val household:RestHomeContract.Household?,val cache:RestHomeRenderCache,val catalogMs:Long,val householdMs:Long)
+private data class HomeSession(val art:RestHomeArtwork,val cache:RestHomeRenderCache,val catalogMs:Long)
+private data class HomeFrame(val frame:RestHomeRenderCache.Frame,val household:RestHomeContract.Household?)
 
 @Composable
 internal fun PetScreen() {
@@ -46,55 +46,70 @@ internal fun PetScreen() {
     }
     var room by remember{mutableStateOf("living")}
     var reload by remember{mutableIntStateOf(0)}
+    var retryHousehold by remember{mutableIntStateOf(0)}
     var session by remember{mutableStateOf<HomeSession?>(null)}
-    var error by remember{mutableStateOf<String?>(null)}
-    var errorCategory by remember{mutableStateOf<String?>(null)}
-    var loadStage by remember{mutableStateOf("catalog")}
-    var frame by remember{mutableStateOf<RestHomeRenderCache.Frame?>(null)}
+    var artError by remember{mutableStateOf<String?>(null)}
+    var renderError by remember{mutableStateOf<String?>(null)}
+    var renderCategory by remember{mutableStateOf<String?>(null)}
+    var householdRead by remember{mutableStateOf<RestHomeReadState>(RestHomeReadState.Loading)}
+    var householdMs by remember{mutableLongStateOf(0L)}
+    var frame by remember{mutableStateOf<HomeFrame?>(null)}
     var width by remember{mutableIntStateOf(0)}
     val paint=remember{android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)}
     // Cancel reads on leaving/background and discard the whole page-owned cache.
     LaunchedEffect(reload,foreground){
         if(!foreground){RestHomeObservation.record(pageId,"none","BACKGROUND");return@LaunchedEffect}
-        error=null;errorCategory=null;loadStage="catalog"
+        artError=null;renderError=null;renderCategory=null
+        householdRead=RestHomeReadState.Loading;householdMs=0
         RestHomeObservation.record(pageId,"none","CATALOG_START")
         session?.cache?.close();session=null;frame=null
-        try{
-            val start=SystemClock.elapsedRealtime()
-            val art=withContext(Dispatchers.IO){RestHomeArtwork(context)}
-            val catalogMs=SystemClock.elapsedRealtime()-start
-            loadStage="household"
-            RestHomeObservation.record(pageId,"none","CATALOG_DONE","elapsedMs="+catalogMs)
-            val readStart=SystemClock.elapsedRealtime()
-            val household=RestHomeHouseholds.production(context,art.catalog).read()
-            session=HomeSession(art,household,RestHomeRenderCache(art),catalogMs,SystemClock.elapsedRealtime()-readStart)
-            loadStage="loaded"
-            RestHomeObservation.record(pageId,"none","HOUSEHOLD_DONE","elapsedMs="+(SystemClock.elapsedRealtime()-readStart))
+        val start=SystemClock.elapsedRealtime()
+        val art=try{
+            withContext(Dispatchers.IO){RestHomeArtwork(context)}
         }catch(e:CancellationException){RestHomeObservation.record(pageId,"none","LOAD_CANCELLED");throw e}
-        catch(e:Exception){errorCategory=RestHomeObservation.category(e);error="形象库或母版读取失败；未写入默认资料。"
-            RestHomeObservation.record(pageId,"none","LOAD_ERROR","phase="+loadStage+" category="+errorCategory)}
+        catch(e:Exception){
+            artError=RestHomeObservation.category(e)
+            RestHomeObservation.record(pageId,"none","LOAD_ERROR","phase=catalog category="+artError)
+            return@LaunchedEffect
+        }
+        val catalogMs=SystemClock.elapsedRealtime()-start
+        RestHomeObservation.record(pageId,"none","CATALOG_DONE","elapsedMs="+catalogMs)
+        // The verified APK masters are drawable even while the remote document
+        // is pending or unavailable. No local/remote data is copied or created.
+        session=HomeSession(art,RestHomeRenderCache(art),catalogMs)
     }
     val active=session
     DisposableEffect(active){onDispose{active?.cache?.close()}}
-    LaunchedEffect(active,room,width,foreground){
+    LaunchedEffect(active,retryHousehold,foreground){
+        if(active==null||!foreground)return@LaunchedEffect
+        householdRead=RestHomeReadState.Loading
+        val readStart=SystemClock.elapsedRealtime()
+        householdRead=RestHomeReadState.load{RestHomeHouseholds.production(context,active.art.catalog).read()}
+        householdMs=SystemClock.elapsedRealtime()-readStart
+        val failure=householdRead as? RestHomeReadState.Unavailable
+        if(failure!=null)RestHomeObservation.record(pageId,"none","LOAD_ERROR","phase=household category="+failure.reason.name)
+        else RestHomeObservation.record(pageId,"none","HOUSEHOLD_DONE","elapsedMs="+householdMs)
+    }
+    val visibleHousehold=householdRead.documentOrNull
+    LaunchedEffect(active,visibleHousehold,room,width,foreground){
         frame=null
         if(active==null||width<=0||!foreground)return@LaunchedEffect
-        error=null;errorCategory=null
+        renderError=null;renderCategory=null
         val requestRoom=room
         RestHomeObservation.record(pageId,requestRoom,"RENDER_START","width="+width)
         try{
-            val rendered=active.cache.render(requestRoom,active.household,width){stage,index->
+            val rendered=active.cache.render(requestRoom,visibleHousehold,width){stage,index->
                 RestHomeObservation.record(pageId,requestRoom,stage,"index="+index)
             }
-            frame=rendered
-            RestHomeObservation.record(pageId,requestRoom,"FRAME_READY","catalogMs="+active.catalogMs+";householdMs="+active.householdMs+";"+rendered.metrics())
+            frame=HomeFrame(rendered,visibleHousehold)
+            RestHomeObservation.record(pageId,requestRoom,"FRAME_READY","catalogMs="+active.catalogMs+";householdMs="+householdMs+";"+rendered.metrics())
         }catch(e:CancellationException){RestHomeObservation.record(pageId,requestRoom,"RENDER_CANCELLED");throw e}
-        catch(e:Exception){errorCategory=RestHomeObservation.category(e)
-            RestHomeObservation.record(pageId,requestRoom,"RENDER_ERROR","category="+errorCategory)
-            error=if(active.household?.appearances?.any{it.badge!="none"}==true)
+        catch(e:Exception){renderCategory=RestHomeObservation.category(e)
+            RestHomeObservation.record(pageId,requestRoom,"RENDER_ERROR","category="+renderCategory)
+            renderError=if(visibleHousehold?.appearances?.any{it.badge!="none"}==true)
             "当前版本尚未包含未核准的徽章素材；原形象没有被修改。"
         else "原画暂时无法绘制；没有省略图层或替换形象。"}
-        catch(e:LinkageError){errorCategory=RestHomeObservation.category(e);RestHomeObservation.record(pageId,requestRoom,"RENDER_ERROR","category="+errorCategory);error="原生绘制库不可用；未使用降质替代。"}
+        catch(e:LinkageError){renderCategory=RestHomeObservation.category(e);RestHomeObservation.record(pageId,requestRoom,"RENDER_ERROR","category="+renderCategory);renderError="原生绘制库不可用；未使用降质替代。"}
     }
     val rooms=listOf("living" to "客厅","study" to "书房","bedroom" to "卧室")
     Column(Modifier.fillMaxSize()){
@@ -104,10 +119,11 @@ internal fun PetScreen() {
             TextButton(onClick={reload++}){Text("刷新")}
         }
         val dimensions=active?.art?.catalog?.rooms?.get(room)
-        val current=frame?.takeIf{it.plan.room==room}
+        val current=frame?.takeIf{it.frame.plan.room==room&&it.household==visibleHousehold}?.frame
+        val artworkMessage=if(artError!=null)"本地原画母版读取失败；未修改形象资料。" else renderError
         Box(Modifier.fillMaxWidth().aspectRatio(if(dimensions!=null)(dimensions.width/dimensions.height).toFloat() else 400f/380f)
             .onSizeChanged{width=it.width;RestHomeObservation.record(pageId,room,"CANVAS_SIZE","width="+it.width+" height="+it.height)}.clipToBounds(),contentAlignment=Alignment.Center){
-            if(current!=null&&error==null&&foreground){
+            if(current!=null&&artworkMessage==null&&foreground){
                 val drew=remember(current){java.util.concurrent.atomic.AtomicBoolean(false)}
                 Canvas(Modifier.fillMaxSize().semantics{
                     contentDescription="休憩箱画面 "+room
@@ -130,25 +146,44 @@ internal fun PetScreen() {
                     }
                     if(drew.compareAndSet(false,true))RestHomeObservation.record(pageId,current.plan.room,"CANVAS_DRAWN","layers="+current.layers.size)
                 }
-            }else if(error!=null){
+            }else if(artworkMessage!=null){
                 Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.padding(24.dp)){
-                    Text(error.orEmpty(),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(artworkMessage,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick={reload++}){Text("重试")}
                 }
             }else if(foreground){CircularProgressIndicator()}
         }
         val status=when{
-            errorCategory!=null->"error:"+errorCategory
+            artError!=null->"error:catalog:"+artError
+            renderCategory!=null->"error:render:"+renderCategory
             !foreground->"background"
-            current!=null->"ready:"+room
-            active==null->loadStage
+            current!=null->"ready:"+room+";household="+when(val read=householdRead){
+                RestHomeReadState.Loading->"loading"
+                is RestHomeReadState.Ready->if(read.document==null)"empty" else "saved"
+                is RestHomeReadState.Unavailable->"error:"+read.reason.name
+            }
+            active==null->"catalog"
             width<=0->"waiting_size"
             else->"rendering:"+room
         }
         Box(Modifier.semantics{contentDescription="休憩箱状态";stateDescription=status}){
-        if(current!=null&&active?.household==null)Text("还没有保存的形象；此处只显示原画房间。",Modifier.padding(16.dp),style=MaterialTheme.typography.bodySmall)
-        else if(current!=null)Text("已存形象 · 静态布景",Modifier.padding(16.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        else Text(if(error!=null)"原画载入失败" else "正在载入原画",Modifier.padding(16.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.padding(16.dp)){
+                if(artworkMessage!=null)Text("原画载入失败",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                else if(current==null)Text("正在载入原画",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(active!=null)when(val read=householdRead){
+                    RestHomeReadState.Loading->Text("正在读取形象库；尚未确认是否有保存的形象。",style=MaterialTheme.typography.bodySmall)
+                    is RestHomeReadState.Ready->{
+                        if(current!=null)Text(
+                            if(read.document==null)"还没有保存的形象；此处只显示原画房间。" else "已存形象 · 静态布景",
+                            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    is RestHomeReadState.Unavailable->{
+                        Text(read.reason.label+"；形象库状态未确认，未写入默认资料。",style=MaterialTheme.typography.bodySmall)
+                        if(current!=null)Text("仍可浏览 APK 内置原画房间。",style=MaterialTheme.typography.bodySmall)
+                        TextButton(onClick={retryHousehold++}){Text("重试形象库")}
+                    }
+                }
+            }
         }
     }
 }
