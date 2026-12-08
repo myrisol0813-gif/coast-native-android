@@ -15,6 +15,33 @@ trap cleanup EXIT
 if compgen -e | grep -q '^COAST_ANDROID_'; then
   echo 'FORMAL_BUILD_REFUSED signing environment present'; exit 1
 fi
+stage=identity_quick_python
+python3 -m unittest discover -s validation/formal-android-build -p test_identity.py >"$scratch/identity-tests.log" 2>&1
+echo 'FORMAL_IDENTITY_PYTHON_TEST_OK groups=4'
+stage=identity_quick_certificates
+for alias in good bad; do
+  keytool -genkeypair -keystore "$scratch/$alias.jks" -storepass android -keypass android -alias "$alias" -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Fixture $alias" >"$scratch/fixture-keytool.log" 2>&1
+  keytool -exportcert -keystore "$scratch/$alias.jks" -storepass android -alias "$alias" -file "$scratch/$alias.der" >>"$scratch/fixture-keytool.log" 2>&1
+done
+stage=identity_quick_java
+classes="$scratch/apksig-classes"
+mkdir -p "$classes"
+javac -d "$classes" validation/formal-android-build/FormalCertificatePolicy.java validation/formal-android-build/FormalCertificatePolicyTest.java >"$scratch/policy-compile.log" 2>&1
+java -cp "$classes" FormalCertificatePolicyTest "$scratch/good.der" "$scratch/bad.der" >"$scratch/policy-test.log" 2>&1
+grep -Fx 'FORMAL_CERT_POLICY_TEST_OK cases=12' "$scratch/policy-test.log"
+stage=identity_sdk_tools
+# Same SDK build-tools revision validated in the earlier independent apksig run.
+tools_dir="$ANDROID_HOME/build-tools/37.0.0"
+sdk_jar="$tools_dir/lib/apksigner.jar"
+analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+test -x "$tools_dir/aapt" && test -x "$tools_dir/apksigner" && test -s "$sdk_jar" && test -x "$analyzer" || exit 1
+grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*37\.0\.0[[:space:]]*$' "$tools_dir/source.properties"
+cli_version="$("$tools_dir/apksigner" version 2>"$scratch/signer-version.log")"
+[[ "$cli_version" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
+printf 'FORMAL_APKSIG_TOOL buildTools=37.0.0 cliVersion=%s jarSha256=%s\n' "$cli_version" "$(sha256sum "$sdk_jar" | cut -d' ' -f1)"
+stage=identity_apksig_compile
+javac -cp "$sdk_jar:$classes" -d "$classes" validation/formal-android-build/FormalApkSigner.java >"$scratch/apksig-compile.log" 2>&1
+classpath="$classes:$sdk_jar"
 stage=ndk
 ndk="$ANDROID_HOME/ndk/27.2.12479018"
 if [[ ! -d "$ndk" ]]; then
@@ -44,14 +71,35 @@ apk=app/build/outputs/apk/debug/app-debug.apk
 test -s "$apk"
 test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 echo 'FORMAL_ASSEMBLE_OK product=1 instrumentation=1'
-stage=identity
-tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+stage=identity_manifest_app_id
+"$analyzer" manifest application-id "$apk" >"$scratch/package-id" 2>"$scratch/manifest.log"
+stage=identity_manifest_version_code
+"$analyzer" manifest version-code "$apk" >"$scratch/version-code" 2>"$scratch/manifest.log"
+stage=identity_manifest_version_name
+"$analyzer" manifest version-name "$apk" >"$scratch/version-name" 2>"$scratch/manifest.log"
+stage=identity_manifest_values
+python3 validation/formal-android-build/identity.py package "$scratch/package-id" "$scratch/version-code" "$scratch/version-name"
+stage=identity_aapt_badging
 "$tools_dir/aapt" dump badging "$apk" >"$scratch/badging" 2>&1
-"$tools_dir/apksigner" verify --verbose --print-certs "$apk" >"$scratch/signature" 2>&1
-# Independently derive expected certificate from the runner's default debug keystore.
-keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -file "$scratch/debug.der" >"$scratch/keytool.log" 2>&1
+stage=identity_badging_values
+python3 validation/formal-android-build/identity.py badging "$scratch/badging"
+stage=identity_gradle_signing_report
+# Read actual debug variant configuration, never derive the expected signer from the APK.
+gradle :app:signingReport --no-daemon --no-build-cache --no-scan --console=plain >"$scratch/signing-report.log" 2>&1
+stage=identity_independent_der
+python3 validation/formal-android-build/identity.py report "$scratch/signing-report.log" "$scratch/debug.der"
+stage=identity_cli_crypto
+"$tools_dir/apksigner" verify --verbose "$apk" >"$scratch/signature.log" 2>&1
+echo 'FORMAL_CLI_CRYPTO_OK'
+stage=identity_structured_apksig
+if java -cp "$classpath" FormalApkSigner "$apk" "$scratch/debug.der" >"$scratch/apksig-result.log" 2>"$scratch/apksig-error.log"; then
+  grep -Fx 'FORMAL_SIGNATURE_OK signerCount=1 completeDerDigestMatch=true' "$scratch/apksig-result.log"
+else
+  grep -Ex 'FORMAL_SIGNATURE_REJECT reason=(argument_contract|expected_digest|cryptographic_verification|signer_count|certificate_missing|certificate_encoding|scheme_signer_count|scheme_identity_mismatch|scheme_evidence_missing|signing_lineage|digest_mismatch|verifier_exception)' "$scratch/apksig-result.log" || echo 'FORMAL_SIGNATURE_REJECT reason=structured_output'
+  exit 1
+fi
 stage=apk-audit
-python3 validation/formal-android-build/audit.py "$apk" "$scratch/badging" "$scratch/signature" "$scratch/debug.der"
+python3 validation/formal-android-build/audit.py "$apk"
 stage=jni
 for abi in arm64-v8a x86_64; do
   unzip -p "$apk" "lib/$abi/libcoast_original_art.so" >"$scratch/renderer.so"
