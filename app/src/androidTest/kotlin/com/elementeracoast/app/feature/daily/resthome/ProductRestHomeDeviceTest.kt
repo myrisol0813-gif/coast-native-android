@@ -66,7 +66,7 @@ class ProductRestHomeDeviceTest{
         val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
         context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         fun trace(reason:String){
-            receipt("PRODUCT_REST_HOME_OBSERVE reason="+reason+" home="+device.hasObject(By.desc("海岸日报首页列表"))+" entry="+device.hasObject(By.desc("进入休憩箱"))+" petBack="+device.hasObject(By.desc("返回海岸日报"))+" status="+device.hasObject(By.desc("休憩箱状态"))+" living="+device.hasObject(By.desc("休憩箱画面 living")))
+            receipt("PRODUCT_REST_HOME_OBSERVE reason="+reason+" home="+device.hasObject(By.res("daily_home_list"))+" entry="+device.hasObject(By.res("daily_rest_home_entry").clickable(true))+" petBack="+device.hasObject(By.desc("返回海岸日报"))+" status="+device.hasObject(By.desc("休憩箱状态"))+" living="+device.hasObject(By.desc("休憩箱画面 living")))
             for(e in RestHomeObservation.snapshot())receipt("PRODUCT_REST_HOME_TRACE "+e.line())
         }
         fun control(label:String,seconds:Long=20):UiObject2{
@@ -79,18 +79,75 @@ class ProductRestHomeDeviceTest{
             error("missing control: "+label)
         }
         control("打开侧边栏").click();control("海岸日报").click()
-        val home=control("海岸日报首页列表")
-        for(i in 0 until 8){
-            val card=device.findObject(By.desc("进入休憩箱"))
-            if(card!=null&&card.isClickable&&card.visibleBounds.height()>0)break
+        val homeSelector=By.res("daily_home_list")
+        val entrySelector=By.res("daily_rest_home_entry")
+        fun describeEntry(reason:String){
+            val list=device.findObjects(homeSelector)
+            val tagged=device.findObjects(entrySelector)
+            val labels=device.findObjects(By.text("休憩箱"))
+            receipt("PRODUCT_REST_HOME_ENTRY_NODES reason="+reason+" home="+list.size+" tagged="+tagged.size+" title="+labels.size)
+            fun shape(kind:String,node:UiObject2){
+                var n:UiObject2?=node
+                for(depth in 0..3){
+                    val current=n?:break
+                    val b=current.visibleBounds
+                    val role=when(current.resourceName){
+                        "daily_home_list"->"home"
+                        "daily_rest_home_entry"->"entry"
+                        else->"other"
+                    }
+                    receipt("PRODUCT_REST_HOME_ENTRY_NODE kind="+kind+" depth="+depth+" role="+role+
+                        " clickable="+current.isClickable+" enabled="+current.isEnabled+" scrollable="+current.isScrollable+
+                        " bounds="+b.left+","+b.top+","+b.right+","+b.bottom)
+                    n=current.parent
+                }
+            }
+            list.take(2).forEach{shape("home",it)}
+            tagged.take(4).forEach{shape("tag",it)}
+            labels.take(4).forEach{shape("title",it)}
+        }
+        fun homeList():UiObject2{
+            val deadline=SystemClock.elapsedRealtime()+20_000
+            while(SystemClock.elapsedRealtime()<deadline){
+                val matches=device.findObjects(homeSelector)
+                if(matches.size==1&&matches[0].visibleBounds.width()>0&&matches[0].visibleBounds.height()>0)return matches[0]
+                SystemClock.sleep(200)
+            }
+            describeEntry("home_missing");trace("home_missing");error("missing unique visible Daily list")
+        }
+        fun entryCandidates():List<UiObject2>{
+            val home=device.findObjects(homeSelector).singleOrNull()?:return emptyList()
             val bounds=home.visibleBounds
+            return device.findObjects(By.res("daily_rest_home_entry").clickable(true).enabled(true)).filter{card->
+                val b=card.visibleBounds
+                b.width()>0&&b.height()>0&&bounds.contains(b.centerX(),b.centerY())
+            }
+        }
+        homeList()
+        for(i in 0 until 8){
+            if(entryCandidates().size==1)break
+            val list=homeList()
+            if(!list.isScrollable)break
+            val bounds=list.visibleBounds
             device.swipe(bounds.centerX(),bounds.top+bounds.height()*4/5,bounds.centerX(),bounds.top+bounds.height()/3,20)
         }
         fun entry():UiObject2{
-            val card=control("进入休憩箱")
-            assertTrue("actual entry card must be clickable",card.isClickable)
-            assertTrue("actual entry card must be visible",card.visibleBounds.width()>0&&card.visibleBounds.height()>0)
-            return card
+            val deadline=SystemClock.elapsedRealtime()+20_000
+            while(SystemClock.elapsedRealtime()<deadline){
+                val candidates=entryCandidates()
+                if(candidates.size==1){
+                    val card=candidates.single()
+                    assertTrue("actual entry card must be clickable",card.isClickable)
+                    assertTrue("actual entry card must be enabled",card.isEnabled)
+                    assertTrue("actual entry card must be visible",card.visibleBounds.width()>0&&card.visibleBounds.height()>0)
+                    assertEquals("daily_rest_home_entry",card.resourceName)
+                    describeEntry("selected")
+                    return card
+                }
+                SystemClock.sleep(200)
+            }
+            describeEntry("entry_missing");trace("entry_missing")
+            error("missing unique visible enabled clickable rest-home entry")
         }
         val firstCard=entry()
         val entered=SystemClock.elapsedRealtime();firstCard.click()
@@ -158,7 +215,7 @@ class ProductRestHomeDeviceTest{
         // Wait until the real old frame is removed, not just a generic back click.
         assertTrue(device.wait(Until.gone(By.descContains("休憩箱画面")),6000))
         control("返回海岸日报").click()
-        control("海岸日报首页列表")
+        homeList()
         assertTrue(device.wait(Until.gone(By.desc("返回海岸日报")),6000))
         assertTrue(device.wait(Until.gone(By.descContains("休憩箱画面")),6000))
         val returned=entry() // no extra swipe: scroll position must survive return
@@ -166,7 +223,7 @@ class ProductRestHomeDeviceTest{
         receipt("PRODUCT_REST_HOME_RETURN homeVisible=true petCardVisible=true cacheClosed="+(RestHomeRenderCache.closedPages.get()-closedBefore))
         start=SystemClock.elapsedRealtime();returned.click();control("返回海岸日报");control("休憩箱状态");scene("living","reopened",start,expectFresh=true)
         val closeAfter=RestHomeRenderCache.closedPages.get()
-        control("返回海岸日报").click();control("海岸日报首页列表")
+        control("返回海岸日报").click();homeList()
         assertTrue(device.wait(Until.gone(By.descContains("休憩箱画面")),6000))
         assertTrue("reopened cache disposed",RestHomeRenderCache.closedPages.get()>closeAfter)
         trace("route_lifecycle_complete")

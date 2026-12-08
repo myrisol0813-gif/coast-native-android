@@ -15,7 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -199,6 +202,7 @@ fun DailyLanding(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun DailyHome(scroll: LazyListState, onOpen: (DailyPage) -> Unit, onFutureWidgets: () -> Unit) {
     val mapping = listOf(
@@ -211,25 +215,25 @@ private fun DailyHome(scroll: LazyListState, onOpen: (DailyPage) -> Unit, onFutu
     )
     LazyColumn(
         state = scroll,
-        modifier = Modifier.semantics { contentDescription = "海岸日报首页列表" },
+        modifier = Modifier.testTag("daily_home_list").semantics { testTagsAsResourceId = true },
         contentPadding = PaddingValues(horizontal = 28.dp, vertical = 30.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)
     ) {
         items(mapping, key = { it.first.name }) { (destination, item, icon) ->
-            DailyHomeCard(item, icon, entryDescription = if(destination==DailyPage.Pet)"进入休憩箱" else null) { onOpen(destination) }
+            DailyHomeCard(item, icon, entryTag = if(destination==DailyPage.Pet)"daily_rest_home_entry" else null) { onOpen(destination) }
         }
         item { DailyHomeCard(DailyLandingItem("未来小组件", "以后再慢慢长出来"), Icons.Default.Add, onClick = onFutureWidgets) }
     }
 }
 
 @Composable
-private fun DailyHomeCard(item: DailyLandingItem, icon: ImageVector, entryDescription: String? = null, onClick: () -> Unit) {
+private fun DailyHomeCard(item: DailyLandingItem, icon: ImageVector, entryTag: String? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     SnowLetterSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .then(if(entryDescription!=null)Modifier.semantics{contentDescription=entryDescription}else Modifier),
+            .clickable(role = Role.Button, onClick = onClick)
+            .then(if(entryTag!=null)Modifier.testTag(entryTag)else Modifier),
         role = SnowLetterSurfaceRole.StatusCard,
         fallbackColor = MaterialTheme.colorScheme.surfaceVariant,
         fallbackShape = shape
