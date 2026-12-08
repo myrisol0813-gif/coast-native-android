@@ -6,6 +6,10 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -63,11 +67,11 @@ internal fun desktopPetMode(journal:JsonObject):String?{
     val id=((cycle as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
     return if(enabled&&!id.isNullOrBlank())"door" else null
 }
-private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,val door:Bitmap?,val keyboard:Bitmap,val ball:Bitmap,val paper:Bitmap,val humanBall:Boolean)
+private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,val door:Bitmap?,val keyboard:Bitmap,val ball:Bitmap,val paper:Bitmap,val humanBall:Boolean,val cache:RestHomeRenderCache)
 
 /** Foreground presentation only, from the same owner repositories.
  * Reserved lane avoids covering messages or composer. */
-@Composable internal fun DesktopPetBar(localMode:Boolean,activity:Boolean,typing:Boolean,phase:String?,onVisit:()->Unit){
+@Composable internal fun DesktopPetBar(localMode:Boolean,activity:Boolean,typing:Boolean,phase:String?,sourceId:String,model:String,modelBusy:Boolean,onVisit:()->Unit){
     val context=LocalContext.current.applicationContext
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val pixels=with(LocalDensity.current){64.dp.roundToPx()}.coerceIn(1,256)
@@ -90,7 +94,7 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
                                 suspend fun draw(a:com.elementeracoast.app.core.model.RestHomeContract.Appearance)=cache.preview(a,"idle",pixels,pixels)
                                 PetFrame(mode,draw(model),human?.let{draw(it)},if(mode=="door")cache.interactionIcon("door",pixels)else null,
                                     cache.interactionIcon("keyboard",pixels),cache.interactionIcon("ball",pixels),cache.interactionIcon("paper",pixels),
-                                    human?.bodyId in setOf("snake","bird","penguin"))
+                                    human?.bodyId in setOf("snake","bird","penguin"),cache)
                             }
                         }catch(e:CancellationException){throw e}catch(_:Exception){frame=null}
                         delay(12000)
@@ -101,6 +105,14 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
         }
     }
     val f=frame?:return
+    var menu by remember(f.mode,sourceId,model){mutableStateOf(false)}
+    val journal=remember(context,localMode){RestJournalRepository.production(context)}
+    if(menu&&f.mode=="pet")AlertDialog(onDismissRequest={menu=false},title={Text("桌宠互动")},text={
+        Column(Modifier.verticalScroll(rememberScrollState())){
+            if(sourceId.isNotBlank()&&model.isNotBlank())RestInteractionPanel(journal,f.cache,sourceId,model,null,"outside",modelBusy){}
+            else Text("请先打开自己的普通聊天或无线电波窗口。")
+        }
+    },confirmButton={TextButton(onClick={menu=false}){Text("关闭")}},dismissButton={TextButton(onClick={menu=false;onVisit()}){Text("回家")}})
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal=12.dp),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
         if(activity&&typing&&f.human!=null){
             Image((if(f.humanBall)f.ball else f.keyboard).asImageBitmap(),"本应用输入活动",Modifier.size(26.dp),contentScale=ContentScale.Fit)
@@ -109,7 +121,7 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
         if(activity&&f.mode=="pet"&&phase in setOf("waiting","output")){
             Image(f.paper.asImageBitmap(),if(phase=="output")"正在输出" else "正在等待回复",Modifier.size(26.dp),contentScale=ContentScale.Fit)
         }
-        Box(Modifier.size(64.dp).clickable(onClick=onVisit),contentAlignment=Alignment.Center){
+        Box(Modifier.size(64.dp).clickable{if(f.mode=="door")onVisit() else menu=true},contentAlignment=Alignment.Center){
             f.door?.let{Image(it.asImageBitmap(),"休憩中 · 点击探望",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
             Image(f.model.asImageBitmap(),if(f.mode=="door")"箱内形象" else "桌宠 · 回家",Modifier.size(if(f.mode=="door")34.dp else 60.dp),contentScale=ContentScale.Fit)
         }

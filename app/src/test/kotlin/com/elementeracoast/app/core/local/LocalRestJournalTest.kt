@@ -36,6 +36,23 @@ class LocalRestJournalTest{
     private fun write(s:LocalToolSession,id:String,input:String)=s.execute(id,"rest_home_write_note",input)
     private fun settings()=LocalRestJournal.json.decodeFromJsonElement(LocalRestJournal.Settings.serializer(),journal.settings().getValue("settings"))
     private fun revision()=journal.settings().getValue("revision").jsonPrimitive.int
+    @Test fun outsideEventNoCycleAndNoRestorationLease(){
+        val event=buildJsonObject{put("id","outside-one");put("conversation_id","a");put("cycle_id",JsonNull);put("model",model);put("kind","gift");put("value","amber");put("body","fixture gift");put("room","outside")}
+        assertEquals(JsonNull,journal.addEvent(event).getValue("event").jsonObject["cycle_id"])
+        assertTrue(runCatching{journal.addEvent(JsonObject(event+("conversation_id" to JsonPrimitive("l"))))}.isFailure)
+        begin("a","outside")
+        val source=requireNotNull(journal.prepare("a","outside",model,true,true))
+        assertFalse(source.rest);assertFalse(source.ordinary);assertFalse(source.read);assertTrue(source.outside)
+        assertEquals(null,journal.prepareEvents(requireNotNull(journal.prepare("a","outside",model,true,true)).copy(model="different")))
+        val snapshot=requireNotNull(journal.prepareEvents(source));assertEquals(listOf("outside-one"),snapshot.ids)
+        val archive=requireNotNull(journal.archive());val dest=MemoryLocalPersistence()
+        LocalRestJournal(dest).restoreArchive(archive,true)
+        val restored=LocalRestJournal(dest)
+        assertEquals(JsonNull,restored.archive()!!.getValue("events").jsonArray.single().jsonObject["delivered_at"])
+        assertFalse(dest.get(LocalRestJournal.KEY).contains("\"outsideEligibleIds\":[\"outside-one\"]"))
+        finish("a","outside");assertEquals(1,journal.confirmEvents(snapshot));assertEquals(0,journal.confirmEvents(snapshot))
+        assertEquals("outside",journal.events("a",null,model).getValue("items").jsonArray.single().jsonObject.getValue("delivered_turn_id").jsonPrimitive.content)
+    }
     @Test fun actualToolAtomicCycleDualUseAndReopen(){
         journal.saveSettings(0,LocalRestJournal.Settings(rest_enabled=true,excerpt_enabled=true,excerpt_min=1))
         val a=begin("a","one")

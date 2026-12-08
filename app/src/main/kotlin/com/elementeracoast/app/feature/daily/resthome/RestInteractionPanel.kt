@@ -39,7 +39,7 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable internal fun RestInteractionPanel(repo:RestJournalRepository,cache:RestHomeRenderCache,
-    sourceId:String,model:String,cycle:String,room:String,modelBusy:Boolean,onFeedback:(JsonObject)->Unit){
+    sourceId:String,model:String,cycle:String?,room:String,modelBusy:Boolean,onFeedback:(JsonObject)->Unit){
     val scope=rememberCoroutineScope()
     var pending by remember(sourceId,model,cycle,room){mutableStateOf<JsonObject?>(null)}
     var saving by remember{mutableStateOf(false)}

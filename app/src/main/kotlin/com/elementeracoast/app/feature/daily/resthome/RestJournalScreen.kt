@@ -39,8 +39,8 @@ internal class RestJournalRepository(private val local:LocalPersistence?,private
     suspend fun cycles(cursor:Long?=null)=withContext(Dispatchers.IO){
         local?.readConsistent{LocalRestJournal(it).cycles(cursor)}?:requireNotNull(api).getRestJournal("/cycles",buildMap{put("limit","20");cursor?.let{put("cursor",it.toString())}})
     }
-    suspend fun events(cid:String,cycle:String,model:String)=withContext(Dispatchers.IO){
-        local?.readConsistent{LocalRestJournal(it).events(cid,cycle,model)}?:requireNotNull(api).getRestJournal("/events",mapOf("conversation_id" to cid,"cycle_id" to cycle,"model" to model,"limit" to "20"))
+    suspend fun events(cid:String,cycle:String?,model:String)=withContext(Dispatchers.IO){
+        local?.readConsistent{LocalRestJournal(it).events(cid,cycle,model)}?:requireNotNull(api).getRestJournal("/events",buildMap{put("conversation_id",cid);cycle?.let{put("cycle_id",it)};put("model",model);put("limit","20")})
     }
     suspend fun addEvent(event:JsonObject)=withContext(Dispatchers.IO){
         local?.let{LocalRestJournal(it).addEvent(event)}?:requireNotNull(api).postRestJournalEvent(event)

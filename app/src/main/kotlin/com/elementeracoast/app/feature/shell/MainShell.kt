@@ -276,7 +276,8 @@ fun MainShell(
                             )
                         }
                         if (petPreferences.enabled && state.authenticated && !homeVisible && !drawerState.isOpen && !state.showModelPicker && !showWindowContext && !showThemeWardrobe && !showOrbit) {
-                            DesktopPetBar(state.localMode, petPreferences.activity, petTypingActive, state.desktopPetActivity) {
+                            DesktopPetBar(state.localMode, petPreferences.activity, petTypingActive, state.desktopPetActivity,
+                                state.activeConversationId.orEmpty().takeIf{state.activeRoomType in setOf(RoomType.Main,RoomType.Radio)}.orEmpty(),state.currentModel.orEmpty(),state.isStreaming||state.isFinalizing||state.backgroundGeneration) {
                                 petVisit = true
                                 if (state.activeFeature != FeatureDestination.Daily) onOpenFeature(FeatureDestination.Daily)
                             }
