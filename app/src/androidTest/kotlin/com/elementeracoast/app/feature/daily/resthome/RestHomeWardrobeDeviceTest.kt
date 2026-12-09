@@ -182,6 +182,10 @@ class RestHomeWardrobeDeviceTest {
         assertTrue(action.output,action.ok)
         openHome()
         state("休憩箱画面 living","actors=1")
+        state("休憩箱画面 living","human=")
+        await("书房").click()
+        state("休憩箱画面 study","actors=1")
+        state("休憩箱画面 study","human=")
         await("卧室").click()
         state("休憩箱画面 bedroom","actors=2")
         state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-right")
@@ -194,5 +198,10 @@ class RestHomeWardrobeDeviceTest {
         val canonical=requireNotNull(cache.history(cid))
         assertEquals("r50-user-other",canonical.turns.first{it.id==entry.id}.user.variants[canonical.turns.first{it.id==entry.id}.user.active].id)
         assertEquals(history.turns,canonical.turns)
+        openHome()
+        state("休憩箱状态","household=saved")
+        await("卧室").click()
+        state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-right")
+        assertEquals(history.turns,requireNotNull(cache.history(cid)).turns)
     }
 }
