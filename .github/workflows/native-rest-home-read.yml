@@ -94,9 +94,18 @@ jobs:
           print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=9 desktop=4 online=6 cross=3")
           PY
           python3 - <<'PY'
-          import pathlib, os, hashlib, gzip, base64
+          import pathlib, os, hashlib, gzip, base64, io, zipfile, json
           raw=pathlib.Path(os.environ["COAST_R48_NATIVE_ZIP_OUT"]).read_bytes()
-          assert len(raw)>1800000 and raw[:4].hex()=="504b0304"
+          assert raw[:4].hex()=="504b0304", "Native output is not ZIP"
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              assert z.testzip() is None, "ZIP CRC failure"
+              m=json.loads(z.read("manifest.json"))
+              assert m["workspace"]=="local" and m["application_id"]=="com.elementeracoast.app"
+              hashes={r["record_object"] for r in m["records"] if r["module"]=="rest_journal"}
+              group_bytes=sum(o["size"] for o in m["objects"] if o["object_sha256"] in hashes)
+              assert len(hashes)>1 and group_bytes>1800000, "journal group not large"
+              assert any(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist()), "expected Native writer compression"
+              print("R49_NATIVE_ZIP_SIZE",len(raw),"journal_uncompressed",group_bytes,"objects",len(hashes))
           encoded=base64.b64encode(gzip.compress(raw,compresslevel=9,mtime=0)).decode()
           chunks=[encoded[i:i+1000] for i in range(0,len(encoded),1000)]
           print("R48_EXPORT_META native-large",len(raw),hashlib.sha256(raw).hexdigest(),len(chunks))
