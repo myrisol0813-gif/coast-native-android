@@ -140,16 +140,18 @@ class RestJournalCrossArchiveTest {
             assertEquals(0,ArchiveV2Local.restore(m,stage,selection,app,target,true).counts.getValue("rest_journal").ready)
         }finally{dir.deleteRecursively()}
     }
-    @Test fun actualWebBrowserSavedDualAnimalZipRestoresWithoutReplay(){
-        val provenance=Json.parseToJsonElement(resource("r57/web-dual-provenance.json")).jsonObject
-        assertEquals("b6121e1d260061147c09bb77ad4865a729f9fa0c",provenance.getValue("commit").jsonPrimitive.content)
-        assertEquals(148128806292L,provenance.getValue("job").jsonPrimitive.long)
-        assertEquals(11196,provenance.getValue("bytes").jsonPrimitive.int)
-        assertEquals("ff7dc2cab04d35712f42c71a0c5fe9e18d150d5e6ae4404cef16c75a3a017f1b",provenance.getValue("sha256").jsonPrimitive.content)
+    @Test fun actualWebBrowserSavedDualAnimalZipRestoresWithoutReplay()=actualBrowserDualArchive(true)
+    @Test fun actualWebBrowserSavedUnbrandedDualAnimalZipRestoresWithoutReplay()=actualBrowserDualArchive(false)
+    private fun actualBrowserDualArchive(branded:Boolean){
+        val provenance=Json.parseToJsonElement(resource(if(branded)"r57/web-dual-provenance.json" else "r57/web-unbranded-provenance.json")).jsonObject
+        assertEquals(if(branded)"b6121e1d260061147c09bb77ad4865a729f9fa0c" else "d634e8da9f877866865468e3dad59e787e1c7cf9",provenance.getValue("commit").jsonPrimitive.content)
+        assertEquals(if(branded)148128806292L else 148159247612L,provenance.getValue("job").jsonPrimitive.long)
+        assertEquals(if(branded)11196 else 11197,provenance.getValue("bytes").jsonPrimitive.int)
+        assertEquals(if(branded)"ff7dc2cab04d35712f42c71a0c5fe9e18d150d5e6ae4404cef16c75a3a017f1b" else "9d05bb507a287fea129adf1191ff0c46dd1c27f581e0e25c633918f47c4be267",provenance.getValue("sha256").jsonPrimitive.content)
         assertEquals(5,provenance.getValue("chunks").jsonPrimitive.int)
-        val raw=GZIPInputStream(Base64.getDecoder().decode(resource("r57/web-dual.zip.gz.b64").trim()).inputStream()).use{it.readBytes()}
-        assertEquals(11196,raw.size)
-        assertEquals("ff7dc2cab04d35712f42c71a0c5fe9e18d150d5e6ae4404cef16c75a3a017f1b",MessageDigest.getInstance("SHA-256").digest(raw).joinToString(""){"%02x".format(it)})
+        val raw=GZIPInputStream(Base64.getDecoder().decode(resource(if(branded)"r57/web-dual.zip.gz.b64" else "r57/web-unbranded.zip.gz.b64").trim()).inputStream()).use{it.readBytes()}
+        assertEquals(if(branded)11196 else 11197,raw.size)
+        assertEquals(if(branded)"ff7dc2cab04d35712f42c71a0c5fe9e18d150d5e6ae4404cef16c75a3a017f1b" else "9d05bb507a287fea129adf1191ff0c46dd1c27f581e0e25c633918f47c4be267",MessageDigest.getInstance("SHA-256").digest(raw).joinToString(""){"%02x".format(it)})
         val dir=Files.createTempDirectory("web-dual-actual").toFile()
         try{
             val zip=File(dir,"original.zip");zip.writeBytes(raw)
@@ -157,7 +159,7 @@ class RestJournalCrossArchiveTest {
             val m=ArchiveV2ZipReader.stage(zip,stage)
             assertEquals("backend",m.workspace);assertEquals(app,m.applicationId)
             val row=m.records.single{it.module=="appearance"&&it.id=="rest-home-owner"}
-            assertEquals("f525dae7dc70899830ec1e393955de46619641f6a3b2fe8b221368463db0c506",row.recordObject)
+            assertEquals(if(branded)"f525dae7dc70899830ec1e393955de46619641f6a3b2fe8b221368463db0c506" else "6246e538ca4f45795eff6732a808c251d989fa09456df636850365d80d6a2901",row.recordObject)
             val descriptor=m.objects.single{it.objectSha256==row.recordObject}
             val envelope=Json.parseToJsonElement(stage.verify(descriptor,1800000L).readBytes().decodeToString(throwOnInvalidSequence=true)).jsonObject
             assertEquals(JsonPrimitive("appearance"),envelope["kind"])
@@ -171,7 +173,7 @@ class RestJournalCrossArchiveTest {
             val model=expected.appearances.single{it.id==expected.bindings.getValue("model")}
             val human=expected.appearances.single{it.id==expected.bindings.getValue("human")}
             assertEquals("penguin",model.bodyId);assertEquals("blue",model.palette);assertEquals("rockhopper",model.variant)
-            assertEquals("scarf",model.neck);assertEquals("#b53645",model.neckColor);assertEquals("gpt",model.badge);assertEquals(140.0,model.badgeSize,0.0)
+            assertEquals("scarf",model.neck);assertEquals("#b53645",model.neckColor);assertEquals(if(branded)"gpt" else "none",model.badge);if(branded)assertEquals(140.0,model.badgeSize,0.0);assertEquals("none",human.badge)
             assertEquals("cat",human.bodyId);assertEquals("human-default",human.id)
             val journal=requireNotNull(ArchiveV2Journal.read(m,stage))
             val event=journal.getValue("events").jsonArray.map{it.jsonObject}.single{it["kind"]==JsonPrimitive("anchor")}

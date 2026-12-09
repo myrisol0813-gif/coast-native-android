@@ -208,6 +208,8 @@ fun ChatWindow(
                 conversationId = state.activeConversationId,
                 messages = visibleMessages,
                 searchFocus = state.searchFocus,
+                returnFocus = state.searchReturnFocus,
+                historyLoading = state.historyLoading,
                 thoughtSoil = state.thoughtSoil,
                 isStreaming = state.isStreaming,
                 streamingMessageId = state.streamingMessageId,

@@ -54,12 +54,15 @@ jobs:
               if name in wanted:
                   seen[name]=int(x.attrib["tests"])
                   assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
-          assert seen=={"ExcerptModesTest":3,"LocalToolSessionTest":9,"LocalRestJournalTest":10,"DesktopPetModeTest":4,"RestHomeOnlineReadTest":7,"RestJournalCrossArchiveTest":4}, seen
-          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=10 desktop=4 online=7 cross=4")
+          assert seen=={"ExcerptModesTest":3,"LocalToolSessionTest":9,"LocalRestJournalTest":10,"DesktopPetModeTest":4,"RestHomeOnlineReadTest":7,"RestJournalCrossArchiveTest":5}, seen
+          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=10 desktop=4 online=7 cross=5")
           cross=ET.parse(next(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*RestJournalCrossArchiveTest.xml"))).getroot()
           case=[c for c in cross.findall("testcase") if c.attrib["name"]=="actualWebBrowserSavedDualAnimalZipRestoresWithoutReplay"]
           assert len(case)==1 and not list(case[0])
           print("R57_WEB_TO_NATIVE_DUAL_ARCHIVE_OK actual Web ZIP, 2 distinct bound appearances, preview, conflict, exact original source and frozen action")
+          clean=[c for c in cross.findall("testcase") if c.attrib["name"]=="actualWebBrowserSavedUnbrandedDualAnimalZipRestoresWithoutReplay"]
+          assert len(clean)==1 and not list(clean[0])
+          print("R59_WEB_TO_NATIVE_UNBRANDED_ARCHIVE_OK separate actual Web ZIP and no brand, exact dual binding, original source and frozen action")
           import subprocess
           classes=list(pathlib.Path("app/build").rglob("LocalRestJournalTest.class"))
           assert classes

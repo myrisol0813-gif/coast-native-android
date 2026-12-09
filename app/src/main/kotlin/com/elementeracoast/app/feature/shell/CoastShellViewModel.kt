@@ -132,7 +132,7 @@ class CoastShellViewModel(
         historyJob?.cancel()
         val run = GenerationRun(ownerId).also{it.localLease=localLease}
         generationRun = run
-        _state.update { generationUi(it.copy(historyLoading = false)) }
+        _state.update { generationUi(it.copy(historyLoading = false, searchReturnFocus = null)) }
         run.lease = foregroundLease?.invoke({ if (generationRun === run) generationJob?.cancel() }, {
             if (generationRun === run) showPlaceholder("系统后台保护不可用；本轮仍可在应用内继续，切出应用可能中断。")
         })
@@ -289,14 +289,26 @@ class CoastShellViewModel(
     /** Leave a source preview without changing the canonical active branch. */
     fun finishSearchPreview() {
         val state=_state.value
-        if(state.searchFocus==null)return
+        val focus=state.searchFocus?:return
+        if(state.historyLoading)return
         val history=backend.chat.cachedHistory(state.activeConversationId)?:run{
             showPlaceholder("原窗口尚未载入，暂不能结束预览。")
             return
         }
+        val hit=pendingSearchHit?.takeIf{it.conversationId==state.activeConversationId&&it.messageId==focus.messageId}
+        val messages=ChatSyncMapper.toUi(history)
+        // The real active variant of the same turn is a presentation anchor,
+        // not a stored branch selection. Publish canonical messages and exit atomically.
+        val target=hit?.let{h->messages.firstOrNull{it.turnId==h.turnId&&it.role==h.role}}
+        val returnFocus=target?.remoteVariantId?.takeIf{it.isNotBlank()}?.let{ChatSearchFocus(state.activeConversationId,it,++searchNavigationId)}
         pendingSearchHit=null
-        _state.update{it.copy(searchFocus=null)}
-        showHistory(state.activeConversationId,history)
+        wakeRefreshFence++
+        visibleWakeIds[state.activeConversationId]=wakeTurns(history).map{it.id}.toSet()
+        _state.update{current->
+            if(current.activeConversationId!=state.activeConversationId||current.searchFocus!=focus)current
+            else current.copy(searchFocus=null,searchReturnFocus=returnFocus,messages=messages,
+                onlineHistoryWarning=onlineHistoryWarning(history),contextSettings=history.contextSettings.normalized())
+        }
     }
 
     fun openSearchHit(hit: ChatSearchHit) {
@@ -741,7 +753,7 @@ class CoastShellViewModel(
             return
         }
         pendingSearchHit = null
-        _state.update { it.copy(searchFocus = null) }
+        _state.update { it.copy(searchFocus = null, searchReturnFocus = null) }
         val submittedModel = _state.value.currentModel
         val submittedCid=_state.value.activeConversationId
         if(!beginGeneration(_state.value.activeConversationId))return
@@ -1080,6 +1092,7 @@ class CoastShellViewModel(
                     pendingSearchHit = null
                     _state.update { it.copy(
                         searchFocus = null,
+                        searchReturnFocus = null,
                         snackbarMessage = "找不到这条消息的原版本；未跳转到其他版本。"
                     ) }
                 }
@@ -1636,7 +1649,7 @@ class CoastShellViewModel(
         val conversationId = _state.value.activeConversationId
         if (conversationId.isBlank()) return
         pendingSearchHit = null
-        _state.update { it.copy(searchFocus = null) }
+        _state.update { it.copy(searchFocus = null, searchReturnFocus = null) }
         val previous = backend.chat.cachedHistory(conversationId) ?: run {
             showPlaceholder("聊天记录尚未载入完成，请重新打开窗口后再修改。")
             return
@@ -1715,6 +1728,7 @@ class CoastShellViewModel(
                 historyRecovery = null, historyRecoveryExported = false,
                 composerDraft = readComposerDraft(conversation.id, conversation.roomType),
                 searchFocus = hit?.let { ChatSearchFocus(conversation.id, it.messageId, searchNavigationId) },
+                searchReturnFocus = null,
                 contextSettings = displayed?.contextSettings?.normalized() ?: ConversationContextSettings(),
                 messages = run?.preview ?: displayed?.let(ChatSyncMapper::toUi).orEmpty(),
                 onlineHistoryWarning = onlineHistoryWarning(history),
@@ -1743,6 +1757,7 @@ class CoastShellViewModel(
                 historyRecovery = null, historyRecoveryExported = false,
                 composerDraft = readComposerDraft("", roomType),
                 searchFocus = null,
+                searchReturnFocus = null,
                 contextSettings = ConversationContextSettings(),
                 messages = emptyList(),
                 thoughtSoil = null,

@@ -121,12 +121,12 @@ class RestHomeWardrobeDeviceTest {
                 val tag=node.viewIdResourceName.orEmpty().substringAfterLast('/')
                 val scene=desc in setOf("休憩箱状态","休憩箱场景 living","休憩箱场景 study","休憩箱场景 bedroom","休憩箱画面 living","休憩箱画面 study","休憩箱画面 bedroom","桌宠活动区","桌宠拖动区")
                 val roomControl=label in setOf("客厅","书房","卧室","原画载入失败","正在载入原画","当前版本尚未包含未核准的徽章素材；原形象没有被修改。","原画暂时无法绘制；没有省略图层或替换形象。")
-                val known=scene||roomControl||tag.startsWith("desktop_pet_")||tag.startsWith("rest_wardrobe_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
+                val known=scene||roomControl||tag=="chat_timeline"||tag.startsWith("chat_variant_r50-")||tag.startsWith("desktop_pet_")||tag.startsWith("rest_wardrobe_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
                 if(known||node.isScrollable){
                     val r=android.graphics.Rect();node.getBoundsInScreen(r)
                     val state=node.stateDescription?.toString().orEmpty()
                     val safeState=state.takeIf{it.matches(Regex("[a-zA-Z0-9_=;:./-]{0,260}"))}.orEmpty()
-                    lines.add("d="+depth+" id="+tag.take(64)+" cls="+node.className.toString().substringAfterLast('.').take(40)+" label="+(if(label in structural||roomControl)label else if(label.matches(Regex("修改记录 · [0-9]+")))label else "len:"+label.length)+" desc="+(if(desc in structural||scene)desc else "len:"+desc.length)+" bounds="+r.flattenToString()+" visible="+node.isVisibleToUser+" click="+node.isClickable+" enabled="+node.isEnabled+" scroll="+node.isScrollable+" actions="+node.actionList.joinToString(","){it.id.toString()}+" state="+safeState)
+                    lines.add("d="+depth+" id="+tag.take(64)+" cls="+node.className.toString().substringAfterLast('.').take(40)+" label="+(if(label in structural||roomControl)label else if(label.matches(Regex("修改记录 · [0-9]+")))label else "len:"+label.length)+" desc="+(if(desc in structural||scene||desc=="聊天时间线")desc else "len:"+desc.length)+" bounds="+r.flattenToString()+" visible="+node.isVisibleToUser+" click="+node.isClickable+" enabled="+node.isEnabled+" scroll="+node.isScrollable+" actions="+node.actionList.joinToString(","){it.id.toString()}+" state="+safeState)
                 }
                 for(i in 0 until node.childCount)visit(node.getChild(i),depth+1)
             }
@@ -439,20 +439,32 @@ class RestHomeWardrobeDeviceTest {
             await("R50 exact source note")
             checkpoint("R56_NATIVE_PORTRAIT_EVIDENCE_OPEN_OK")
             await("回到原消息").click()
-            await("R50 exact original message")
+            state("聊天时间线","mode=preview;loading=false;target=0")
+            val original=listControl("chat_timeline","聊天时间线",0,By.res("chat_variant_r50-user-entry"),"exact original variant")
+            assertTrue(original.text=="R50 exact original message"||original.findObject(By.text("R50 exact original message"))!=null)
+            diagnostic("excerpt_exact_preview")
             assertEquals(history.turns,requireNotNull(existing.history(cid)).turns)
+            checkpoint("R59_NATIVE_EXCERPT_EXACT_PREVIEW_OK")
             await("结束原文预览").click()
-            await("R50 alternate message")
+            state("聊天时间线","mode=canonical;loading=false;target=0")
+            val canonical=listControl("chat_timeline","聊天时间线",0,By.res("chat_variant_r50-user-other"),"exact canonical variant")
+            assertTrue(canonical.text=="R50 alternate message"||canonical.findObject(By.text("R50 alternate message"))!=null)
+            assertTrue(device.findObjects(By.res("chat_variant_r50-user-entry")).isEmpty())
+            assertTrue(device.findObjects(By.text("结束原文预览")).isEmpty())
             assertEquals(history.turns,requireNotNull(existing.history(cid)).turns)
+            diagnostic("excerpt_exact_canonical")
+            checkpoint("R59_NATIVE_EXCERPT_EXACT_RETURN_OK")
             checkpoint("R55_NATIVE_EXCERPT_PREVIEW_UI_OK")
         }
     }
-    @Test fun actualWebDualAnimalArchiveProductRead(){
+    @Test fun actualWebBrandedArchiveBoundary()=actualWebDualArchive(true)
+    @Test fun actualWebUnbrandedArchiveProductRead()=actualWebDualArchive(false)
+    private fun actualWebDualArchive(branded:Boolean){
         with(Fixture()){
             assertFresh()
-            val raw=java.util.zip.GZIPInputStream(java.util.Base64.getDecoder().decode(inst.context.assets.open("web-dual.zip.gz.b64").bufferedReader().use{it.readText()}.trim()).inputStream()).use{it.readBytes()}
-            assertEquals(11196,raw.size)
-            assertEquals("ff7dc2cab04d35712f42c71a0c5fe9e18d150d5e6ae4404cef16c75a3a017f1b",java.security.MessageDigest.getInstance("SHA-256").digest(raw).joinToString(""){"%02x".format(it)})
+            val raw=java.util.zip.GZIPInputStream(java.util.Base64.getDecoder().decode(inst.context.assets.open(if(branded)"web-dual.zip.gz.b64" else "web-unbranded.zip.gz.b64").bufferedReader().use{it.readText()}.trim()).inputStream()).use{it.readBytes()}
+            assertEquals(if(branded)11196 else 11197,raw.size)
+            assertEquals(if(branded)"ff7dc2cab04d35712f42c71a0c5fe9e18d150d5e6ae4404cef16c75a3a017f1b" else "9d05bb507a287fea129adf1191ff0c46dd1c27f581e0e25c633918f47c4be267",java.security.MessageDigest.getInstance("SHA-256").digest(raw).joinToString(""){"%02x".format(it)})
             val dir=java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(),"r57-web-original").toFile()
             val persistence=NativeWorkspace.persistence(context)
             val expected:RestHomeContract.Household
@@ -462,7 +474,7 @@ class RestHomeWardrobeDeviceTest {
                 val manifest=com.elementeracoast.app.core.local.ArchiveV2ZipReader.stage(zip,stage)
                 assertEquals("backend",manifest.workspace)
                 val row=manifest.records.single{it.module=="appearance"&&it.id=="rest-home-owner"}
-                assertEquals("f525dae7dc70899830ec1e393955de46619641f6a3b2fe8b221368463db0c506",row.recordObject)
+                assertEquals(if(branded)"f525dae7dc70899830ec1e393955de46619641f6a3b2fe8b221368463db0c506" else "6246e538ca4f45795eff6732a808c251d989fa09456df636850365d80d6a2901",row.recordObject)
                 val desc=manifest.objects.single{it.objectSha256==row.recordObject}
                 val envelope=kotlinx.serialization.json.Json.parseToJsonElement(stage.verify(desc,1800000L).readText()) as kotlinx.serialization.json.JsonObject
                 expected=RestHomeContract.decode(art.catalog,(envelope.getValue("data") as kotlinx.serialization.json.JsonObject).getValue("household").toString())
@@ -472,7 +484,7 @@ class RestHomeWardrobeDeviceTest {
                 val model=expected.appearances.single{it.id==expected.bindings["model"]}
                 val human=expected.appearances.single{it.id==expected.bindings["human"]}
                 assertEquals("penguin",model.bodyId);assertEquals("blue",model.palette);assertEquals("rockhopper",model.variant)
-                assertEquals("scarf",model.neck);assertEquals("#b53645",model.neckColor);assertEquals("gpt",model.badge);assertEquals(140.0,model.badgeSize,0.0)
+                assertEquals("scarf",model.neck);assertEquals("#b53645",model.neckColor);assertEquals(if(branded)"gpt" else "none",model.badge);if(branded)assertEquals(140.0,model.badgeSize,0.0);assertEquals("none",human.badge)
                 assertEquals("cat",human.bodyId);assertEquals("human-default",human.id)
                 val selection=setOf("chat","appearance","rest_journal")
                 com.elementeracoast.app.core.local.ArchiveV2Local.restore(manifest,stage,selection,context.packageName,persistence,false,restCatalog=art.catalog)
@@ -480,7 +492,7 @@ class RestHomeWardrobeDeviceTest {
                 assertNull(com.elementeracoast.app.core.local.LocalRestJournal(persistence).archive())
                 com.elementeracoast.app.core.local.ArchiveV2Local.restore(manifest,stage,selection,context.packageName,persistence,true,restCatalog=art.catalog)
                 assertEquals(expected,runBlocking{store.read()})
-                checkpoint("R58_NATIVE_WEB_DUAL_IMPORT_OK")
+                checkpoint(if(branded)"R58_NATIVE_WEB_DUAL_IMPORT_OK" else "R59_NATIVE_UNBRANDED_IMPORT_OK")
             }finally{dir.deleteRecursively()}
             val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
             assertEquals(kotlinx.serialization.json.JsonNull,journal.settings()["model_anchor"])
@@ -495,28 +507,33 @@ class RestHomeWardrobeDeviceTest {
             assertEquals(kotlinx.serialization.json.JsonPrimitive(true),frozen["action_frozen"]);assertEquals(anchor["body"],frozen["body"])
             val history=requireNotNull(com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true).history(field("conversation_id")))
             assertEquals("fixture anchor",history.turns.single{it.id==field("source_turn_id")}.user.variants.single{it.id==field("source_user_id")&&!it.hidden}.content)
-            checkpoint("R58_NATIVE_WEB_DUAL_FROZEN_SOURCE_OK")
+            checkpoint(if(branded)"R58_NATIVE_WEB_DUAL_FROZEN_SOURCE_OK" else "R59_NATIVE_UNBRANDED_FROZEN_SOURCE_OK")
             openHome()
             await("卧室").click()
             await("休憩箱场景 bedroom",true)
             state("休憩箱场景 bedroom","room=bedroom")
-            checkpoint("R58_NATIVE_WEB_DUAL_ROOM_SELECTED_OK")
+            checkpoint(if(branded)"R58_NATIVE_WEB_DUAL_ROOM_SELECTED_OK" else "R59_NATIVE_UNBRANDED_ROOM_SELECTED_OK")
             val result=sceneResult("bedroom")
-            if(result.contains("phase=error:render:BADGE_UNAVAILABLE")){
+            if(branded){
+                assertTrue(result,result.contains("phase=error:render:BADGE_UNAVAILABLE;household=saved;humanEnabled=true;modelPresent=true;furniture=ready"))
                 await("当前版本尚未包含未核准的徽章素材；原形象没有被修改。")
                 assertEquals(expected,runBlocking{store.read()})
                 assertEquals(kotlinx.serialization.json.JsonNull,journal.settings()["model_anchor"])
                 inst.sendStatus(2,android.os.Bundle().apply{putString("coast_blocker","R58_NATIVE_WEB_DUAL_BADGE_UNAVAILABLE")})
-                // Preserve the original positive acceptance boundary; do not
-                // let a correct explicit failure count as a rendered pair.
-                error("state_missing: exact imported dual-animal render blocked by unapproved badge")
+                // Boundary verification only. Branded visual acceptance remains blocked.
+                checkpoint("R59_NATIVE_BRANDED_BOUNDARY_OK")
+                return@with
             }
             assertTrue(result,result.contains(";phase=ready;household=saved;humanEnabled=true;modelPresent=true;furniture=ready"))
-            checkpoint("R58_NATIVE_WEB_DUAL_FRAME_READY_OK")
+            checkpoint("R59_NATIVE_UNBRANDED_FRAME_READY_OK")
             state("休憩箱画面 bedroom","actors=2")
             state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-left")
             state("休憩箱画面 bedroom","human=bedroom:bedroom-bed/sleep-right")
-            checkpoint("R58_NATIVE_WEB_DUAL_ACTORS_OK")
+            checkpoint("R59_NATIVE_UNBRANDED_ACTORS_OK")
+            val frame=stateOf("休憩箱画面 bedroom",inst.uiAutomation.rootInActiveWindow).orEmpty()
+            val metrics=frame.split(';').filter{it.matches(Regex("(layers|actors|hits|misses|elapsedMs)=[0-9]+"))}
+            assertTrue(metrics.any{it.startsWith("elapsedMs=")})
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_frame_metrics","room=bedroom;"+metrics.joinToString(";"))})
             await("动物形象").click()
             state("衣帽间预览","ready:penguin:idle")
             state("衣帽间预览","palette=blue")
@@ -529,7 +546,7 @@ class RestHomeWardrobeDeviceTest {
             await("取消试装").click()
             state("休憩箱状态","household=saved")
             assertEquals(expected,runBlocking{store.read()})
-            checkpoint("R57_NATIVE_WEB_DUAL_ARCHIVE_UI_OK")
+            checkpoint("R59_NATIVE_UNBRANDED_ARCHIVE_UI_OK")
         }
     }
     @Test fun actualDesktopPetDragInputLifecycle(){

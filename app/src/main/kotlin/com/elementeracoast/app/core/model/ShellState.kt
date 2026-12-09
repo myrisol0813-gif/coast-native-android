@@ -24,6 +24,7 @@ data class CoastShellState(
     val activeConversationId: String = "",
     val composerDraft: String = "",
     val searchFocus: ChatSearchFocus? = null,
+    val searchReturnFocus: ChatSearchFocus? = null,
     val contextSettings: ConversationContextSettings = ConversationContextSettings(),
     val messages: List<ChatMessage> = emptyList(),
     val pendingAttachments: List<ChatAttachment> = emptyList(),
