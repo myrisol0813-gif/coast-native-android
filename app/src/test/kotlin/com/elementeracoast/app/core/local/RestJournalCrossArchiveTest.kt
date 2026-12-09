@@ -140,4 +140,79 @@ class RestJournalCrossArchiveTest {
             assertEquals(0,ArchiveV2Local.restore(m,stage,selection,app,target,true).counts.getValue("rest_journal").ready)
         }finally{dir.deleteRecursively()}
     }
+    @Test fun actualWebBrowserSavedDualAnimalZipRestoresWithoutReplay(){
+        val provenance=Json.parseToJsonElement(resource("r57/web-dual-provenance.json")).jsonObject
+        assertEquals("b6121e1d260061147c09bb77ad4865a729f9fa0c",provenance.getValue("commit").jsonPrimitive.content)
+        assertEquals(148128806292L,provenance.getValue("job").jsonPrimitive.long)
+        assertEquals(11196,provenance.getValue("bytes").jsonPrimitive.int)
+        assertEquals("ff7dc2cab04d35712f42c71a0c5fe9e18d150d5e6ae4404cef16c75a3a017f1b",provenance.getValue("sha256").jsonPrimitive.content)
+        assertEquals(5,provenance.getValue("chunks").jsonPrimitive.int)
+        val raw=GZIPInputStream(Base64.getDecoder().decode(resource("r57/web-dual.zip.gz.b64").trim()).inputStream()).use{it.readBytes()}
+        assertEquals(11196,raw.size)
+        assertEquals("ff7dc2cab04d35712f42c71a0c5fe9e18d150d5e6ae4404cef16c75a3a017f1b",MessageDigest.getInstance("SHA-256").digest(raw).joinToString(""){"%02x".format(it)})
+        val dir=Files.createTempDirectory("web-dual-actual").toFile()
+        try{
+            val zip=File(dir,"original.zip");zip.writeBytes(raw)
+            val stage=ArchiveV2Stage(dir,"stage")
+            val m=ArchiveV2ZipReader.stage(zip,stage)
+            assertEquals("backend",m.workspace);assertEquals(app,m.applicationId)
+            val row=m.records.single{it.module=="appearance"&&it.id=="rest-home-owner"}
+            assertEquals("f525dae7dc70899830ec1e393955de46619641f6a3b2fe8b221368463db0c506",row.recordObject)
+            val descriptor=m.objects.single{it.objectSha256==row.recordObject}
+            val envelope=Json.parseToJsonElement(stage.verify(descriptor,1800000L).readBytes().decodeToString(throwOnInvalidSequence=true)).jsonObject
+            assertEquals(JsonPrimitive("appearance"),envelope["kind"])
+            val master=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->resource("rest-home/masters/"+path)}
+            val home=com.elementeracoast.app.core.model.RestHomeContract
+            val catalog=master.catalog
+            val expected=home.decode(catalog,envelope.getValue("data").jsonObject.getValue("household").toString())
+            assertEquals(2,expected.appearances.size)
+            assertTrue(expected.humanEnabled)
+            assertNotEquals(expected.bindings.getValue("model"),expected.bindings.getValue("human"))
+            val model=expected.appearances.single{it.id==expected.bindings.getValue("model")}
+            val human=expected.appearances.single{it.id==expected.bindings.getValue("human")}
+            assertEquals("penguin",model.bodyId);assertEquals("blue",model.palette);assertEquals("rockhopper",model.variant)
+            assertEquals("scarf",model.neck);assertEquals("#b53645",model.neckColor);assertEquals(140.0,model.badgeSize,0.0)
+            assertEquals("cat",human.bodyId);assertEquals("human-default",human.id)
+            val journal=requireNotNull(ArchiveV2Journal.read(m,stage))
+            val event=journal.getValue("events").jsonArray.map{it.jsonObject}.single{it["kind"]==JsonPrimitive("anchor")}
+            val cid=event.getValue("conversation_id").jsonPrimitive.content
+            val cycle=event.getValue("cycle_id").jsonPrimitive.content
+            val tid=event.getValue("source_turn_id").jsonPrimitive.content
+            val uid=event.getValue("source_user_id").jsonPrimitive.content
+            assertEquals("fixture-anchor",tid);assertEquals("fixture-anchor-user",uid)
+            assertEquals("sleep-right",Json.parseToJsonElement(event.getValue("body").jsonPrimitive.content).jsonObject.getValue("anchor_id").jsonPrimitive.content)
+            val selection=setOf("chat","appearance","rest_journal")
+            val target=MemoryLocalPersistence()
+            val preview=ArchiveV2Local.restore(m,stage,selection,app,target,false,restCatalog=catalog)
+            assertEquals(1,preview.counts.getValue("appearance").ready)
+            assertTrue(target.get("rest-home-owner").isEmpty());assertNull(LocalRestJournal(target).archive());noPartial(target)
+            // A different existing household rejects the entire transaction,
+            // including the otherwise valid conversation and journal.
+            val conflict=MemoryLocalPersistence()
+            conflict.put("rest-home-owner",home.encode(catalog,expected.copy(humanEnabled=false)))
+            val before=conflict.get("rest-home-owner")
+            assertTrue(runCatching{ArchiveV2Local.restore(m,stage,selection,app,conflict,true,restCatalog=catalog)}.isFailure)
+            assertEquals(before,conflict.get("rest-home-owner"));assertNull(LocalRestJournal(conflict).archive());noPartial(conflict)
+            ArchiveV2Local.restore(m,stage,selection,app,target,true,restCatalog=catalog)
+            assertEquals(expected,home.decode(catalog,target.get("rest-home-owner")))
+            compareJournal(journal,requireNotNull(LocalRestJournal(target).archive()))
+            val history=requireNotNull(RemoteCacheStore(target,strictReads=true).history(cid))
+            assertEquals("fixture anchor",history.turns.single{it.id==tid}.user.variants.single{it.id==uid&&!it.hidden}.content)
+            val entry=journal.getValue("notes").jsonArray.map{it.jsonObject}.single{it["kind"]==JsonPrimitive("enter")}
+            val note=LocalRestJournal(target).notes(buildJsonObject{put("note_id",entry.getValue("id"))}).getValue("items").jsonArray.single().jsonObject
+            assertEquals(entry["body"],note["body"]);assertEquals(entry["user_variant_id"],note.getValue("source_target").jsonObject["message_id"])
+            assertEquals("fixture entry",history.turns.single{it.id==entry.getValue("turn_id").jsonPrimitive.content}.user.variants.single{it.id==entry.getValue("user_variant_id").jsonPrimitive.content}.content)
+            val restored=LocalRestJournal(target,master)
+            assertEquals(JsonNull,restored.settings()["model_anchor"])
+            val frozen=restored.events(cid,cycle,event.getValue("model").jsonPrimitive.content).getValue("items").jsonArray.map{it.jsonObject}.single{it["id"]==event["id"]}
+            assertEquals(JsonPrimitive(true),frozen["action_frozen"]);assertEquals(event["body"],frozen["body"])
+            val replay=ArchiveV2Local.restore(m,stage,selection,app,target,true,restCatalog=catalog)
+            assertEquals(0,replay.counts.getValue("appearance").ready)
+            assertEquals(0,replay.counts.getValue("rest_journal").ready)
+            restored.saveSettings(restored.settings().getValue("revision").jsonPrimitive.int,LocalRestJournal.Settings(rest_enabled=true))
+            assertEquals(JsonNull,restored.settings()["model_anchor"])
+            assertEquals(JsonPrimitive(true),restored.events(cid,cycle,event.getValue("model").jsonPrimitive.content).getValue("items").jsonArray.map{it.jsonObject}.single{it["id"]==event["id"]}["action_frozen"])
+            assertEquals(expected,home.decode(catalog,target.get("rest-home-owner")))
+        }finally{dir.deleteRecursively()}
+    }
 }

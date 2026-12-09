@@ -248,6 +248,8 @@ val prepareCoastEmbedding by tasks.registering {
     }
 }
 android.sourceSets.getByName("main").assets.srcDir(coastEmbeddingAssets)
+// The same immutable synthetic cross-platform ZIP is read by JVM and device tests only.
+android.sourceSets.getByName("androidTest").assets.srcDir("src/test/resources/r57")
 tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach {
     dependsOn(prepareCoastEmbedding)
 }

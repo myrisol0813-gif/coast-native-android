@@ -430,4 +430,56 @@ class RestHomeWardrobeDeviceTest {
             checkpoint("R55_NATIVE_EXCERPT_PREVIEW_UI_OK")
         }
     }
+    @Test fun actualWebDualAnimalArchiveProductRead(){
+        with(Fixture()){
+            assertFresh()
+            val raw=java.util.zip.GZIPInputStream(java.util.Base64.getDecoder().decode(inst.context.assets.open("web-dual.zip.gz.b64").bufferedReader().use{it.readText()}.trim()).inputStream()).use{it.readBytes()}
+            assertEquals(11196,raw.size)
+            assertEquals("ff7dc2cab04d35712f42c71a0c5fe9e18d150d5e6ae4404cef16c75a3a017f1b",java.security.MessageDigest.getInstance("SHA-256").digest(raw).joinToString(""){"%02x".format(it)})
+            val dir=java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(),"r57-web-original").toFile()
+            val persistence=NativeWorkspace.persistence(context)
+            val expected:RestHomeContract.Household
+            try{
+                val zip=File(dir,"original.zip");zip.writeBytes(raw)
+                val stage=com.elementeracoast.app.core.local.ArchiveV2Stage(dir,"stage")
+                val manifest=com.elementeracoast.app.core.local.ArchiveV2ZipReader.stage(zip,stage)
+                assertEquals("backend",manifest.workspace)
+                val row=manifest.records.single{it.module=="appearance"&&it.id=="rest-home-owner"}
+                assertEquals("f525dae7dc70899830ec1e393955de46619641f6a3b2fe8b221368463db0c506",row.recordObject)
+                val desc=manifest.objects.single{it.objectSha256==row.recordObject}
+                val envelope=kotlinx.serialization.json.Json.parseToJsonElement(stage.verify(desc,1800000L).readText()) as kotlinx.serialization.json.JsonObject
+                expected=RestHomeContract.decode(art.catalog,(envelope.getValue("data") as kotlinx.serialization.json.JsonObject).getValue("household").toString())
+                assertTrue(expected.humanEnabled)
+                val selection=setOf("chat","appearance","rest_journal")
+                com.elementeracoast.app.core.local.ArchiveV2Local.restore(manifest,stage,selection,context.packageName,persistence,false,restCatalog=art.catalog)
+                assertNull(runBlocking{store.read()})
+                assertNull(com.elementeracoast.app.core.local.LocalRestJournal(persistence).archive())
+                com.elementeracoast.app.core.local.ArchiveV2Local.restore(manifest,stage,selection,context.packageName,persistence,true,restCatalog=art.catalog)
+                assertEquals(expected,runBlocking{store.read()})
+            }finally{dir.deleteRecursively()}
+            val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
+            assertEquals(kotlinx.serialization.json.JsonNull,journal.settings()["model_anchor"])
+            val revision=(journal.settings().getValue("revision") as kotlinx.serialization.json.JsonPrimitive).content.toInt()
+            journal.saveSettings(revision,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true))
+            assertEquals(kotlinx.serialization.json.JsonNull,journal.settings()["model_anchor"])
+            openHome()
+            await("卧室").click()
+            state("休憩箱画面 bedroom","actors=2")
+            state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-left")
+            state("休憩箱画面 bedroom","human=bedroom:bedroom-bed/sleep-right")
+            await("动物形象").click()
+            state("衣帽间预览","ready:penguin:idle")
+            state("衣帽间预览","palette=blue")
+            state("衣帽间预览","variant=rockhopper")
+            state("衣帽间预览","neck=scarf")
+            state("衣帽间选项","selected=bound;role=model;count=2")
+            await("我的形象").click()
+            state("衣帽间预览","ready:cat:idle")
+            state("衣帽间选项","selected=bound;role=human;count=2")
+            await("取消试装").click()
+            state("休憩箱状态","household=saved")
+            assertEquals(expected,runBlocking{store.read()})
+            checkpoint("R57_NATIVE_WEB_DUAL_ARCHIVE_UI_OK")
+        }
+    }
 }
