@@ -269,3 +269,29 @@ android.sourceSets.getByName("main").jniLibs.srcDir(restHomeJni)
 tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach {
     dependsOn(prepareRestHomeNative)
 }
+
+// JVM contract tests read the same canonical metadata as Android assets.
+// No checked-in mirror: a single source of truth, generated only for tests.
+val restHomeTestResources = layout.buildDirectory.dir("generated/rest-home-test-resources")
+val syncRestHomeTestResources by tasks.registering(Sync::class) {
+    from(layout.projectDirectory.dir("src/main/assets")) {
+        include("rest-home/masters/creatures/index.json")
+        include("rest-home/masters/creatures/appearance.json")
+        include("rest-home/masters/rooms/living.json")
+        include("rest-home/masters/rooms/study.json")
+        include("rest-home/masters/rooms/bedroom.json")
+        include("rest-home/masters/extras/afternoon.json")
+        include("rest-home/masters/extras/stationery.json")
+        include("rest-home/masters/props/mounts.json")
+    }
+    into(restHomeTestResources)
+    doLast {
+        val expected = "creatures/index.json,creatures/appearance.json,rooms/living.json,rooms/study.json,rooms/bedroom.json,extras/afternoon.json,extras/stationery.json,props/mounts.json".split(",").toSet()
+        val root = restHomeTestResources.get().dir("rest-home/masters").asFile
+        check(root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).invariantSeparatorsPath }.toSet() == expected) { "Incomplete canonical JVM master metadata" }
+    }
+}
+android.sourceSets.getByName("test").resources.srcDir(restHomeTestResources)
+tasks.matching { it.name.startsWith("process") && it.name.endsWith("UnitTestJavaRes") }.configureEach {
+    dependsOn(syncRestHomeTestResources)
+}
