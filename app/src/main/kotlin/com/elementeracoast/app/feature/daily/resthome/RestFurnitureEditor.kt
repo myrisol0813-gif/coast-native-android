@@ -35,17 +35,24 @@ import kotlinx.coroutines.CancellationException
 internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,aspect:Float,rows:List<RestHomeContract.Instance>,selected:String?,onMove:(String,Double,Double)->Unit,onSelect:(String)->Unit){
     var width by remember{mutableIntStateOf(0)}
     var frame by remember{mutableStateOf<RestHomeRenderCache.Frame?>(null)}
-    var failure by remember{mutableStateOf(false)}
+    var failure by remember{mutableStateOf<String?>(null)}
+    var renderStage by remember{mutableStateOf("waiting_size")}
     LaunchedEffect(cache,room,rows,width){
         if(width<=0)return@LaunchedEffect
-        failure=false;frame=null
-        try{frame=cache.render(room,null,width,layout=rows)}catch(e:CancellationException){throw e}catch(e:Exception){failure=true}
+        failure=null;frame=null;renderStage="rendering"
+        try{
+            frame=cache.render(room,null,width,layout=rows)
+            renderStage="ready"
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){failure=RestHomeObservation.category(e);renderStage="error"}
+        catch(e:LinkageError){failure=RestHomeObservation.category(e);renderStage="error"}
     }
     var dragging by remember{mutableStateOf<String?>(null)}
     var dx by remember{mutableDoubleStateOf(0.0)};var dy by remember{mutableDoubleStateOf(0.0)}
     val p=remember{android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)}
-    if(failure)Text("家具原画无法绘制；未替换素材。")
-    val canvasState="ready="+(frame!=null&&!failure)+";width="+width
+    failure?.let{Text("家具原画无法绘制（"+it+"）；未替换素材。")}
+    val canvasState="ready="+(frame!=null&&failure==null)+";width="+width+";phase="+renderStage+
+        ";layers="+(frame?.layers?.size?:0)+";category="+failure.orEmpty()
     Box(Modifier.fillMaxWidth().aspectRatio(aspect).onSizeChanged{width=it.width}.testTag("rest_furniture_canvas").semantics{
         testTagsAsResourceId=true;contentDescription="家具原画编辑画面";stateDescription=canvasState
     }){

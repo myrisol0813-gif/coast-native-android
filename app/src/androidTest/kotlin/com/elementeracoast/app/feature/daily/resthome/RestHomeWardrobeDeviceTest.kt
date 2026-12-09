@@ -12,6 +12,9 @@ import com.elementeracoast.app.core.local.NativeWorkspace
 import com.elementeracoast.app.core.model.RestHomeContract
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -955,12 +958,18 @@ class RestHomeWardrobeDeviceTest {
                 val visible=edit?.let{it.isVisibleToUser&&it.isEnabled&&it.isEditable&&bounds(page).contains(bounds(it).centerX(),bounds(it).centerY())}==true
                 if(visible)break
                 awaitCondition("room_composer_scroll_settled"){fields()["moving"]=="false"}
-                val before=requireNotNull(fields()["scroll"]?.toIntOrNull())
-                assertTrue("scroll must make progress",visited.add(before))
                 val fresh=requireNotNull(find(appRoot(),"rest_home_page"))
+                val snapshot=fresh.stateDescription?.toString().orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                if(snapshot["moving"]!="false")continue
+                val before=requireNotNull(snapshot["scroll"]?.toIntOrNull())
+                val max=requireNotNull(snapshot["max"]?.toIntOrNull())
+                assertTrue("scroll must make progress",visited.add(before))
                 val action=android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-                assertTrue(fresh.actionList.any{it.id==action}&&fresh.performAction(action))
-                awaitCondition("room_composer_scroll_progress"){fields()["moving"]=="false"&&fields()["scroll"]?.toIntOrNull()?.let{it!=before}==true}
+                assertTrue("actual room has remaining scroll and advertises forward: "+before+"/"+max,before<max&&fresh.actionList.any{it.id==action})
+                val accepted=fresh.performAction(action)
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_scroll","list=rest_home_page action="+action+" accepted="+accepted+" before="+before+" max="+max)})
+                assertTrue("actual room scroll accepted",accepted)
+                awaitCondition("room_composer_scroll_progress"){val f=fields();f["moving"]=="false"&&f["scroll"]?.toIntOrNull()?.let{it!=before}==true}
             }
             val field=requireNotNull(find(appRoot(),"rest_home_composer"))
             assertTrue(field.isVisibleToUser&&field.isEditable)
@@ -968,12 +977,31 @@ class RestHomeWardrobeDeviceTest {
             assertTrue(device.click(b.centerX(),b.centerY()))
             awaitCondition("room_real_ime_visible"){actualIme()!=null&&inset()!=null&&find(appRoot(),"rest_home_composer")?.isFocused==true}
             awaitCondition("room_ime_actual_density_shrinks",90){readyWidth()?.let{it<initial}==true}
+            var geometry=""
+            // Await the actual relocation/scroll settling after resize, not
+            // a fixed sleep or a clipped rectangle that hides overlap.
+            try{awaitCondition("room_ime_relocated"){
+                val key=actualIme()?:return@awaitCondition false
+                val reserved=inset()?:return@awaitCondition false
+                val root=appRoot()
+                val page=find(root,"rest_home_page")?:return@awaitCondition false
+                val focused=find(root,"rest_home_composer")?:return@awaitCondition false
+                val input=bounds(focused)
+                geometry="ime="+key.flattenToString()+";inset="+reserved.flattenToString()+";input="+input.flattenToString()+";page="+bounds(page).flattenToString()
+                val settled=page.stateDescription?.toString()?.contains(";moving=false")==true
+                settled&&focused.isEditable&&focused.isFocused&&focused.isVisibleToUser&&input.width()>0&&input.height()>0&&
+                    !android.graphics.Rect.intersects(input,key)&&!android.graphics.Rect.intersects(input,reserved)
+            }}catch(e:IllegalStateException){
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_ime_geometry","reason=room_composer_relocation_failed;"+geometry)})
+                throw e
+            }
             val key=requireNotNull(actualIme());val reserved=requireNotNull(inset())
             val focused=requireNotNull(find(appRoot(),"rest_home_composer"))
             val input=bounds(focused)
+            val smaller=requireNotNull(readyWidth())
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_ime_geometry","reason=room_composer_relocated;"+geometry+";canvasBefore="+initial+";canvasDuring="+smaller)})
             assertTrue(focused.isEditable&&focused.isFocused&&focused.isVisibleToUser&&input.width()>0&&input.height()>0)
             assertFalse(android.graphics.Rect.intersects(input,key));assertFalse(android.graphics.Rect.intersects(input,reserved))
-            val smaller=requireNotNull(readyWidth())
             assertTrue(device.pressKeyCode(android.view.KeyEvent.KEYCODE_A))
             awaitCondition("room_real_input"){find(appRoot(),"rest_home_composer")?.text?.toString()?.lowercase()=="a"}
             inst.sendStatus(2,android.os.Bundle().apply{putString("coast_ime_geometry","reason=room_composer;ime="+key.flattenToString()+";inset="+reserved.flattenToString()+";input="+input.flattenToString()+";canvasBefore="+initial+";canvasDuring="+smaller)})
@@ -995,6 +1023,18 @@ class RestHomeWardrobeDeviceTest {
             assertFresh()
             val repo=RestFurnitureRepository.production(context,art.catalog)
             val room="living"
+            val extras=listOf("extras/afternoon.json","extras/stationery.json").flatMap{path->
+                art.document(path).getValue("assets").jsonArray.map{it.jsonObject}
+            }
+            assertEquals(14,extras.size)
+            for(a in extras){
+                val path=a.getValue("file").jsonPrimitive.content
+                val bytes=art.source(path).encodeToByteArray()
+                val digest=java.security.MessageDigest.getInstance("SHA-1")
+                digest.update("blob ${bytes.size}\u0000".encodeToByteArray())
+                assertEquals(a.getValue("sourceBlob").jsonPrimitive.content,digest.digest(bytes).joinToString(""){"%02x".format(it)})
+            }
+            checkpoint("R70_NATIVE_EXTRA_MASTER_BYTES_OK")
             val item=RestHomeContract.Instance("r66-furniture","extra-laptop",art.catalog.version,180.0,240.0,.5)
             val records=com.elementeracoast.app.core.local.LocalSideRecords(NativeWorkspace.persistence(context))
             fun makeBook(title:String)=records.importBook(kotlinx.serialization.json.buildJsonObject{
@@ -1054,10 +1094,17 @@ class RestHomeWardrobeDeviceTest {
                 val node=findNode(canvasTag,freshRoot())?:return@awaitCondition false
                 val b=android.graphics.Rect().also(node::getBoundsInScreen)
                 val fields=node.stateDescription?.toString().orEmpty()
-                actualCanvas=b.takeIf{node.isVisibleToUser&&it.width()>0&&it.height()>0&&fields=="ready=true;width="+it.width()}
+                if(fields.contains(";phase=error;")){diagnostic("furniture_render_error");error("actual furniture render failed: "+fields)}
+                actualCanvas=b.takeIf{node.isVisibleToUser&&it.width()>0&&it.height()>0&&fields.startsWith("ready=true;width="+it.width()+";phase=ready;layers=")&&
+                    fields.substringAfter(";layers=").substringBefore(';').toIntOrNull()?.let{count->count>0}==true}
                 actualCanvas!=null
             }
             val canvas=requireNotNull(actualCanvas)
+            val plan=art.plan(room,null,layout=baseline.instances)
+            assertTrue(plan.layers.any{it.id==item.id&&it.assetId=="extra-laptop"})
+            val actualState=findNode(canvasTag,freshRoot())?.stateDescription?.toString().orEmpty()
+            assertTrue(actualState.contains(";layers="+plan.layers.size+";"))
+            checkpoint("R70_NATIVE_FURNITURE_ORIGINAL_FRAME_OK")
             val dims=art.catalog.rooms.getValue(room)
             val asset=art.catalog.furniture.getValue(item.assetId)
             val x=(canvas.left+(item.x+asset.width*item.scale/2)*canvas.width()/dims.width).toInt()
@@ -1071,9 +1118,42 @@ class RestHomeWardrobeDeviceTest {
             assertEquals(baseline,runBlocking{repo.read(room).layout})
             actualTaggedClick("rest_furniture_undo")
             awaitCondition("actual_furniture_drag_undo"){draftField("x").toDoubleOrNull()==item.x&&draftField("y").toDoubleOrNull()==item.y}
-            val handle=seek("rest_furniture_order_"+item.id).visibleBounds
+            val firstTag="rest_furniture_order_"+item.id
             val nextId=baseline.instances[baseline.instances.lastIndex-1].id
-            val next=seek("rest_furniture_order_"+nextId).visibleBounds
+            val secondTag="rest_furniture_order_"+nextId
+            seek(firstTag)
+            var handlePair:Pair<android.graphics.Rect,android.graphics.Rect>?=null
+            fun fullOrderPair():Pair<android.graphics.Rect,android.graphics.Rect>?{
+                val root=freshRoot()
+                val list=findNode(listTag,root)?:return null
+                if(list.stateDescription?.toString()?.contains(";moving=false")!=true)return null
+                val first=findNode(firstTag,root)?:return null
+                val second=findNode(secondTag,root)?:return null
+                val area=android.graphics.Rect().also(list::getBoundsInScreen)
+                val a=android.graphics.Rect().also(first::getBoundsInScreen)
+                val b=android.graphics.Rect().also(second::getBoundsInScreen)
+                return (a to b).takeIf{first.isVisibleToUser&&second.isVisibleToUser&&area.contains(a)&&area.contains(b)&&a.height()==b.height()&&a.height()>0&&b.centerY()-a.centerY()==a.height()}
+            }
+            handlePair=fullOrderPair()
+            if(handlePair==null){
+                val root=freshRoot()
+                val list=requireNotNull(findNode(listTag,root))
+                val first=requireNotNull(findNode(firstTag,root))
+                val area=android.graphics.Rect().also(list::getBoundsInScreen)
+                val top=android.graphics.Rect().also(first::getBoundsInScreen)
+                val before=requireNotNull(list.stateDescription?.toString()?.substringAfter("scroll=")?.substringBefore(';')?.toIntOrNull())
+                // Scroll the actual outer list above its nested order list,
+                // only by the amount needed to reveal the second full row.
+                // A page scroll would overshoot both rows.
+                val need=(top.bottom+top.height()-area.bottom+8).coerceAtLeast(8)
+                val start=top.top-12
+                val end=start-need
+                assertTrue("order rows and parent gesture visible",area.contains(area.centerX(),start)&&area.contains(area.centerX(),end))
+                assertTrue(device.swipe(area.centerX(),start,area.centerX(),end,30))
+                awaitCondition("order_parent_scroll"){position()?.first?.let{it>before}==true}
+                awaitCondition("both_order_handles_visible"){handlePair=fullOrderPair();handlePair!=null}
+            }
+            val (handle,next)=requireNotNull(handlePair)
             assertTrue(handle.height()>0&&next.height()>0&&next.centerY()>handle.centerY())
             assertTrue("actual long-press order drag",device.drag(handle.centerX(),handle.centerY(),next.centerX(),next.centerY(),30))
             val reordered=baseline.instances.toMutableList().apply{add(lastIndex-1,removeAt(lastIndex))}

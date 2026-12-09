@@ -2,6 +2,10 @@ package com.elementeracoast.app.feature.daily
 
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -55,7 +59,7 @@ private enum class RoomSceneSize(val key:String,val label:String,val fraction:Fl
 private fun roomViewPreferences(context:android.content.Context)=context.getSharedPreferences(
     if(NativeWorkspace.isLocal)"coast_rest_home_view_local_v1" else "coast_rest_home_view_online_v1",android.content.Context.MODE_PRIVATE)
 
-@OptIn(ExperimentalLayoutApi::class,ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalLayoutApi::class,ExperimentalComposeUiApi::class,ExperimentalFoundationApi::class)
 
 @Composable
 internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},sourceId:String="",sourceTitle:String="",onSend:(String,String,String,String)->Unit={_,_,_,_->},busy:Boolean=false,selectedModel:String="",onFurnitureOpen:(String,String?)->Unit={_,_->},initialRoom:String="living",onRoomChanged:(String)->Unit={}) {
@@ -460,7 +464,18 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     FilterChip(selected=!recall,onClick={recall=false},label={Text("箱内相处")})
                     FilterChip(selected=recall,onClick={recall=true},label={Text("主动召回")})
                 }
-                OutlinedTextField(text,{text=it},label={Text(if(recall)"给模型的召回消息" else "给模型的相处消息")},modifier=Modifier.fillMaxWidth().testTag("rest_home_composer").semantics{testTagsAsResourceId=true})
+                val composerRequester=remember{BringIntoViewRequester()}
+                var composerFocused by remember{mutableStateOf(false)}
+                val imeBottom=WindowInsets.ime.getBottom(LocalDensity.current)
+                // A focused field must be relocated again when the actual
+                // keyboard reduces the scroll viewport, not only on focus.
+                LaunchedEffect(composerFocused,viewportHeight,imeBottom){
+                    if(composerFocused)composerRequester.bringIntoView()
+                }
+                OutlinedTextField(text,{text=it},label={Text(if(recall)"给模型的召回消息" else "给模型的相处消息")},
+                    modifier=Modifier.fillMaxWidth().bringIntoViewRequester(composerRequester)
+                        .onFocusChanged{composerFocused=it.hasFocus}
+                        .testTag("rest_home_composer").semantics{testTagsAsResourceId=true})
                 Text("沿来源窗口正常模型调用；召回不会由人直接关闭周期。",style=MaterialTheme.typography.labelSmall)
                 Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit")}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
                 if(busy)Text("正在沿来源窗口正常聊天；完成后显示已保存的回复。",style=MaterialTheme.typography.labelSmall)
