@@ -270,8 +270,14 @@ data class RemoteRealityContext(
     @SerialName("recent_app") val recentApp: RemoteRealityApp? = null,
     @SerialName("app_usage") val appUsage: List<RemoteRealityAppUsage> = emptyList(),
     val steps: RemoteRealitySteps? = null,
-    val weather: RemoteRealityWeather? = null
+    val weather: RemoteRealityWeather? = null,
+    @SerialName("foreground_input") val foregroundInput:RemoteForegroundInput?=null
 )
+
+@Serializable
+data class RemoteForegroundInput(val seconds:Int,@SerialName("conversation_id") val conversationId:String,@SerialName("turn_id") val turnId:String,@SerialName("user_variant_id") val userVariantId:String,val model:String){
+    fun matches(cid:String,tid:String,uid:String,modelId:String)=seconds in 1..600&&cid.isNotBlank()&&tid.isNotBlank()&&uid.isNotBlank()&&modelId.isNotBlank()&&conversationId==cid&&turnId==tid&&userVariantId==uid&&model==modelId
+}
 
 @Serializable
 data class RemoteRealityWeather(

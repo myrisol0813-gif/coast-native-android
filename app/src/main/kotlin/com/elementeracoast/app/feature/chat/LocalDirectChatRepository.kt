@@ -77,7 +77,7 @@ internal class LocalDirectChatRepository(
                 val policy=if(plan)LocalInputBudget.resolve(context,output,false,null) else requireNotNull(resolved).let{(provider,model)->
                     client.inputBudget(provider,model,context,output,claim.mayContinue||claim.tools>0&&(cfg.localModelToolsEnabled||cfg.localModelWriteEnabled||cfg.crossWindowAuto))}
                 val prepared=withContext(Dispatchers.IO){
-                    knowledge.context(ChatSyncMapper.contextMessages(claim.history,tid,recent),policy.comfort,knowledge.surfaceFor(cid),cid,attachmentIds,tid,request.crossWindow,request.realityContext?:RemoteRealityContext(),policy,groupDogtalk=if(index==0)null else deliveredDogtalk)
+                    knowledge.context(ChatSyncMapper.contextMessages(claim.history,tid,recent),policy.comfort,knowledge.surfaceFor(cid),cid,attachmentIds,tid,request.crossWindow,(request.realityContext?:RemoteRealityContext()).let{if(index==0)it else it.copy(foregroundInput=null)},policy,groupDogtalk=if(index==0)null else deliveredDogtalk,modelId=request.model)
                 }
                 if(index==0)deliveredDogtalk=prepared.receipt.dogtalk.context.takeIf{prepared.receipt.dogtalk.delivered}.orEmpty()
                 val previous=withContext(Dispatchers.IO){localReplyPreviousMedia(store,cid,claim.previous,policy.vision)}
@@ -181,7 +181,7 @@ internal class LocalDirectChatRepository(
         val policy=try{client.inputBudget(provider,model,contextBudget,maxOutputTokens,switches.localModelToolsEnabled||switches.localModelWriteEnabled||switches.crossWindowAuto)}catch(e:IllegalArgumentException){
             throw CoastApiException(CoastApiErrorKind.Request,"local_context_budget",e.message.orEmpty())
         }
-        val prepared=try{knowledge.context(messages,policy.comfort,knowledge.surfaceFor(conversationId),conversationId,attachmentIds,turnId,crossWindow.toRemote(),realityContext,policy)}catch(e:IllegalArgumentException){
+        val prepared=try{knowledge.context(messages,policy.comfort,knowledge.surfaceFor(conversationId),conversationId,attachmentIds,turnId,crossWindow.toRemote(),realityContext,policy,modelId=modelId)}catch(e:IllegalArgumentException){
             throw CoastApiException(CoastApiErrorKind.Request,"local_context_budget",e.message.orEmpty())
         }
         val source=historyWithUser.turns.firstOrNull{it.id==turnId}

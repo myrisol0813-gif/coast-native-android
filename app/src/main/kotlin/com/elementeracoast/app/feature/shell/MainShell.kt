@@ -96,6 +96,7 @@ fun MainShell(
     onRemovePendingAttachment: (String) -> Unit,
     onComposerDraftChange: (String) -> Unit,
     onSend: (String) -> Unit,
+    onSendWithInput:(String,Int?)->Unit={text,_->onSend(text)},
     onRestHomeSend:(String,String,String,String)->Unit={_,_,_,_->},
     onSendImage: (String) -> Unit = {},
     onExportRecovery: suspend (String, suspend (String)->Unit)->Unit = {_,_->},
@@ -136,6 +137,14 @@ fun MainShell(
     var openUpdateOnLanding by rememberSaveable { mutableStateOf(false) }
     val noticeContext = LocalContext.current
     val petPreferences = rememberDesktopPetPreferences()
+    val inputActivity=remember(state.activeConversationId,state.currentModel,state.activeFeature,state.activeRoomType,petPreferences.shareInputDuration){com.elementeracoast.app.core.model.ForegroundInputActivity()}
+    val inputLifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val inputAllowed=petPreferences.shareInputDuration&&state.authenticated&&state.activeFeature==null&&state.activeRoomType in setOf(RoomType.Main,RoomType.Radio)&&state.activeConversationId.isNotBlank()&&state.currentModel.isNotBlank()
+    DisposableEffect(inputLifecycle,inputActivity,inputAllowed){
+        val observer=androidx.lifecycle.LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP)inputActivity.reset()}
+        inputLifecycle.addObserver(observer);if(!inputAllowed)inputActivity.reset()
+        onDispose{inputLifecycle.removeObserver(observer);inputActivity.reset()}
+    }
     var petVisit by remember { mutableStateOf(false) }
     var homeVisible by remember { mutableStateOf(false) }
     var petTyping by remember(state.activeConversationId, state.activeFeature) { mutableStateOf(0L) }
@@ -354,9 +363,10 @@ fun MainShell(
                             onRemovePendingAttachment = onRemovePendingAttachment,
                             onComposerDraftChange = { value ->
                                 if (petPreferences.allows(true) && petPreferences.activity) petTyping = android.os.SystemClock.elapsedRealtimeNanos()
+                                if(inputAllowed&&inputLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))inputActivity.observe(android.os.SystemClock.elapsedRealtime())else inputActivity.reset()
                                 onComposerDraftChange(value)
                             },
-                            onSend = onSend,
+                            onSend = {text->val seconds=if(inputAllowed&&inputLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)&&text.isNotBlank())inputActivity.take()else{inputActivity.reset();null};onSendWithInput(text,seconds)},
                             onSendImage = onSendImage,
                             onExportRecovery = onExportRecovery,
                             onResumeRecovery = onResumeRecovery,

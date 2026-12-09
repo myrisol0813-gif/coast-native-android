@@ -17,4 +17,11 @@ class DesktopPetModeTest{
         org.junit.Assert.assertEquals(.75f,desktopPetDragPosition(.5f,10f,40f),0f)
         org.junit.Assert.assertEquals(.5f,desktopPetDragPosition(.5f,100f,0f),0f)
     }
+    @org.junit.Test fun foregroundInputOnlyCountsAdjacentIntervalsAndConsumesOnce(){
+        val activity=com.elementeracoast.app.core.model.ForegroundInputActivity()
+        activity.observe(0);activity.observe(1000);activity.observe(8000);activity.observe(9500)
+        org.junit.Assert.assertEquals(3,activity.take());org.junit.Assert.assertNull(activity.take())
+        activity.observe(0);activity.observe(1000);activity.reset();activity.observe(1500)
+        org.junit.Assert.assertNull(activity.take())
+    }
 }

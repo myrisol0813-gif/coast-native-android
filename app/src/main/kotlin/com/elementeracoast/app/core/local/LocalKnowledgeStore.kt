@@ -60,7 +60,7 @@ internal class LocalKnowledgeStore(private val store:LocalPersistence,private va
     }
     fun surfaceFor(conversationId:String):String=cache.conversations().firstOrNull{it.id==conversationId}?.roomType?.let{if(it=="main")"main_chat" else it}?:error("本机窗口不存在。")
     data class Context(val messages:List<RemoteChatMessage>,val receipt:RemoteDeskSlip,val imageParts:List<JsonObject> = emptyList())
-    fun context(input:List<RemoteChatMessage>,budget:Int,surface:String,conversationId:String="",attachmentIds:List<String> = emptyList(),turnId:String="",crossWindow:RemoteCrossWindowRequest?=null,reality:RemoteRealityContext=RemoteRealityContext(),inputPolicy:LocalInputBudget?=null,groupDogtalk:String?=null):Context {
+    fun context(input:List<RemoteChatMessage>,budget:Int,surface:String,conversationId:String="",attachmentIds:List<String> = emptyList(),turnId:String="",crossWindow:RemoteCrossWindowRequest?=null,reality:RemoteRealityContext=RemoteRealityContext(),inputPolicy:LocalInputBudget?=null,groupDogtalk:String?=null,modelId:String=""):Context {
         val attachmentContext=attachments.attachmentContext(conversationId,attachmentIds,input)
         require(inputPolicy?.vision!=false||attachmentContext.imageParts.isEmpty()){"供应商目录报告当前模型不支持图片输入；附件未发送，请更换模型。"}
         val messages=attachmentContext.messages
@@ -87,7 +87,10 @@ internal class LocalKnowledgeStore(private val store:LocalPersistence,private va
             LocalCrossWindow.Selection("",RemoteDeskCrossWindow(mode="model_decides",status="已开放 · 未调用"))
         }else LocalCrossWindow(store).select(conversationId,crossWindow)
         val settings=cache.history(conversationId)?.contextSettings?:com.elementeracoast.app.core.model.ConversationContextSettings()
-        val real=localReality(store,settings,reality)
+        val source=cache.history(conversationId)?.turns?.firstOrNull{it.id==turnId}
+        val user=source?.user?.variants?.getOrNull(source.user.active)
+        val seconds=reality.foregroundInput?.takeIf{surface in setOf("main_chat","radio")&&user!=null&&!user.hidden&&it.matches(conversationId,turnId,user.id,modelId)}?.seconds
+        val real=localReality(store,settings,reality,foregroundSeconds=seconds)
         val responseMode=localResponseMode(settings)
         val comfort=LocalContextPolicy.assemble(instructions,userPortrait,selfPortrait,LocalContextPolicy.formatSoil(soilText,after),memoryText,
             matches.map{it.entry.title+"："+it.entry.content},groupDogtalk?:dogtalk?.text.orEmpty(),cross.text,

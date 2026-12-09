@@ -711,6 +711,7 @@ class CoastShellViewModel(
     }
 
     fun sendMessage(text: String)=sendOrdinaryMessage(text,null)
+    fun sendMessageWithInput(text:String,seconds:Int?)=sendOrdinaryMessage(text,null,seconds?.takeIf{it in 1..600})
 
     fun sendRestHomeMessage(text:String,cid:String,cycle:String,kind:String){
         val current=_state.value
@@ -718,7 +719,7 @@ class CoastShellViewModel(
         if(!intent.valid()||cid.isBlank()||cid!=current.activeConversationId||current.activeRoomType !in setOf(RoomType.Main,RoomType.Radio)||current.historyLoading||current.currentModel.isBlank()||text.isBlank()||current.pendingAttachments.isNotEmpty()||generationRun!=null){showPlaceholder("请先确认来源普通聊天、模型及空闲状态；未发送。");return}
         sendOrdinaryMessage(text,intent)
     }
-    private fun sendOrdinaryMessage(text: String,restHomeIntent:com.elementeracoast.app.core.remote.RemoteRestHomeIntent?) {
+    private fun sendOrdinaryMessage(text: String,restHomeIntent:com.elementeracoast.app.core.remote.RemoteRestHomeIntent?,inputSeconds:Int?=null) {
         val clean = text.trim()
         val pendingAttachments = if(restHomeIntent==null)_state.value.pendingAttachments else emptyList()
         if ((clean.isBlank() && pendingAttachments.isEmpty()) || generationJob?.isActive == true || _state.value.isStreaming || _state.value.attachmentUploading) return
@@ -729,6 +730,7 @@ class CoastShellViewModel(
         pendingSearchHit = null
         _state.update { it.copy(searchFocus = null) }
         val submittedModel = _state.value.currentModel
+        val submittedCid=_state.value.activeConversationId
         if(!beginGeneration(_state.value.activeConversationId))return
         val submittedCrossWindow = consumeCrossWindowRequest()
         generationJob = viewModelScope.launch(workDispatcher) {
@@ -777,7 +779,8 @@ class CoastShellViewModel(
                     persistedUser,
                     appended.turnId,
                     submittedModel,
-                    submittedCrossWindow
+                    submittedCrossWindow,
+                    inputSeconds?.takeIf{restHomeIntent==null&&clean.isNotBlank()&&submittedCid==conversationId&&conversation.roomType in setOf(RoomType.Main,RoomType.Radio)}
                 )
             } catch (error: CoastApiException) {
                 handleBackendError(error, "消息发送失败", keepAuthenticatedOnNetworkError = true)
@@ -1248,10 +1251,11 @@ class CoastShellViewModel(
         history: RemoteHistory,
         turnId: String,
         modelId: String,
-        crossWindowRequest: CrossWindowRequest
+        crossWindowRequest: CrossWindowRequest,
+        inputSeconds:Int?=null
     ) {
         if(history.contextSettings.replySequenceEnabled){
-            generateReplyRun(conversationId,history,turnId,modelId,crossWindowRequest)
+            generateReplyRun(conversationId,history,turnId,modelId,crossWindowRequest,inputSeconds)
             return
         }
         var partial = ""
@@ -1272,7 +1276,9 @@ class CoastShellViewModel(
         showStreaming(conversationId, cleared, turnId, modelId, partial)
         _state.update { generationUi(it.copy(turnDeskReceipt = null)) }
         try {
-            val realityContext = backend.reality.capture(cleared.contextSettings)
+            val source=cleared.turns.firstOrNull{it.id==turnId}
+            val input=source?.user?.variants?.getOrNull(source.user.active)?.id?.let{uid->inputSeconds?.let{com.elementeracoast.app.core.remote.RemoteForegroundInput(it,conversationId,turnId,uid,modelId)}}
+            val realityContext = backend.reality.capture(cleared.contextSettings).copy(foregroundInput=input)
             (if (isChatGptPlanModel(modelId)) backend.officialChat
                 ?: throw CoastApiException(
                     CoastApiErrorKind.Model, "chatgpt_plan_unavailable",
@@ -1335,7 +1341,7 @@ class CoastShellViewModel(
         }
     }
 
-    private suspend fun generateReplyRun(cid:String,initial:RemoteHistory,tid:String,model:String,crossWindow:CrossWindowRequest){
+    private suspend fun generateReplyRun(cid:String,initial:RemoteHistory,tid:String,model:String,crossWindow:CrossWindowRequest,inputSeconds:Int?=null){
         // Never silently switch a requested group into a paid single reply.
         if(isChatGptPlanModel(model)&&!localMode&&backend.officialChat==null){
             showPlaceholder("当前安装包没有可用的套餐执行器。未发起请求，也不会切换供应商。");return
@@ -1379,7 +1385,7 @@ class CoastShellViewModel(
         run?.apply{preparing=false;streaming=true;preview=ChatSyncMapper.toUi(canonical);messageId=null}
         _state.update{generationUi(it.copy(turnDeskReceipt=null))}
         try{
-            val reality=backend.reality.capture(window)
+            val reality=backend.reality.capture(window).copy(foregroundInput=inputSeconds?.let{com.elementeracoast.app.core.remote.RemoteForegroundInput(it,cid,tid,user.id,model)})
             val request=RemoteReplyRunRequest(cid,tid,user.id,sequenceId,model,RemoteReplyRunBudget(quota.maxMessages,quota.toolBudget,quota.tokenBudget),
                 java.time.LocalDate.now().toString(),java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
                 buildJsonObject{

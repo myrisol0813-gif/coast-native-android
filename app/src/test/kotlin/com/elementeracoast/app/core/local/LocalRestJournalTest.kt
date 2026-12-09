@@ -284,4 +284,17 @@ class LocalRestJournalTest{
         assertNull(com.elementeracoast.app.feature.daily.FurnitureSourceRoute.open("excerpt",null,"study",false))
         assertEquals(otherTreasure,com.elementeracoast.app.feature.daily.FurnitureSourceRoute.open("vault",otherTreasure,"bedroom",true)!!.targetId)
     }
+    @Test fun foregroundInputDurationUsesExactOwnerTurnModelAndIndependentConsent(){
+        begin("a","duration")
+        val wire=RemoteForegroundInput(18,"a","duration","u-duration",model)
+        val knowledge=LocalKnowledgeStore(store)
+        val messages=listOf(RemoteChatMessage("user","fixture duration"))
+        fun assemble(value:RemoteForegroundInput?,modelId:String=model)=knowledge.context(messages,16000,"main_chat","a",turnId="duration",reality=RemoteRealityContext(foregroundInput=value),modelId=modelId)
+        val actual=assemble(wire)
+        assertTrue(actual.messages.any{it.content.contains("约 18 秒")})
+        assertEquals("foreground_input",actual.receipt.realityContext.deliveredItems.single().key)
+        assertTrue(assemble(wire,"wrong").receipt.realityContext.deliveredItems.none{it.key=="foreground_input"})
+        assertTrue(assemble(wire.copy(userVariantId="wrong")).receipt.realityContext.deliveredItems.none{it.key=="foreground_input"})
+        assertTrue(assemble(null).receipt.realityContext.deliveredItems.none{it.key=="foreground_input"})
+    }
 }

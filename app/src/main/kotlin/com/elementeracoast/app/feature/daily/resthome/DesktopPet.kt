@@ -36,14 +36,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
-internal data class DesktopPetPreferences(val enabled:Boolean=false,val activity:Boolean=true,val chat:Boolean=true,val pages:Boolean=true,val size:Int=76,val follow:String="near",val stay:Int=8,val output:String="abstract"){
+internal data class DesktopPetPreferences(val enabled:Boolean=false,val activity:Boolean=true,val chat:Boolean=true,val pages:Boolean=true,val size:Int=76,val follow:String="near",val stay:Int=8,val output:String="abstract",val shareInputDuration:Boolean=false){
     fun allows(chatPage:Boolean)=enabled&&(if(chatPage)chat else pages)
 }
 private fun preferences(context:Context)=context.getSharedPreferences("coast_desktop_pet_v1",Context.MODE_PRIVATE)
 private fun SharedPreferences.petValue()=DesktopPetPreferences(getBoolean("enabled",false),getBoolean("activity",true),
     getBoolean("chat",true),getBoolean("pages",true),getInt("size",76).takeIf{it in setOf(56,76,100)}?:76,
     if(getString("follow","near")=="edge")"edge" else "near",getInt("stay",8).takeIf{it in setOf(4,8,15)}?:8,
-    if(getString("output","abstract")=="visible")"visible" else "abstract")
+    if(getString("output","abstract")=="visible")"visible" else "abstract",getBoolean("shareInputDuration",false))
 @Composable internal fun rememberDesktopPetPreferences():DesktopPetPreferences{
     val context=LocalContext.current.applicationContext
     val prefs=remember(context){preferences(context)}
@@ -72,6 +72,8 @@ private fun SharedPreferences.petValue()=DesktopPetPreferences(getBoolean("enabl
     for((key,label,checked) in listOf(Triple("chat","聊天页面",value.chat),Triple("pages","其他应用内页面",value.pages))){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(checked,{prefs.edit().putBoolean(key,it).apply()})}
     }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("随实际发送共享输入活动估算时长（默认关闭）",Modifier.weight(1f));Switch(value.shareInputDuration,{prefs.edit().putBoolean("shareInputDuration",it).apply()})}
+    Text("只聚合前台相邻两秒内输入活动，按秒估算，最多600秒；不读取键入正文、未发草稿或外部应用。离开前台、切换窗口或关闭时丢弃；不随重试重复附带。",style=MaterialTheme.typography.labelSmall)
     Text("大小")
     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((size,label) in listOf(56 to "小",76 to "中",100 to "大"))FilterChip(value.size==size,{prefs.edit().putInt("size",size).apply()},{Text(label)})}
     Text("跟随方式")
