@@ -120,6 +120,7 @@ class MainActivity : ComponentActivity() {
                         onOpenRoomType = vm::openRoomType,
                         onSelectConversation = vm::selectConversation,
                         onSelectSearchHit = vm::openSearchHit,
+                        onFinishSearchPreview = vm::finishSearchPreview,
                         onNewConversation = vm::newConversation,
                         onRenameConversation = vm::renameConversation,
                         onDeleteConversation = vm::deleteConversation,

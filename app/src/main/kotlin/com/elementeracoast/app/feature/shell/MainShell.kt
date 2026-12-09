@@ -85,6 +85,7 @@ fun MainShell(
     onOpenRoomType: (RoomType) -> Unit,
     onSelectConversation: (String) -> Unit,
     onSelectSearchHit: (ChatSearchHit) -> Unit,
+    onFinishSearchPreview: () -> Unit = {},
     onNewConversation: () -> Unit,
     onRenameConversation: (String, String) -> Unit,
     onDeleteConversation: (String) -> Unit,
@@ -356,6 +357,7 @@ fun MainShell(
                     if (feature == null) {
                         ChatWindow(
                             state = state,
+                            onFinishSearchPreview = onFinishSearchPreview,
                             dogtalk = dogtalk,
                             crossWindowRepository = crossWindowRepository,
                             crossWindow = crossWindow,

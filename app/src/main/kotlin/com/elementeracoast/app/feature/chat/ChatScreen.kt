@@ -58,6 +58,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ChatWindow(
     state: CoastShellState,
+    onFinishSearchPreview: () -> Unit = {},
     dogtalk: DogtalkRepository,
     crossWindowRepository: CrossWindowRepository,
     crossWindow: CrossWindowUiState,
@@ -195,6 +196,11 @@ fun ChatWindow(
 
     SnowLetterChatScaffold(modifier = Modifier.fillMaxSize().imePadding()) {
         Column(modifier = Modifier.fillMaxSize()) {
+            if(state.searchFocus!=null){
+                TextButton(onClick=onFinishSearchPreview,enabled=!state.historyLoading,modifier=Modifier.fillMaxWidth()){
+                    Text("结束原文预览")
+                }
+            }
             ChatTimeline(
                 conversationId = state.activeConversationId,
                 messages = visibleMessages,

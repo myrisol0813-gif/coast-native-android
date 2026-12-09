@@ -286,6 +286,19 @@ class CoastShellViewModel(
 
     fun selectConversation(id: String) = selectConversationInternal(id, null)
 
+    /** Leave a source preview without changing the canonical active branch. */
+    fun finishSearchPreview() {
+        val state=_state.value
+        if(state.searchFocus==null)return
+        val history=backend.chat.cachedHistory(state.activeConversationId)?:run{
+            showPlaceholder("原窗口尚未载入，暂不能结束预览。")
+            return
+        }
+        pendingSearchHit=null
+        _state.update{it.copy(searchFocus=null)}
+        showHistory(state.activeConversationId,history)
+    }
+
     fun openSearchHit(hit: ChatSearchHit) {
         if (hit.kind == "conversation") {
             selectConversation(hit.conversationId)
@@ -879,6 +892,7 @@ class CoastShellViewModel(
 
     fun handleMessageAction(action: MessageAction) {
         val current = _state.value
+        if(current.searchFocus!=null&&action !is MessageAction.Copy){showPlaceholder("请先结束旧版本预览。");return}
         if(action !is MessageAction.Copy&&recoveryBlocked(current.activeConversationId))return
         val message = current.messages.firstOrNull { it.id == action.messageId } ?: return
         when (action) {

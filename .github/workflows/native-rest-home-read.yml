@@ -144,9 +144,22 @@ jobs:
             adb shell svc data disable;
             adb shell wm size 720x1280;
             adb shell wm density 320;
-            adb shell am instrument -w -r -e class com.elementeracoast.app.feature.daily.resthome.RestHomeWardrobeDeviceTest com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$RUNNER_TEMP/wardrobe-device.log" 2>&1;
-            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/wardrobe-device.log" || grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$RUNNER_TEMP/wardrobe-device.log"; then grep -E 'control_missing:|state_missing:|wardrobe_option_missing:|rest_home_entry_missing|AssertionError|FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' "$RUNNER_TEMP/wardrobe-device.log" | head -n 20 || true; exit 1; fi;
+            test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1;
+            failed=0;
+            for method in actualWardrobeSaveReopenCancel actualIndependentFrozenAnchorAndExcerptPreview; do
+              adb shell pm clear com.elementeracoast.app;
+              adb shell am instrument -w -r -e class com.elementeracoast.app.feature.daily.resthome.RestHomeWardrobeDeviceTest#$method com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$RUNNER_TEMP/wardrobe-device.log" 2>&1;
+              if grep -Fq 'OK (1 test)' "$RUNNER_TEMP/wardrobe-device.log" && ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$RUNNER_TEMP/wardrobe-device.log"; then
+                echo REST_HOME_DEVICE_CASE_OK "$method";
+              else
+                echo REST_HOME_DEVICE_CASE_FAILED "$method";
+                grep -E 'control_missing:|state_missing:|wardrobe_option_missing:|rest_home_entry_missing|AssertionError|FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' "$RUNNER_TEMP/wardrobe-device.log" | head -n 20 || true;
+                failed=1;
+              fi;
+            done;
+            test "$failed" = 0;
             echo REST_HOME_NATIVE_PRODUCT_UI_OK wardrobe anchor dual-role and exact source preview
+
       - name: Remove runner-only binaries and logs
         if: always()
         run: |
