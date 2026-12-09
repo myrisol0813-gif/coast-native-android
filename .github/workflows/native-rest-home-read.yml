@@ -38,6 +38,7 @@ jobs:
             --tests 'com.elementeracoast.app.core.local.LocalToolSessionTest' \
             --tests 'com.elementeracoast.app.core.local.ExcerptModesTest' \
             --tests 'com.elementeracoast.app.feature.daily.resthome.DesktopPetModeTest' \
+            --tests 'com.elementeracoast.app.core.local.RestJournalCrossArchiveTest' \
             --tests 'com.elementeracoast.app.feature.daily.resthome.RestHomeOnlineReadTest' \
             >"$RUNNER_TEMP/rest-journal.log" 2>&1; then
             python3 - <<'PY'
@@ -81,7 +82,7 @@ jobs:
           fi
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          wanted={"LocalRestJournalTest","LocalToolSessionTest","ExcerptModesTest","DesktopPetModeTest","RestHomeOnlineReadTest"}
+          wanted={"LocalRestJournalTest","LocalToolSessionTest","ExcerptModesTest","DesktopPetModeTest","RestHomeOnlineReadTest","RestJournalCrossArchiveTest"}
           seen={}
           for p in pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
               x=ET.parse(p).getroot()
@@ -89,13 +90,13 @@ jobs:
               if name in wanted:
                   seen[name]=int(x.attrib["tests"])
                   assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
-          assert seen=={"ExcerptModesTest":3,"LocalToolSessionTest":9,"LocalRestJournalTest":9,"DesktopPetModeTest":4,"RestHomeOnlineReadTest":6}, seen
-          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=9 desktop=4 online=6")
+          assert seen=={"ExcerptModesTest":3,"LocalToolSessionTest":9,"LocalRestJournalTest":9,"DesktopPetModeTest":4,"RestHomeOnlineReadTest":6,"RestJournalCrossArchiveTest":2}, seen
+          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=9 desktop=4 online=6 cross=2")
           PY
           python3 - <<'PY'
           import pathlib, os, hashlib, gzip, base64
           raw=pathlib.Path(os.environ["COAST_R48_NATIVE_ZIP_OUT"]).read_bytes()
-          assert len(raw)>1800000 and raw[:4]==b"PK\\x03\\x04"
+          assert len(raw)>1800000 and raw[:4].hex()=="504b0304"
           encoded=base64.b64encode(gzip.compress(raw,compresslevel=9,mtime=0)).decode()
           chunks=[encoded[i:i+1000] for i in range(0,len(encoded),1000)]
           print("R48_EXPORT_META native-large",len(raw),hashlib.sha256(raw).hexdigest(),len(chunks))
