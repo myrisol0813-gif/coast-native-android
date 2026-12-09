@@ -12,6 +12,7 @@ import com.elementeracoast.app.core.network.CoastHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.collect
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -67,6 +68,68 @@ class RestHomeOnlineReadTest {
             assertEquals(catalog.rooms.getValue(room).width,scene.width,0.0)
             assertEquals(catalog.rooms.getValue(room).height,scene.height,0.0)
         }
+    }
+    @Test fun foregroundGrantAfterActualHistorySaveAndChatHttpSend()=runBlocking{
+        val store=MemoryLocalPersistence()
+        val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(store,strictReads=true)
+        val cid="fixture-duration";val model="fixture-model"
+        cache.putConversations(listOf(com.elementeracoast.app.core.remote.RemoteConversation(cid,"Fixture duration")))
+        val repo=com.elementeracoast.app.feature.chat.DefaultChatRepository(api,cache)
+        val activity=com.elementeracoast.app.core.model.ForegroundInputActivity()
+        var history=com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid)
+        var saves=0;var posts=0
+        val firstPut=java.util.concurrent.CountDownLatch(1)
+        val release=java.util.concurrent.CountDownLatch(1)
+        val requests=java.util.Collections.synchronizedList(mutableListOf<JsonObject>())
+        server.dispatcher=object:okhttp3.mockwebserver.Dispatcher(){
+            override fun dispatch(request:okhttp3.mockwebserver.RecordedRequest):MockResponse{
+                val raw=Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                return when{
+                    request.method=="PUT"&&request.path?.startsWith("/api/chat/history?")==true->{
+                        saves++
+                        if(saves==5){firstPut.countDown();check(release.await(10,TimeUnit.SECONDS))}
+                        assertFalse(raw.toString().contains("foreground_input"))
+                        response(buildJsonObject{put("ok",true);put("history",JsonObject(raw+("conversation_id" to JsonPrimitive(cid))))}.toString())
+                    }
+                    request.method=="POST"&&request.path=="/api/chat"->{
+                        posts++;requests.add(raw)
+                        MockResponse().setHeader("Content-Type","text/event-stream").setBody("event: delta\\ndata: {\"content\":\"fixture reply\"}\\n\\nevent: done\\ndata: {\"finish_reason\":\"stop\"}\\n\\n")
+                    }
+                    else->MockResponse().setResponseCode(400)
+                }
+            }
+        }
+        suspend fun send(n:Int,grant:(()->Int?)?):com.elementeracoast.app.core.remote.RemoteHistory{
+            val tid="turn-"+n;val uid="user-"+n
+            val turn=com.elementeracoast.app.core.remote.RemoteTurn(tid,user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant(uid,"fixture "+n))))
+            val saved=repo.persistHistory(cid,history.copy(turns=history.turns+turn))
+            val source=saved.turns.single{it.id==tid}
+            val duration=com.elementeracoast.app.core.model.claimForegroundInput(grant,source,cid,model,true)
+            var result:com.elementeracoast.app.core.remote.RemoteHistory?=null
+            repo.streamReply(cid,saved,tid,model,8,16000,"normal",1024,com.elementeracoast.app.core.model.CrossWindowRequest(),com.elementeracoast.app.core.remote.RemoteRealityContext(foregroundInput=duration)).collect{progress->
+                if(progress is com.elementeracoast.app.feature.chat.ChatProgress.Completed)result=progress.history
+            }
+            return requireNotNull(result)
+        }
+        try{
+            history=send(1,null)
+            activity.observe(0);activity.observe(1500)
+            history=send(2,activity.takeGrant())
+            activity.observe(0);activity.observe(1500)
+            val grant=activity.takeGrant()!!
+            val pending=async(Dispatchers.IO){send(3,grant)}
+            assertTrue(firstPut.await(10,TimeUnit.SECONDS))
+            activity.reset();release.countDown()
+            history=pending.await()
+            assertEquals(6,saves);assertEquals(3,posts);assertEquals(9,server.requestCount)
+            val inputs=requests.map{(it["reality_context"] as? JsonObject)?.get("foreground_input")}
+            assertTrue(inputs[0]==null||inputs[0]==JsonNull)
+            assertEquals(buildJsonObject{put("seconds",2);put("conversation_id",cid);put("turn_id","turn-2");put("user_variant_id","user-2");put("model",model)},inputs[1])
+            assertTrue(inputs[2]==null||inputs[2]==JsonNull)
+            assertEquals(3,history.turns.size)
+            assertNull(grant())
+            println("FOREGROUND_INPUT_NATIVE_HTTP_SEND_OK actual history PUT and chat SSE, revoked while save in flight, three normal sends")
+        }finally{release.countDown()}
     }
     @Test fun confirmedOnlineEmptyDoesNotWriteAndPreservesThreeRooms()=runBlocking{
         server.enqueue(response(receipt(null).toString()))

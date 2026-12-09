@@ -1278,7 +1278,7 @@ class CoastShellViewModel(
         try {
             val source=cleared.turns.firstOrNull{it.id==turnId}
             val captured=backend.reality.capture(cleared.contextSettings)
-            val input=source?.user?.variants?.getOrNull(source.user.active)?.id?.let{uid->inputSeconds?.invoke()?.takeIf{it in 1..600&&_state.value.activeConversationId==conversationId&&_state.value.currentModel==modelId&&_state.value.activeFeature==null}?.let{com.elementeracoast.app.core.remote.RemoteForegroundInput(it,conversationId,turnId,uid,modelId)}}
+            val input=com.elementeracoast.app.core.model.claimForegroundInput(inputSeconds,source,conversationId,modelId,_state.value.activeConversationId==conversationId&&_state.value.currentModel==modelId&&_state.value.activeFeature==null)
             val realityContext = captured.copy(foregroundInput=input)
             (if (isChatGptPlanModel(modelId)) backend.officialChat
                 ?: throw CoastApiException(
@@ -1387,7 +1387,7 @@ class CoastShellViewModel(
         _state.update{generationUi(it.copy(turnDeskReceipt=null))}
         try{
             val captured=backend.reality.capture(window)
-            val reality=captured.copy(foregroundInput=inputSeconds?.invoke()?.takeIf{it in 1..600&&_state.value.activeConversationId==cid&&_state.value.currentModel==model&&_state.value.activeFeature==null}?.let{com.elementeracoast.app.core.remote.RemoteForegroundInput(it,cid,tid,user.id,model)})
+            val reality=captured.copy(foregroundInput=com.elementeracoast.app.core.model.claimForegroundInput(inputSeconds,source,cid,model,_state.value.activeConversationId==cid&&_state.value.currentModel==model&&_state.value.activeFeature==null))
             val request=RemoteReplyRunRequest(cid,tid,user.id,sequenceId,model,RemoteReplyRunBudget(quota.maxMessages,quota.toolBudget,quota.tokenBudget),
                 java.time.LocalDate.now().toString(),java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
                 buildJsonObject{
