@@ -68,13 +68,43 @@ class RestJournalCrossArchiveTest {
             assertEquals(revisions.single().data,LocalPortraitStore(target).read("self_portrait")!!.revisions.single())
             val exact=LocalRestJournal(target).notes(buildJsonObject{put("note_id",evidence)}).getValue("items").jsonArray.single().jsonObject
             assertEquals(source.getValue("body"),exact.getValue("body"))
-            val link=exact.getValue("source_target").jsonObject
-            assertEquals(source.getValue("conversation_id"),link.getValue("conversation_id"))
-            assertEquals(source.getValue("turn_id"),link.getValue("turn_id"))
-            assertEquals(source.getValue("user_variant_id"),link.getValue("message_id"))
-            val history=RemoteCacheStore(target,strictReads=true).history(link.getValue("conversation_id").jsonPrimitive.content)!!
+            // The pinned Web producer deliberately hid user-b after confirming
+            // this evidence. Preserve its exact ID/text, but never revive its link.
+            fun originalVariant(note:JsonObject):JsonObject{
+                val cid=note.getValue("conversation_id").jsonPrimitive.content
+                val row=m.records.single{it.module=="chat"&&it.id==cid}
+                val descriptor=m.objects.single{it.objectSha256==row.recordObject}
+                val envelope=Json.parseToJsonElement(stage.verify(descriptor,1800000L).readBytes().decodeToString(throwOnInvalidSequence=true)).jsonObject
+                val data=envelope.getValue("data").jsonObject
+                assertEquals(JsonPrimitive(cid),data.getValue("conversation").jsonObject.getValue("id"))
+                val history=Json.parseToJsonElement(data.getValue("history_json").jsonPrimitive.content).jsonObject
+                val turn=history.getValue("turns").jsonArray.map{it.jsonObject}.single{it.getValue("id")==note.getValue("turn_id")}
+                return turn.getValue("user").jsonObject.getValue("variants").jsonArray.map{it.jsonObject}.single{it.getValue("id")==note.getValue("user_variant_id")}
+            }
+            val archivedHidden=originalVariant(source)
+            assertEquals(JsonPrimitive(true),archivedHidden.getValue("hidden"))
+            assertEquals(JsonPrimitive("fixture b"),archivedHidden.getValue("content"))
+            val cache=RemoteCacheStore(target,strictReads=true)
+            val restoredHidden=cache.history(source.getValue("conversation_id").jsonPrimitive.content)!!.turns
+                .single{it.id==source.getValue("turn_id").jsonPrimitive.content}.user.variants
+                .single{it.id==source.getValue("user_variant_id").jsonPrimitive.content}
+            assertTrue(restoredHidden.hidden);assertEquals("fixture b",restoredHidden.content)
+            assertFalse(exact.containsKey("source_target"))
+            // Positive reference: the real exit note in the same immutable ZIP,
+            // from the exact still-visible user-c, not a guessed replacement for user-b.
+            val visible=expected.getValue("notes").jsonArray.map{it.jsonObject}.single{it.getValue("body")==JsonPrimitive("fixture exit")&&it.getValue("turn_id")==JsonPrimitive("turn-c")}
+            val archivedVisible=originalVariant(visible)
+            assertNotEquals(JsonPrimitive(true),archivedVisible["hidden"])
+            assertEquals(JsonPrimitive("fixture c"),archivedVisible.getValue("content"))
+            val visibleNote=LocalRestJournal(target).notes(buildJsonObject{put("note_id",visible.getValue("id"))}).getValue("items").jsonArray.single().jsonObject
+            assertEquals(visible.getValue("body"),visibleNote.getValue("body"))
+            val link=visibleNote.getValue("source_target").jsonObject
+            assertEquals(visible.getValue("conversation_id"),link.getValue("conversation_id"))
+            assertEquals(visible.getValue("turn_id"),link.getValue("turn_id"))
+            assertEquals(visible.getValue("user_variant_id"),link.getValue("message_id"))
+            val history=cache.history(link.getValue("conversation_id").jsonPrimitive.content)!!
             val turn=history.turns.single{it.id==link.getValue("turn_id").jsonPrimitive.content}
-            assertEquals("fixture b",turn.user.variants.single{it.id==link.getValue("message_id").jsonPrimitive.content}.content)
+            assertEquals("fixture c",turn.user.variants.single{it.id==link.getValue("message_id").jsonPrimitive.content&&!it.hidden}.content)
             val pending=expected.getValue("events").jsonArray.map{it.jsonObject}.single{it.getValue("id").jsonPrimitive.content=="outside-pending"}
             val restoredEvent=LocalRestJournal(target).events(pending.getValue("conversation_id").jsonPrimitive.content,null,pending.getValue("model").jsonPrimitive.content).getValue("items").jsonArray.map{it.jsonObject}.single{it.getValue("id").jsonPrimitive.content=="outside-pending"}
             assertEquals(JsonPrimitive(true),restoredEvent["delivery_frozen"]);assertEquals(JsonNull,restoredEvent["delivered_at"])
