@@ -15,7 +15,10 @@ internal object RestHomeMasterMotion {
             require(name in setOf("translateX","translateY","translate","scale","scaleY","rotate")&&args.size in 1..2)
             when(name){
                 "translate"->Part(name,listOf(args[0],args.getOrElse(1){0.0}))
+                "translateX"->{require(args.size==1);Part("translate",listOf(args[0],0.0))}
+                "translateY"->{require(args.size==1);Part("translate",listOf(0.0,args[0]))}
                 "scale"->Part(name,listOf(args[0],args.getOrElse(1){args[0]}))
+                "scaleY"->{require(args.size==1);Part("scale",listOf(1.0,args[0]))}
                 else->{require(args.size==1);Part(name,args)}
             }
         }.also{require(it.map{p->p.name}.distinct().size==it.size)}
@@ -23,14 +26,15 @@ internal object RestHomeMasterMotion {
     private fun interpolate(from:String,to:String,t:Double):String{
         val a=parts(from);val b=parts(to)
         // Missing functions take their identity value at that keyframe.
-        // Master roots use the same operation order with optional translation.
+        // Axis-specific CSS functions share their common translate/scale primitive.
+        // Preserve the authored function order; do not apply a second translated axis after scale.
         val order=if(a.size>=b.size)a.map{it.name}.toMutableList()else b.map{it.name}.toMutableList()
         for(n in (a+b).map{it.name})if(n !in order)order.add(n)
         if(order.isEmpty())return "none"
         return order.joinToString(" "){name->
             val first=a.firstOrNull{it.name==name};val last=b.firstOrNull{it.name==name}
             val count=(first?:requireNotNull(last)).args.size
-            val identity=List(count){if(name=="scale"||name=="scaleY")1.0 else 0.0}
+            val identity=List(count){if(name=="scale")1.0 else 0.0}
             val x=first?.args?:identity;val y=last?.args?:identity
             name+"("+x.indices.joinToString(","){i->(x[i]+(y[i]-x[i])*t).toString()}+")"
         }

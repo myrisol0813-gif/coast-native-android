@@ -1590,8 +1590,26 @@ class RestHomeWardrobeDeviceTest {
                     val fixture=com.elementeracoast.app.core.local.LocalProviderClient(http)
                     field.set(repo,fixture);assertSame(fixture,field.get(repo))
                 }
-                await("打开侧边栏",true).click();await("Synthetic motion source").click()
-                await("打开侧边栏",true).click();await("海岸日报").click();enterHome()
+                // Only this startup navigation may encounter a replaced
+                // UiAutomator node while the real drawer is being composed.
+                // Retry selection/inspection, never an already dispatched click.
+                fun navigationClick(label:String,description:Boolean=false){
+                    var target:UiObject2?=null
+                    awaitCondition("ordinary_navigation_"+label,90){
+                        try{
+                            val current=device.findObject((if(description)By.desc(label)else By.text(label)).enabled(true))
+                            val bounds=current?.visibleBounds
+                            if(current!=null&&bounds!=null&&bounds.width()>0&&bounds.height()>0){
+                                target=current;true
+                            }else false
+                        }catch(_:androidx.test.uiautomator.StaleObjectException){target=null;false}
+                    }
+                    requireNotNull(target).click()
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_navigation","ordinary_startup="+label+";dispatched=once")})
+                }
+                navigationClick("打开侧边栏",true);navigationClick("Synthetic motion source")
+                navigationClick("打开侧边栏",true);navigationClick("海岸日报");enterHome()
+                checkpoint("R86_NATIVE_ORDINARY_NAVIGATION_OK")
                 val label="休憩箱画面 living";state(label,"actors=2")
                 val page="rest_home_page"
                 fun scroll(forward:Boolean,until:()->Boolean){
@@ -2013,6 +2031,79 @@ class RestHomeWardrobeDeviceTest {
             assertEquals(saved,runBlocking{store.read()})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
             checkpoint(if(landscapeOnly)"R82_NATIVE_LANDSCAPE_THEME_GEOMETRY_OK" else if(remainingOnly)"R77_NATIVE_REMAINING_THEME_GEOMETRY_OK" else "R76_NATIVE_THEME_GEOMETRY_OK")
+        }
+    }
+
+    @Test fun actualStoatCommonPrimitivePhase(){
+        with(Fixture()){
+            assertFresh()
+            val a=art.namedAppearance("stoat","r86-model","Synthetic model")
+            val source=art.source("creatures/stoat.svg")
+            val digest=java.security.MessageDigest.getInstance("SHA-1")
+            val bytes=source.encodeToByteArray()
+            digest.update("blob ${bytes.size}\u0000".encodeToByteArray());digest.update(bytes)
+            assertEquals("75454e91ce9488c6ad4c7438b317331c622a6fb1",digest.digest().joinToString(""){"%02x".format(it)})
+            // Independent actual Chromium computed local matrices recorded
+            // in R85 from the same original pawR and the same six phases.
+            val expected=listOf(
+                125 to listOf(.987013,2.532470,-9.480520),
+                250 to listOf(.929064,13.832500,-7.162570),
+                375 to listOf(.809115,37.222600,-2.364600),
+                500 to listOf(.881702,23.068100,-5.268080),
+                625 to listOf(.971563,5.545310,-8.862500),
+                750 to listOf(.998194,.352209,-9.927750))
+            fun parse(s:String)=javax.xml.parsers.DocumentBuilderFactory.newInstance().apply{isNamespaceAware=true}.newDocumentBuilder().parse(s.byteInputStream())
+            fun node(doc:org.w3c.dom.Document,id:String):org.w3c.dom.Element{
+                val all=doc.getElementsByTagName("*")
+                return (0 until all.length).map{all.item(it) as org.w3c.dom.Element}.single{it.getAttribute("id")==id}
+            }
+            fun serialize(doc:org.w3c.dom.Document)=java.io.StringWriter().also{javax.xml.transform.TransformerFactory.newInstance().newTransformer().transform(javax.xml.transform.dom.DOMSource(doc),javax.xml.transform.stream.StreamResult(it))}.toString()
+            val view=art.bodies.getValue(a.bodyId).getValue("viewBox").jsonPrimitive.content.trim().split(Regex("""\s+""")).map(String::toDouble)
+            val w=view[2].roundToInt();val h=view[3].roundToInt()
+            fun prepared(ms:Int)=parse(NativeRaster.prepare(art.paintAppearance(a,"cheer","book",ms),"whole",w,h,motionMillis=ms))
+            val original=node(parse(source),"pawR").getAttribute("transform")
+            assertEquals("translate(39 -2) scale(.8)",original)
+            val prior=NativeRaster.draw(art.paintAppearance(a,"sit","book"),"whole",w,h)
+            try{
+                val distinct=linkedSetOf<String>()
+                for((ms,reference) in expected){
+                    val doc=prepared(ms)
+                    val paw=node(doc,"pawR")
+                    val transform=paw.getAttribute("transform")
+                    val funcs=Regex("""([A-Za-z]+)\(([^)]*)\)""").findAll(transform).toList()
+                    assertTrue("real prepared paw affine transform",funcs.isNotEmpty())
+                    var sx=1.0;var sy=1.0;var tx=0.0;var ty=0.0
+                    for(f in funcs){
+                        val args=f.groupValues[2].trim().split(Regex("""[,\s]+""")).map(String::toDouble)
+                        when(f.groupValues[1]){
+                            "translate"->{tx+=sx*args[0];ty+=sy*args.getOrElse(1){0.0}}
+                            "scale"->{sx*=args[0];sy*=args.getOrElse(1){args[0]}}
+                            else->error("unexpected paw transform "+f.value)
+                        }
+                    }
+                    assertEquals(reference[0],sx,.0002);assertEquals(reference[0],sy,.0002)
+                    assertEquals(reference[1],tx,.0002);assertEquals(reference[2],ty,.0002)
+                    val mounts=(0 until paw.childNodes.length).mapNotNull{paw.childNodes.item(it) as? org.w3c.dom.Element}.filter{it.getAttribute("data-audit-mount")=="prop"}
+                    assertEquals("one held book stays inside actual paw joint",1,mounts.size)
+                    val live=NativeRaster.drawDetailed(art.paintAppearance(a,"cheer","book",ms),"whole",w,h,motionMillis=ms).bitmap
+                    // Freeze just the right paw transform, retaining the
+                    // same animated root, left paw, and held book geometry.
+                    paw.setAttribute("transform",original)
+                    val frozen=NativeRaster.draw(serialize(doc),"whole",w,h)
+                    try{
+                        assertFalse("actual held paw local raster differs at "+ms,live.sameAs(frozen))
+                        val pixels=IntArray(w*h);live.getPixels(pixels,0,w,0,0,w,h)
+                        val buf=java.nio.ByteBuffer.allocate(pixels.size*4);buf.asIntBuffer().put(pixels)
+                        distinct.add(java.security.MessageDigest.getInstance("SHA-256").digest(buf.array()).joinToString(""){"%02x".format(it)})
+                    }finally{live.recycle();frozen.recycle()}
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_local_track","stoat/pawR;ms="+ms+";scale="+sx+";tx="+tx+";ty="+ty+";reference="+reference.joinToString(",")+";held=book;pixels=different")})
+                }
+                assertTrue("actual sampled raster diversity",distinct.size>=3)
+                val restored=NativeRaster.draw(art.paintAppearance(a,"sit","book"),"whole",w,h)
+                try{assertTrue("exact original held-pose restoration",prior.sameAs(restored))}finally{restored.recycle()}
+                assertNull(runBlocking{store.read()})
+                checkpoint("R86_NATIVE_STOAT_PHASE_PIXELS_OK")
+            }finally{prior.recycle()}
         }
     }
 
