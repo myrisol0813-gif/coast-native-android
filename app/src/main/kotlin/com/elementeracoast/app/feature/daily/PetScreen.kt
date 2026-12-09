@@ -48,6 +48,7 @@ import com.elementeracoast.app.feature.daily.resthome.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import androidx.compose.foundation.verticalScroll
@@ -269,6 +270,32 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     }
     val current=frame?.takeIf{it.pixelWidth==width&&it.frame.plan.room==room&&it.household==visibleHousehold&&it.modelPresent==modelPresent&&it.modelAnchor==modelAnchor&&it.humanAnchor==humanAnchor&&it.furnitureRevision==furniture?.revision}?.frame
     val roomScroll=rememberScrollState()
+    val humanLayer=current?.layers?.singleOrNull{it.plan.actor?.role=="human"}
+    val humanActor=humanLayer?.plan?.actor
+    val canHoldFlower=enabled&&cycleId!=null&&humanActor!=null&&humanActor.pose!="sleep"&&
+        active?.art?.propCatalog?.get("mounts")?.jsonObject?.get(humanActor.appearance.bodyId) is JsonObject
+    // A fresh committed human gift can temporarily replace only the giver's
+    // existing actor bitmap. Never restore this presentation from the ledger.
+    var flowerReceipt by remember(current,sourceId,selectedModel,cycleId,foreground,editing,enabled){mutableStateOf<JsonObject?>(null)}
+    var heldFlower by remember(current,sourceId,selectedModel,cycleId,foreground,editing,enabled){mutableStateOf<android.graphics.Bitmap?>(null)}
+    var flowerIssue by remember(current,sourceId,selectedModel,cycleId,foreground,editing,enabled){mutableStateOf<String?>(null)}
+    LaunchedEffect(flowerReceipt,current,active,canHoldFlower,foreground){
+        val event=flowerReceipt?:return@LaunchedEffect
+        if(!canHoldFlower||!foreground||active==null||humanLayer==null||humanActor==null)return@LaunchedEffect
+        if(event["conversation_id"]?.jsonPrimitive?.contentOrNull!=sourceId||event["model"]?.jsonPrimitive?.contentOrNull!=selectedModel||event["cycle_id"]?.jsonPrimitive?.contentOrNull!=cycleId||event["room"]?.jsonPrimitive?.contentOrNull!=room)return@LaunchedEffect
+        try{
+            val base=humanLayer.bitmap
+            val held=active.cache.preview(humanActor.appearance,humanActor.pose,base.width,base.height,"flower")
+            check(!held.sameAs(base))
+            // The explicit gift action returns to its picture, not a hidden icon.
+            roomScroll.scrollTo(0)
+            heldFlower=held
+            delay(3000)
+            heldFlower=null
+            flowerReceipt=null
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){heldFlower=null;flowerReceipt=null;flowerIssue="花已记录；持物画面未能绘制。"}
+    }
     var roomViewport by remember{mutableStateOf<Rect?>(null)}
     var composerRelocation by remember{mutableStateOf("not_composed")}
     // Observe IME at the page boundary, before the content's imePadding.
@@ -357,7 +384,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                         ";primitiveUs="+current.timings.primitive/1000+";serializeUs="+current.timings.serialize/1000+
                         ";jniUs="+current.timings.jni/1000+";decodeUs="+current.timings.decode/1000+
                         ";nativeParseUs="+current.timings.parse/1000+";nativeRasterUs="+current.timings.raster/1000+
-                        ";nativeEncodeUs="+current.timings.encode/1000+
+                        ";nativeEncodeUs="+current.timings.encode/1000+";heldFlower="+(if(heldFlower!=null)"flower" else "none")+
                         current.layers.mapNotNull{layer->layer.plan.actor?.let{actor->";"+actor.role+"="+layer.plan.instanceId+"/"+actor.anchorId}}.joinToString("")
                 }){
                     val sx=size.width/current.plan.width;val sy=size.height/current.plan.height
@@ -370,7 +397,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                                 ((p.x+p.width)*sx).toFloat(),((p.y+p.height)*sy).toFloat())
                             val save=native.save()
                             if(p.mirror)native.scale(-1f,1f,rect.centerX(),rect.centerY())
-                            native.drawBitmap(layer.bitmap,null,rect,paint)
+                            native.drawBitmap(if(layer===humanLayer)heldFlower?:layer.bitmap else layer.bitmap,null,rect,paint)
                             native.restoreToCount(save)
                         }
                     }
@@ -414,6 +441,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             Text((if(draggingDivider)target(drag) else sceneSize).label+" · 拖动调整画面",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         viewIssue?.let{Text(it,Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.labelSmall)}
+        flowerIssue?.let{Text(it,Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.labelSmall)}
         association?.let{item->Column(Modifier.padding(horizontal=12.dp)){
             val art=active?.art
             if(visibleHousehold?.humanEnabled==true&&foreground&&furniture!=null&&art!=null){
@@ -545,7 +573,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit")}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
                 if(busy)Text("正在沿来源窗口正常聊天；完成后显示已保存的回复。",style=MaterialTheme.typography.labelSmall)
                 if(foreground&&!journalFailed&&active!=null&&current?.layers?.any{it.plan.actor?.role=="model"}==true&&sourceId.isNotBlank()&&selectedModel.isNotBlank())
-                    RestInteractionPanel(journalRepo,active.cache,sourceId,selectedModel,cid,room,busy){feedback=it}
+                    RestInteractionPanel(journalRepo,active.cache,sourceId,selectedModel,cid,room,busy,canHoldFlower=canHoldFlower,onHeldFlower={flowerIssue=null;flowerReceipt=it}){feedback=it}
             }
             if(logFailed)Text("相处记录读取未确认；原消息未被修改。")
             for(log in if(journalState!=null&&!journalFailed&&!logFailed)currentLogs.takeLast(3) else emptyList()){

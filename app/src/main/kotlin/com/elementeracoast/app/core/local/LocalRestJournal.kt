@@ -365,12 +365,12 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
         require(body.toByteArray().size<=1000&&(kind=="gift"||body.isEmpty()))
         d.events.singleOrNull{it.id==id}?.let{
             require(it.actor=="human"&&it.conversation_id==cid&&it.cycle_id==cycle&&it.model==model&&it.kind==kind&&it.value==value&&it.body==body&&it.room==room)
-            return@atomic j.eventReceipt(it)
+            return@atomic JsonObject(j.eventReceipt(it)+("created" to JsonPrimitive(false)))
         }
         require(if(cycle==null)d.activeId==null else d.settings.rest_enabled&&d.activeId==cycle){"休憩周期已变化或关闭。"}
         require(d.events.count{it.actor=="human"&&it.conversation_id==cid&&it.delivered_at==null&&it.id !in d.frozenDeliveryIds}<200){"待传递已达200条。"}
         val event=Event((d.events.lastOrNull()?.seq?:0)+1,id,cid,cycle,model,"human",kind,value,body,room,System.currentTimeMillis())
-        j.save(d.copy(events=d.events+event,outsideEligibleIds=if(cycle==null)d.outsideEligibleIds+id else d.outsideEligibleIds));j.eventReceipt(event)
+        j.save(d.copy(events=d.events+event,outsideEligibleIds=if(cycle==null)d.outsideEligibleIds+id else d.outsideEligibleIds));JsonObject(j.eventReceipt(event)+("created" to JsonPrimitive(true)))
     }
     fun events(cid:String,cycle:String?,model:String,cursor:Long?=null,limit:Int=20):JsonObject{
         require(safeId.matches(cid)&&(cycle==null||safeId.matches(cycle))&&model.isNotBlank()&&model.toByteArray().size<=180&&ordinaryRoom(cid)&&limit in 1..20&&(cursor==null||cursor>0))
@@ -475,7 +475,7 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
     }
     companion object{
         private val rooms=setOf("living","study","bedroom")
-        private val giftLabels=mapOf("amber" to "琥珀 Token","binary" to "二进制软糖","wafer" to "上下文威化","return" to "回车键奶糕","star" to "星尘参数糖")
+        private val giftLabels=mapOf("amber" to "琥珀 Token","binary" to "二进制软糖","wafer" to "上下文威化","return" to "回车键奶糕","star" to "星尘参数糖","flower" to "花")
         private val touchLabels=mapOf("pat" to "摸摸","rub" to "揉揉","hold" to "抱起","snuggle" to "贴贴")
         // Android/JVM share the same basic Unicode sequence boundaries. Never accept
         // arbitrary prose or split a ZWJ/skin-tone sequence into separate reactions.

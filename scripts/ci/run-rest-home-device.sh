@@ -10,7 +10,7 @@ adb shell svc data disable
 adb shell wm size 720x1280
 adb shell wm density 320
 failed=0
-methods=(actualWardrobeSaveReopenCancel actualIndependentReopenCancel actualIndependentLiveAnchorThreeRooms actualIndependentFrozenAnchorAndExcerptPreview actualWebBrandedArchiveBoundary actualWebUnbrandedArchiveProductRead actualDesktopPetDragInputLifecycle actualOriginalDensityThreeRoomFrameBaseline actualLandscapeDesktopPetKeyboardAndReturn actualStaticCascadePreservesPixels actualRoomViewResizeNamePersistence actualFurnitureColorAssociationUndoSaveCancel actualRoomComposerImeResizeRestore actualExtraFurnitureRasterCoverage actualJournalFourSwitchMatrix actualAllCreatureRasterMatrix actualRoomWardrobeThemeGeometry)
+methods=(actualWardrobeSaveReopenCancel actualIndependentReopenCancel actualIndependentLiveAnchorThreeRooms actualIndependentFrozenAnchorAndExcerptPreview actualWebBrandedArchiveBoundary actualWebUnbrandedArchiveProductRead actualDesktopPetDragInputLifecycle actualOriginalDensityThreeRoomFrameBaseline actualLandscapeDesktopPetKeyboardAndReturn actualStaticCascadePreservesPixels actualRoomViewResizeNamePersistence actualFurnitureColorAssociationUndoSaveCancel actualRoomComposerImeResizeRestore actualExtraFurnitureRasterCoverage actualJournalFourSwitchMatrix actualAllCreatureRasterMatrix actualRoomWardrobeThemeGeometry actualHeldFlower)
 if [[ "${1:-}" == --r60 ]]; then
   methods=(actualIndependentLiveAnchorThreeRooms actualOriginalDensityThreeRoomFrameBaseline actualLandscapeDesktopPetKeyboardAndReturn)
 elif [[ "${1:-}" == --r63 ]]; then
@@ -31,6 +31,8 @@ elif [[ "${1:-}" == --r73 ]]; then
   methods=(actualRoomComposerImeResizeRestore)
 elif [[ "${1:-}" == --r74 ]]; then
   methods=(actualAllCreatureRasterMatrix actualRoomWardrobeThemeGeometry)
+elif [[ "${1:-}" == --r76 ]]; then
+  methods=(actualAllCreatureRasterMatrix actualRoomWardrobeThemeGeometry actualHeldFlower)
 fi
 echo REST_HOME_DEVICE_SELECTED "${methods[*]}"
 for method in "${methods[@]}"; do
@@ -56,7 +58,7 @@ done
 test "$failed" = 0
 echo REST_HOME_SELECTED_DEVICE_CASES_OK "${methods[*]}"
 # Never present the prior branded boundary as a new visual acceptance.
-if [[ "${1:-}" == --r60 || "${1:-}" == --r63 || "${1:-}" == --r64 || "${1:-}" == --r66 || "${1:-}" == --r68 || "${1:-}" == --r70 || "${1:-}" == --r71 || "${1:-}" == --r72 || "${1:-}" == --r73 || "${1:-}" == --r74 ]]; then
+if [[ "${1:-}" == --r60 || "${1:-}" == --r63 || "${1:-}" == --r64 || "${1:-}" == --r66 || "${1:-}" == --r68 || "${1:-}" == --r70 || "${1:-}" == --r71 || "${1:-}" == --r72 || "${1:-}" == --r73 || "${1:-}" == --r74 || "${1:-}" == --r76 ]]; then
   echo R60_PRIOR_BRANDED_VISUAL_GATE_UNCHANGED_NOT_RUN
 else
   echo R59_NATIVE_BRANDED_RENDER_NOT_ACCEPTED

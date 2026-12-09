@@ -176,6 +176,36 @@ class LocalRestJournalTest{
             assertEquals("#446688",contract.color("#91aa9a",catalog.furniture.getValue("extra-rocker"),item.colors))
         }finally{dir.deleteRecursively()}
     }
+    @Test fun heldFlowerUsesExistingRecipientLedger(){
+        journal.saveSettings(0,LocalRestJournal.Settings(rest_enabled=true))
+        val entry=begin("a","entry")
+        assertTrue(write(entry,"entry","""{"kind":"enter","body":"entry","reason":"rest","emotion":"calm","energy":"low"}""").ok)
+        val cycle=active()!!.getValue("id").jsonPrimitive.content
+        finish("a","entry")
+        val event=buildJsonObject{put("id","flower-one");put("conversation_id","a");put("cycle_id",cycle);put("model",model);put("kind","gift");put("value","flower");put("body","");put("room","living")}
+        assertTrue(runCatching{journal.addEvent(JsonObject(event+("cycle_id" to JsonPrimitive("stale"))))}.isFailure)
+        assertTrue(journal.events("a",cycle,model).getValue("items").jsonArray.isEmpty())
+        val first=journal.addEvent(event);val duplicate=journal.addEvent(event)
+        assertTrue(first.getValue("created").jsonPrimitive.boolean);assertFalse(duplicate.getValue("created").jsonPrimitive.boolean)
+        assertEquals(first.getValue("event"),duplicate.getValue("event"))
+        assertTrue(runCatching{journal.addEvent(JsonObject(event+("model" to JsonPrimitive("other"))))}.isFailure)
+        fun recorded()=journal.events("a",cycle,model).getValue("items").jsonArray.single().jsonObject
+        assertEquals(JsonNull,recorded()["delivered_at"])
+        val unrelated=begin("b","unrelated")
+        assertFalse(unrelated.withWorkbench(listOf(RemoteChatMessage("user","fixture unrelated"))).first().content.contains("flower-one"))
+        val session=begin("a","visit",RemoteRestHomeIntent(cycle,"visit"))
+        session.confirmInteractionDelivery()
+        assertEquals(JsonNull,recorded()["delivered_at"])
+        val prompt=session.withWorkbench(listOf(RemoteChatMessage("user","fixture visit"))).first().content
+        assertTrue(prompt.contains("flower-one")&&prompt.contains("花"))
+        assertEquals(JsonNull,recorded()["delivered_at"])
+        session.confirmInteractionDelivery()
+        val settled=recorded()
+        assertEquals("visit",settled.getValue("delivered_turn_id").jsonPrimitive.content)
+        session.confirmInteractionDelivery()
+        assertEquals(settled,recorded())
+        assertFalse(journal.addEvent(event).getValue("created").jsonPrimitive.boolean)
+    }
     @Test fun ownerEventsUseSameCycleAndOnlyConfirmedDelivery(){
         journal.saveSettings(0,LocalRestJournal.Settings(rest_enabled=true))
         val entry=begin("a","entry")
@@ -187,7 +217,10 @@ class LocalRestJournalTest{
             put("id",id);put("conversation_id","a");put("cycle_id",cycle);put("model",model);put("kind",kind);put("value",value);put("body",body);put("room","living")
         }
         val pat=event("pat-1","touch","pat")
-        assertEquals(journal.addEvent(pat),journal.addEvent(pat))
+        val firstPat=journal.addEvent(pat);val retryPat=journal.addEvent(pat)
+        assertTrue(firstPat.getValue("created").jsonPrimitive.boolean)
+        assertFalse(retryPat.getValue("created").jsonPrimitive.boolean)
+        assertEquals(firstPat.getValue("event"),retryPat.getValue("event"))
         assertTrue(runCatching{journal.addEvent(event("pat-1","touch","rub"))}.isFailure)
         journal.addEvent(event("pat-2","touch","pat"))
         journal.addEvent(event("gift","gift","wafer","fixture filling"))

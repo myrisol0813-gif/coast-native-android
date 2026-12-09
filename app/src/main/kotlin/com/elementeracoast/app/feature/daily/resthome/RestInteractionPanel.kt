@@ -11,6 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -37,9 +41,9 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
     else RestInteractionIcon(cache,if(event.field("kind")=="gift")event.field("value") else "heart",position)
 }
 
-@OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class,ExperimentalComposeUiApi::class)
 @Composable internal fun RestInteractionPanel(repo:RestJournalRepository,cache:RestHomeRenderCache,
-    sourceId:String,model:String,cycle:String?,room:String,modelBusy:Boolean,onFeedback:(JsonObject)->Unit){
+    sourceId:String,model:String,cycle:String?,room:String,modelBusy:Boolean,canHoldFlower:Boolean=false,onHeldFlower:(JsonObject)->Unit={},onFeedback:(JsonObject)->Unit){
     val scope=rememberCoroutineScope()
     var pending by remember(sourceId,model,cycle,room){mutableStateOf<JsonObject?>(null)}
     var saving by remember{mutableStateOf(false)}
@@ -78,7 +82,11 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
                 val saved=r.getValue("event").jsonObject;require(saved.field("id")==request.field("id"))
                 if(request.field("kind")=="gift")filling=""
                 if(request.field("kind")=="emoji")emoji=""
-                pending=null;onFeedback(saved);read()
+                pending=null
+                if(saved.field("kind")=="gift"&&saved.field("value")=="flower"){
+                    if(r["created"]?.jsonPrimitive?.booleanOrNull==true&&saved.field("delivered_at").isEmpty()&&saved["delivery_frozen"]?.jsonPrimitive?.booleanOrNull!=true)onHeldFlower(saved)
+                }else onFeedback(saved)
+                read()
             }catch(e:CancellationException){throw e}catch(_:Exception){status="互动未确认；保留同一编号供重试，不会自动重送。"}
             finally{saving=false}
         }
@@ -86,6 +94,7 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
     Text("互动接收者："+model,style=MaterialTheme.typography.labelMedium)
     FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
         for((key,label) in touches)OutlinedButton(enabled=!saving&&pending==null,onClick={submit("touch",key)}){RestInteractionIcon(cache,"heart");Text(label)}
+        if(canHoldFlower)OutlinedButton(enabled=!saving&&pending==null,onClick={submit("gift","flower")},modifier=Modifier.testTag("rest_home_gift_flower").semantics{testTagsAsResourceId=true}){Text("递花给 "+model)}
         OutlinedButton(enabled=!saving,onClick={menu=!menu}){RestInteractionIcon(cache,"jar");Text("零食罐")}
     }
     if(menu){
@@ -107,7 +116,7 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
             Text("模型 · 家具 "+e.field("value")+" · "+anchor+if(e["action_frozen"]?.jsonPrimitive?.booleanOrNull==true)" · 归档保留，动作未重放" else " · 已保存动作",style=MaterialTheme.typography.bodySmall)
             continue
         }
-        Text((if(e.field("actor")=="model")"模型 · " else "小寒 · ")+(gifts[e.field("value")]?:touches[e.field("value")]?:e.field("value"))+
+        Text((if(e.field("actor")=="model")"模型 · " else "小寒 · ")+(if(e.field("kind")=="gift"&&e.field("value")=="flower")"花" else gifts[e.field("value")]?:touches[e.field("value")]?:e.field("value"))+
             (if(e.field("body").isNotEmpty())"："+e.field("body") else "")+
             (if(e.field("actor")=="human")if(e.field("delivered_at").isNotEmpty())" · 已传递" else if(e["delivery_frozen"]?.jsonPrimitive?.booleanOrNull==true)" · 归档保留，传递未授权" else " · 待传递" else " · 已保存表情"),style=MaterialTheme.typography.bodySmall)
     }

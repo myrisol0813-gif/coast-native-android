@@ -1408,6 +1408,69 @@ class RestHomeWardrobeDeviceTest {
         }
     }
 
+    @Test fun actualHeldFlower(){
+        with(Fixture()){
+            assertFresh()
+            val saved=seedHousehold()
+            val persistence=NativeWorkspace.persistence(context)
+            val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
+            val cid="r76-flower-source";val model="local:fixture/model"
+            cache.putConversations(listOf(com.elementeracoast.app.core.remote.RemoteConversation(cid,"Synthetic flower source")))
+            val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
+            val entry=com.elementeracoast.app.core.remote.RemoteTurn("r76-flower-turn",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r76-flower-user","Synthetic entry"))))
+            cache.putHistory(cid,com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid,contextSettings=cfg,turns=listOf(entry)))
+            val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
+            journal.saveSettings(0,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true))
+            val session=requireNotNull(com.elementeracoast.app.core.local.LocalToolSession.open(persistence,cid,entry.id,com.elementeracoast.app.core.remote.RemoteCrossWindowRequest("off"),com.elementeracoast.app.core.remote.RemoteDeskSlip(contextBudget=com.elementeracoast.app.core.remote.RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=art.loaded))
+            val entered=session.execute("r76-flower-enter","rest_home_write_note","""{"kind":"enter","body":"Synthetic flower","reason":"fixture","emotion":"calm","energy":"low"}""")
+            assertTrue(entered.output,entered.ok)
+            val cycle=journal.settings().getValue("active_cycle").jsonObject.getValue("id").jsonPrimitive.content
+            openHome()
+            val label="休憩箱画面 living"
+            state(label,"actors=2")
+            state(label,"heldFlower=none")
+            fun picture():Pair<android.graphics.Rect,android.graphics.Bitmap>{
+                val bounds=android.graphics.Rect(await(label,true).visibleBounds)
+                val screen=requireNotNull(inst.uiAutomation.takeScreenshot())
+                try{return bounds to android.graphics.Bitmap.createBitmap(screen,bounds.left,bounds.top,bounds.width(),bounds.height()).copy(android.graphics.Bitmap.Config.ARGB_8888,false)}
+                finally{screen.recycle()}
+            }
+            val (originalBounds,original)=picture()
+            try{
+                val tag="rest_home_gift_flower"
+                val page="rest_home_page"
+                val visited=mutableSetOf<String>()
+                while(visibleTagged(tag,page)==null){
+                    val node=requireNotNull(findNode(page))
+                    val before=node.stateDescription?.toString().orEmpty().substringAfter(";scroll=").substringBefore(";")
+                    assertTrue("gift scroll progress",visited.add(before))
+                    assertTrue("actual room forward action",node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                    awaitCondition("gift_scroll_progress"){val s=findNode(page)?.stateDescription?.toString().orEmpty();s.contains(";moving=false")&&s.substringAfter(";scroll=").substringBefore(";")!=before}
+                }
+                actualTaggedClick(tag,page)
+                state(label,"heldFlower=flower")
+                val (heldBounds,held)=picture()
+                try{assertEquals(originalBounds,heldBounds);assertFalse("actual room pixels change with mounted flower",original.sameAs(held))}
+                finally{held.recycle()}
+                val event=journal.archive()!!.getValue("events").jsonArray.single{it.jsonObject["value"]?.jsonPrimitive?.content=="flower"}.jsonObject
+                assertEquals(cid,event.getValue("conversation_id").jsonPrimitive.content)
+                assertEquals(cycle,event.getValue("cycle_id").jsonPrimitive.content)
+                assertEquals("living",event.getValue("room").jsonPrimitive.content)
+                assertEquals("human",event.getValue("actor").jsonPrimitive.content)
+                assertTrue(event.getValue("model").jsonPrimitive.content.isNotBlank())
+                assertEquals(kotlinx.serialization.json.JsonNull,event["delivered_at"])
+                state(label,"heldFlower=none")
+                val (afterBounds,after)=picture()
+                try{assertEquals(originalBounds,afterBounds);assertTrue("one-shot restores original picture",original.sameAs(after))}
+                finally{after.recycle()}
+                await("书房").click();state("休憩箱画面 study","heldFlower=none")
+                await("客厅").click();state(label,"heldFlower=none")
+                assertEquals(event,journal.archive()!!.getValue("events").jsonArray.single{it.jsonObject["value"]?.jsonPrimitive?.content=="flower"}.jsonObject)
+                assertEquals(saved,runBlocking{store.read()})
+                checkpoint("R76_NATIVE_HELD_FLOWER_OK")
+            }finally{original.recycle()}
+        }
+    }
     @Test fun actualRoomWardrobeThemeGeometry(){
         with(Fixture()){
             assertFresh()
