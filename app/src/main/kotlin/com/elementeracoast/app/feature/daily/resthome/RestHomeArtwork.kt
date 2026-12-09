@@ -51,8 +51,8 @@ internal class RestHomeArtwork(context:Context){
         val mirror:Boolean=false,val actor:RestHomeContract.Actor?=null,val assetId:String?=null,val colors:Map<String,String> = emptyMap(),val instanceId:String?=null)
     data class PaintPlan(val room:String,val width:Double,val height:Double,val layers:List<PaintLayer>)
     fun defaultInstances(room:String)=loaded.layouts.getValue(room)
-    fun plan(room:String,household:RestHomeContract.Household?,modelPresent:Boolean=true,layout:List<RestHomeContract.Instance>?=null,humanAnchor:Pair<String,String>?=null):PaintPlan{
-        val scene=RestHomeContract.scene(catalog,room,layout?:loaded.layouts.getValue(room),household,humanAnchor)
+    fun plan(room:String,household:RestHomeContract.Household?,modelPresent:Boolean=true,layout:List<RestHomeContract.Instance>?=null,humanAnchor:Pair<String,String>?=null,modelAnchor:Pair<String,String>?=null):PaintPlan{
+        val scene=RestHomeContract.scene(catalog,room,layout?:loaded.layouts.getValue(room),household,humanAnchor,modelAnchor)
         val meta=rooms.getValue(room)
         val layers=buildList{
             add(PaintLayer("environment","whole",meta.str("environment"),0.0,0.0,scene.width,scene.height))

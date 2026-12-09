@@ -19,12 +19,12 @@ import kotlinx.serialization.json.*
 import java.time.Instant
 
 /** Online workspace uses the owner API, local workspace uses its own durable journal. */
-internal class RestJournalRepository(private val local:LocalPersistence?,private val api:CoastApiClient?){
+internal class RestJournalRepository(private val local:LocalPersistence?,private val api:CoastApiClient?,private val master:()->com.elementeracoast.app.core.model.RestHomeMasterCatalog.Loaded?={null}){
     suspend fun state()=withContext(Dispatchers.IO){
-        local?.readConsistent{LocalRestJournal(it).settings()}?:requireNotNull(api).getRestJournal()
+        local?.readConsistent{LocalRestJournal(it,master()).settings()}?:requireNotNull(api).getRestJournal()
     }
     suspend fun save(expected:Int,v:LocalRestJournal.Settings)=withContext(Dispatchers.IO){
-        local?.let{LocalRestJournal(it).saveSettings(expected,v)}?:requireNotNull(api).putRestJournalSettings(expected,LocalRestJournal.json.encodeToJsonElement(LocalRestJournal.Settings.serializer(),v).jsonObject)
+        local?.let{LocalRestJournal(it,master()).saveSettings(expected,v)}?:requireNotNull(api).putRestJournalSettings(expected,LocalRestJournal.json.encodeToJsonElement(LocalRestJournal.Settings.serializer(),v).jsonObject)
     }
     suspend fun notes(kind:String,q:String,cursor:Long?,limit:Int,cycle:String?=null)=withContext(Dispatchers.IO){
         val args=buildJsonObject{put("kind",kind);if(q.isNotBlank())put("query",q);cursor?.let{put("cursor",it)};put("limit",limit);cycle?.let{put("cycle_id",it)}}
@@ -48,7 +48,7 @@ internal class RestJournalRepository(private val local:LocalPersistence?,private
     companion object{
         fun production(context:Context):RestJournalRepository{
             val app=context.applicationContext;val config=CoastApiConfig.production()
-            return if(config.localTransport!=null)RestJournalRepository(NativeWorkspace.persistence(app),null)
+            return if(config.localTransport!=null)RestJournalRepository(NativeWorkspace.persistence(app),null){NativeWorkspace.masterFor(NativeWorkspace.persistence(app))}
                 else RestJournalRepository(null,CoastApiClient(config,CoastHttpClient(config,AndroidKeystoreAuthStore(app)).client))
         }
     }

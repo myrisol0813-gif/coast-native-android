@@ -26,7 +26,8 @@ internal class LocalToolSession private constructor(
     private val groupMessageId:String?=null,
     private val invitation:String="",
     private val autonomousClaim:LocalDreamLedger.Claim?=null,
-    private val journalSource:LocalRestJournal.Source?=null
+    private val journalSource:LocalRestJournal.Source?=null,
+    private val restMaster:com.elementeracoast.app.core.model.RestHomeMasterCatalog.Loaded?=null
 ) {
     // The tool session retains the version at opening, never a fresh version at tool commit.
     private val excerptRevision=base.globalExcerpt.baseRevision
@@ -44,6 +45,7 @@ internal class LocalToolSession private constructor(
             "普通摘录 ordinary；enter/leave 原子写必需札记并改变唯一周期，需 reason、emotion、energy；extra 箱内额外札记。ordinary=true 可双结算一份正文。正文最多8000 UTF-8字节。最短间隔未到可仅迁移，不虚构经历。",
             schema(mapOf("kind" to string(8),"body" to string(8000),"ordinary" to buildJsonObject{put("type","boolean")},"reason" to string(2000),"emotion" to string(400),"energy" to string(400)),listOf("kind","body"))))
         if(journalSource?.let{it.rest&&it.activeId!=null}==true)add(Spec("rest_home_emoji","rest_home.emoji","留下表情","当前已授权休憩周期可独立发送最多三个 Unicode emoji；不代替人类表达。",schema(mapOf("emoji" to string(96),"room" to string(7)),listOf("emoji","room"))))
+        if(restMaster!=null&&journalSource?.let{it.rest&&it.activeId!=null}==true)add(Spec("rest_home_anchor","rest_home.anchor","使用家具锚点","action=list 按 room 获取正式可见实例、锚点及布局版本；action=use 使用返回的 layout_revision、instance_id、anchor_id。仅当前授权周期，不改变人类形象或家具布置。",schema(mapOf("action" to string(4),"room" to string(7),"cursor" to integer(0,100000),"layout_revision" to integer(0,Int.MAX_VALUE-1),"instance_id" to string(),"anchor_id" to string()),listOf("action","room"))))
         if(journalSource?.read==true)add(Spec("rest_home_read_notes","rest_home.read_notes","翻阅休憩札记",
             "读取已授权原文与真实来源，默认最新5条，最多20条，支持类型、窗口、周期、关键词、毫秒时间及分页；不重复双用途正文。",
             schema(mapOf("kind" to string(16),"query" to string(400),"conversation_id" to string(),"cycle_id" to string(),"cursor" to buildJsonObject{put("type","integer");put("minimum",1)},"limit" to integer(1,20),"since" to buildJsonObject{put("type","integer");put("minimum",0)},"until" to buildJsonObject{put("type","integer");put("minimum",0)}))))
@@ -332,7 +334,7 @@ internal class LocalToolSession private constructor(
             store.atomic{s->
                 if(!allowedNow(s,spec))throw LocalToolFailure("permission_revoked","当前窗口写入权限已关闭或窗口已变化。")
                 if(autonomousClaim!=null){require(LocalDreamLedger(s).toolClaimed(autonomousClaim,callId,spec.name));val e=requireNotNull(autonomousClaim.config.execution);require(spec.name in setOf("create_moment","create_diary","calendar_create","calendar_update","calendar_delete","moment_comment","moment_like","global_excerpt_propose","user_portrait_propose")||spec.name=="library_write"&&when(input["action"]?.jsonPrimitive?.content){"create"->e.allowLibraryWrite;"edit","delete"->e.allowLibraryEdit;else->false})}
-                val value=if(spec.name=="rest_home_emoji")LocalRestJournal(s).writeEmoji(requireNotNull(journalSource),callId,input) else if(spec.name=="rest_home_write_note")LocalRestJournal(s).write(requireNotNull(journalSource),callId,input) else LocalToolWrites(s,cid,if(autonomousClaim==null)turn else null,modelId,if(autonomousClaim==null)auditId else "dream:"+callId,excerptRevision,excerptMode,excerptGrant,journalSource).execute(spec.name,input)
+                val value=if(spec.name=="rest_home_anchor")LocalRestJournal(s,restMaster).useAnchor(requireNotNull(journalSource),callId,input) else if(spec.name=="rest_home_emoji")LocalRestJournal(s).writeEmoji(requireNotNull(journalSource),callId,input) else if(spec.name=="rest_home_write_note")LocalRestJournal(s).write(requireNotNull(journalSource),callId,input) else LocalToolWrites(s,cid,if(autonomousClaim==null)turn else null,modelId,if(autonomousClaim==null)auditId else "dream:"+callId,excerptRevision,excerptMode,excerptGrant,journalSource).execute(spec.name,input)
                 if(estimated+estimate(arguments)+estimate(value.toString())+32>toolBudget)throw LocalToolFailure("budget_exceeded","本轮工具预算不足，未保存。")
                 auditWrite(s,auditId,spec.key,start,true)
                 value
@@ -347,7 +349,7 @@ internal class LocalToolSession private constructor(
         }
         val success=output["ok"]?.jsonPrimitive?.booleanOrNull==true
         estimated+=estimate(arguments.take(12000))+estimate(output.toString())+32
-        reports.add(RemoteDeskToolResult(name=spec.name,delivered=true,content=if(success)"已保存 · "+output["id"]?.jsonPrimitive?.contentOrNull.orEmpty()else output["message"]?.jsonPrimitive?.contentOrNull.orEmpty()))
+        reports.add(RemoteDeskToolResult(name=spec.name,delivered=true,content=if(success&&spec.name=="rest_home_anchor"&&output["items"] is JsonArray) "已读取正式家具锚点" else if(success)"已保存 · "+output["id"]?.jsonPrimitive?.contentOrNull.orEmpty()else output["message"]?.jsonPrimitive?.contentOrNull.orEmpty()))
         return RemoteNativeToolResult(ok=success,output=output.toString(),deskSlip=receipt,
             furnitureRuns=listOf(RemoteFurnitureRun(id=auditId,toolKey=spec.key,label=spec.title,status=if(success)"success"else "error")))
     }
@@ -461,7 +463,7 @@ internal class LocalToolSession private constructor(
     private fun JsonObject.filterMetadata()=JsonObject(filterKeys{it !in setOf("reading_logs","progress")})
     companion object {
         const val MAX_CALLS=com.elementeracoast.app.core.network.TurnToolPolicy.MAX_CALLS
-        private val WRITE_NAMES=setOf("rest_home_emoji","rest_home_write_note","image_generate","voice_create","create_moment","create_diary","moment_comment","moment_like","calendar_create","calendar_update","calendar_delete","library_write","memory_write_candidate","global_excerpt_propose","user_portrait_propose")
+        private val WRITE_NAMES=setOf("rest_home_anchor","rest_home_emoji","rest_home_write_note","image_generate","voice_create","create_moment","create_diary","moment_comment","moment_like","calendar_create","calendar_update","calendar_delete","library_write","memory_write_candidate","global_excerpt_propose","user_portrait_propose")
         fun openAutonomous(store:LocalPersistence,claim:LocalDreamLedger.Claim,web:LocalIndependentWeb?=null,voice:LocalVoiceProvider?=null,excerptRevision:Int?=null,excerptMode:String?=null,excerptGrant:String?=null):LocalToolSession?{
             val h=RemoteCacheStore(store,strictReads=true).history(claim.cid)?:return null
             val e=requireNotNull(claim.config.execution)
@@ -474,7 +476,7 @@ internal class LocalToolSession private constructor(
                 voice=voice,autonomousClaim=claim)
             return session.takeIf{it.completionsTools.isNotEmpty()}
         }
-        fun open(store:LocalPersistence,cid:String,turn:String,request:RemoteCrossWindowRequest?,base:RemoteDeskSlip,modelId:String="",wireLimit:Int?=null,web:LocalIndependentWeb?=null,voice:LocalVoiceProvider?=null,image:LocalImageTool?=null,messageId:String?=null,sequenceId:String?=null):LocalToolSession?{
+        fun open(store:LocalPersistence,cid:String,turn:String,request:RemoteCrossWindowRequest?,base:RemoteDeskSlip,modelId:String="",wireLimit:Int?=null,web:LocalIndependentWeb?=null,voice:LocalVoiceProvider?=null,image:LocalImageTool?=null,messageId:String?=null,sequenceId:String?=null,restMaster:com.elementeracoast.app.core.model.RestHomeMasterCatalog.Loaded?=null):LocalToolSession?{
             val h=RemoteCacheStore(store,strictReads=true).history(cid)?:return null
             val cross=h.contextSettings.crossWindowAuto&&request?.mode=="model_decides"
             val tools=h.contextSettings.localModelToolsEnabled
@@ -483,7 +485,7 @@ internal class LocalToolSession private constructor(
             val sourceTurn=h.turns.firstOrNull{it.id==turn}?:return null
             val journal=runCatching{LocalRestJournal(store).prepare(cid,turn,modelId,tools,write)}.getOrNull()
             val mediaId=messageId?.takeIf{mid->(h.contextSettings.stickerAddEnabled||h.contextSettings.stickerSendEnabled)&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")&&requireNotNull(sourceTurn).let{it.assistant.variantsByUserVariant[it.user.active.toString()]}?.any{it.id==mid&&!it.hidden&&it.finishReason in setOf("image_tool_ready","sticker_tool_ready")}==true}
-            return LocalToolSession(store,cid,turn,sourceTurn,cross,tools,write,modelId,base,wireLimit,web?.takeIf{request?.mode!="keyword"&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},voice?.takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},image,mediaId,mediaId!=null&&tools&&write&&h.contextSettings.stickerSendEnabled,mediaId!=null&&write&&h.contextSettings.stickerAddEnabled,sequenceId,messageId,(h.contextSettings.workbenchPrompt?:com.elementeracoast.app.core.model.DEFAULT_WORKBENCH_PROMPT).takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")}.orEmpty(),journalSource=journal)
+            return LocalToolSession(store,cid,turn,sourceTurn,cross,tools,write,modelId,base,wireLimit,web?.takeIf{request?.mode!="keyword"&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},voice?.takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},image,mediaId,mediaId!=null&&tools&&write&&h.contextSettings.stickerSendEnabled,mediaId!=null&&write&&h.contextSettings.stickerAddEnabled,sequenceId,messageId,(h.contextSettings.workbenchPrompt?:com.elementeracoast.app.core.model.DEFAULT_WORKBENCH_PROMPT).takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")}.orEmpty(),journalSource=journal,restMaster=restMaster?:if(journal?.let{it.rest&&it.activeId!=null}==true)runCatching{NativeWorkspace.masterFor(store)}.getOrNull()else null)
         }
     }
 }

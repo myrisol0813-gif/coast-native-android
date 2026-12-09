@@ -56,7 +56,7 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
             val x=repo.events(sourceId,cycle,model);require(x["ok"]?.jsonPrimitive?.booleanOrNull==true)
             val next=x.getValue("items").jsonArray.map{it.jsonObject}
             val modelEvents=next.filter{it.field("actor")=="model"}
-            priorModel?.let{old->modelEvents.firstOrNull{it.field("id") !in old&&it.field("room")==room}?.let(onFeedback)}
+            priorModel?.let{old->modelEvents.firstOrNull{it.field("kind")=="emoji"&&it.field("id") !in old&&it.field("room")==room}?.let(onFeedback)}
             priorModel=modelEvents.map{it.field("id")}.toSet()
             records=next;cursor=x["next_cursor"]?.jsonPrimitive?.longOrNull!=null
             status="仅递给本窗口同一接收模型；礼物不扣实际额度。"
@@ -102,6 +102,11 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
     if(pending!=null&&!saving)TextButton(onClick={submit()}){Text("重试未确认事件")}
     Text(status,style=MaterialTheme.typography.labelSmall)
     for(e in records){
+        if(e.field("kind")=="anchor"){
+            val anchor=runCatching{Json.parseToJsonElement(e.field("body")).jsonObject.field("anchor_id")}.getOrDefault("")
+            Text("模型 · 家具 "+e.field("value")+" · "+anchor+if(e["action_frozen"]?.jsonPrimitive?.booleanOrNull==true)" · 归档保留，动作未重放" else " · 已保存动作",style=MaterialTheme.typography.bodySmall)
+            continue
+        }
         Text((if(e.field("actor")=="model")"模型 · " else "小寒 · ")+(gifts[e.field("value")]?:touches[e.field("value")]?:e.field("value"))+
             (if(e.field("body").isNotEmpty())"："+e.field("body") else "")+
             (if(e.field("actor")=="human")if(e.field("delivered_at").isNotEmpty())" · 已传递" else if(e["delivery_frozen"]?.jsonPrimitive?.booleanOrNull==true)" · 归档保留，传递未授权" else " · 待传递" else " · 已保存表情"),style=MaterialTheme.typography.bodySmall)

@@ -59,6 +59,12 @@ jobs:
           }
           found=[key for key,pattern in classes.items() if re.search(pattern,raw,re.M)]
           print("GRADLE_FAILURE_CLASS",",".join(found) or "unclassified")
+          # Only emit Maven coordinates and numeric HTTP status, never repository
+          # URLs, credentials, query strings, raw Gradle logs or environment.
+          coords=set(re.findall(r"Could not (?:resolve|find) ([A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+)",raw))
+          for coordinate in sorted(coords)[:40]: print("DEPENDENCY_COORDINATE",coordinate)
+          for status in sorted(set(re.findall(r"(?:status code|HTTP status) ([1-5][0-9]{2})",raw))): print("DEPENDENCY_HTTP_STATUS",status)
+
           for task in list(dict.fromkeys(re.findall(r"(?:Execution failed for task '|> Task )(:[A-Za-z0-9:_-]+)(?:'| FAILED)",raw)))[:8]:
               print("FAILED_TASK",task)
           for line in raw.splitlines():

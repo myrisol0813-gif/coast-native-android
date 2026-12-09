@@ -110,7 +110,7 @@ internal object RestHomeContract {
     }
     data class Layer(val instance:Instance,val part:String,val width:Double,val height:Double,val anchors:List<WorldAnchor>,val actor:Actor?=null)
     data class Scene(val roomId:String,val width:Double,val height:Double,val layers:List<Layer>)
-    fun scene(catalog:Catalog,roomId:String,instances:List<Instance>,household:Household?=null,humanAnchor:Pair<String,String>?=null):Scene {
+    fun scene(catalog:Catalog,roomId:String,instances:List<Instance>,household:Household?=null,humanAnchor:Pair<String,String>?=null,modelAnchor:Pair<String,String>?=null):Scene {
         val room=requireNotNull(catalog.rooms[roomId]);require(room.width.isFinite()&&room.height.isFinite()&&room.width>0&&room.height>0)
         val ids=mutableSetOf<String>()
         val layers=instances.flatMap{i->
@@ -143,7 +143,8 @@ internal object RestHomeContract {
         for(role in roles){
             if(role=="human"&&!doc.humanEnabled)continue
             if(slots.isEmpty())break
-            val chosen=if(role=="human"&&humanAnchor!=null)slots.indexOfFirst{(l,a)->l.instance.id==humanAnchor.first&&a.id==humanAnchor.second} else -1
+            val selection=if(role=="human")humanAnchor else modelAnchor
+            val chosen=if(selection!=null)slots.indexOfFirst{(l,a)->l.instance.id==selection.first&&a.id==selection.second} else -1
             val (layer,anchor)=slots.removeAt(if(chosen>=0)chosen else 0)
             val appearance=doc.appearances.single{it.id==doc.bindings.getValue(role)}
             val body=catalog.bodies.getValue(appearance.bodyId)
