@@ -116,12 +116,16 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                         label={Text(title)},modifier=Modifier.weight(1f))
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("rest_wardrobe_options").semantics{contentDescription="衣帽间选项";testTagsAsResourceId=true;stateDescription="panel="+panel+";selected="+(if(doc.bindings[role]==selected)"bound" else "unbound")+";role="+role+";count="+doc.appearances.size},state=optionList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
-                item{
+                item(key="library-picker"){
                     WardrobeChoice("共享形象库",doc.appearances.map{it.id to it.name},selected,!saving,::select)
+                }
+                item(key="library-name"){
                     OutlinedTextField(value=nameDraft,onValueChange={
                         if(it.length<=120){nameDraft=it;if(it.isNotBlank())update(a.copy(name=it))}
                     },modifier=Modifier.fillMaxWidth(),label={Text("名称")},singleLine=true,enabled=!saving,
                         isError=nameDraft.isBlank()||nameDraft!=a.name)
+                }
+                item(key="library-create"){
                     // Two short rows: the binding action must remain reachable
                     // on narrow screens without a nested horizontal gesture.
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -136,10 +140,14 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                             if(doc.appearances.any{it.id==id})select(id)
                         }){Text("复制")}
                     }
+                }
+                item(key="library-bind"){
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                         TextButton(modifier=Modifier.weight(2f).testTag("rest_wardrobe_bind"),enabled=!saving&&doc.bindings[role]!=a.id,onClick={mutate(Home.Edit.Bind(role,a.id))}){Text(if(doc.bindings[role]==a.id)"当前已绑定" else "绑定到"+labels.getValue(role))}
                         TextButton(modifier=Modifier.weight(1f),enabled=!saving&&a.id !in doc.bindings.values,onClick={deleteId=a.id}){Text("删除")}
                     }
+                }
+                item(key="library-hint"){
                     Text("已绑定形象须先换绑再删除；共享形象编辑影响所有绑定。",style=MaterialTheme.typography.labelSmall)
                 }
                 when(panel){

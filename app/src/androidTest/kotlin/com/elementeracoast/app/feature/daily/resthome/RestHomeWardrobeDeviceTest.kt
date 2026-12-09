@@ -88,33 +88,35 @@ class RestHomeWardrobeDeviceTest {
                 " tagged="+device.findObjects(By.res("daily_rest_home_entry")).size+
                 " clickable="+device.findObjects(cardSelector).size+" swipes="+swipes)
         }
+        // Panel changes reset to the first keyed row. Scroll forward through
+        // the actual lazy list rather than oscillating raw screen gestures.
         fun option(label:String,tag:String?=null){
-            val end=SystemClock.elapsedRealtime()+45_000
-            var swipes=0
-            while(SystemClock.elapsedRealtime()<end){
+            val selector=if(tag==null)By.text(label)else By.res(tag).enabled(true).clickable(true)
+            repeat(12){
                 val panel=await("衣帽间选项",true,5)
                 val b=panel.visibleBounds
-                val matches=device.findObjects(if(tag==null)By.text(label)else By.res(tag).enabled(true).clickable(true))
-                val target=matches.singleOrNull{val r=it.visibleBounds;r.width()>0&&r.height()>0&&b.contains(r.centerX(),r.centerY())}
+                val target=device.findObjects(selector).singleOrNull{node->
+                    val r=node.visibleBounds;r.width()>0&&r.height()>0&&b.contains(r.centerX(),r.centerY())
+                }
                 if(target!=null){target.click();return}
-                // Search both directions, starting towards the header after
-                // copy/select. Never swipe across a horizontal control row.
-                val down=swipes%12<6
-                val upper=b.top+b.height()/5;val lower=b.top+b.height()*4/5
-                device.swipe(b.centerX(),if(down)upper else lower,b.centerX(),if(down)lower else upper,20)
-                swipes++;SystemClock.sleep(300)
+                if(!panel.isScrollable||!panel.scroll(androidx.test.uiautomator.Direction.DOWN,.65f)) {
+                    // scroll returning false may have revealed the last item
+                    val final=device.findObjects(selector).singleOrNull{node->
+                        val r=node.visibleBounds;r.width()>0&&r.height()>0&&b.contains(r.centerX(),r.centerY())
+                    }
+                    if(final!=null){final.click();return}
+                    error("wardrobe_option_missing: "+label+" state="+stateOf("衣帽间选项",inst.uiAutomation.rootInActiveWindow)+" text="+device.findObjects(By.text(label)).size+" tag="+(tag?.let{device.findObjects(By.res(it)).size}?:0))
+                }
+                device.waitForIdle()
             }
-            val panel=await("衣帽间选项",true,5)
-            error("wardrobe_option_missing: "+label+" state="+stateOf("衣帽间选项",inst.uiAutomation.rootInActiveWindow)+
-                " text="+device.findObjects(By.text(label)).size+" tag="+(tag?.let{device.findObjects(By.res(it)).size}?:0)+
-                " panelHeight="+panel.visibleBounds.height()+" swipes="+swipes)
+            error("wardrobe_option_missing: "+label+" exceeded keyed list traversal")
         }
         openHome()
         state("休憩箱状态","household=empty")
         await("动物形象").click()
         state("衣帽间预览","ready:wolf:idle")
         option("复制","rest_wardrobe_copy")
-        state("衣帽间选项","selected=unbound;role=model;count=3")
+        state("衣帽间选项","panel=body;selected=unbound;role=model;count=3")
         option("绑定到模型形象","rest_wardrobe_bind")
         state("衣帽间选项","selected=bound;role=model;count=3")
         await("配色").click()
