@@ -67,6 +67,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     val editing=wardrobe!=null||journal||furnitureEditing
     var journalState by remember{mutableStateOf<JsonObject?>(null)}
     var journalFailed by remember{mutableStateOf(false)}
+    var journalRetry by remember{mutableIntStateOf(0)}
     var text by remember{mutableStateOf("")}
     var recall by remember{mutableStateOf(false)}
     var feedback by remember(room,foreground,editing){mutableStateOf<JsonObject?>(null)}
@@ -119,11 +120,13 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         if(failure!=null)RestHomeObservation.record(pageId,"none","LOAD_ERROR","phase=household category="+failure.reason.name)
         else RestHomeObservation.record(pageId,"none","HOUSEHOLD_DONE","elapsedMs="+householdMs)
     }
-    LaunchedEffect(foreground,reload,editing,busy){
+    LaunchedEffect(foreground,reload,editing,busy,journalRetry){
         if(!foreground||editing||busy)return@LaunchedEffect
-        journalFailed=false
+        // A failed online read must never leave the previous cycle actionable.
+        // Clearing this page snapshot does not change the authoritative journal.
+        journalState=null;journalFailed=false
         try{val x=journalRepo.state();require(x["ok"]?.jsonPrimitive?.booleanOrNull==true);journalState=x}
-        catch(e:CancellationException){throw e}catch(e:Exception){journalFailed=true}
+        catch(e:CancellationException){throw e}catch(e:Exception){journalState=null;currentLogs=emptyList();journalFailed=true}
     }
     val cycle=journalState?.get("active_cycle") as? JsonObject
     val enabled=(journalState?.get("settings") as? JsonObject)?.get("rest_enabled")?.jsonPrimitive?.booleanOrNull==true
@@ -137,7 +140,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         try{val response=journalRepo.notes("all","",null,5,target);currentLogs=(response["cycle_logs"] as? JsonArray)?.map{it.jsonObject}.orEmpty()
             submitted?.let{(sent,old)->if(currentLogs.any{row->row["conversation_id"]?.jsonPrimitive?.contentOrNull==sourceId&&row["turn_id"]?.jsonPrimitive?.contentOrNull !in old&&(row["messages"] as? JsonArray)?.any{m->m.jsonObject["role"]?.jsonPrimitive?.content=="user"&&m.jsonObject["content"]?.jsonPrimitive?.content==sent.trim()}==true}){if(text==sent)text="";submitted=null}}
         }
-        catch(e:CancellationException){throw e}catch(e:Exception){logFailed=true}
+        catch(e:CancellationException){throw e}catch(e:Exception){currentLogs=emptyList();logFailed=true}
     }
     LaunchedEffect(active,room,foreground,editing,reload){
         if(active==null||!foreground||editing)return@LaunchedEffect
@@ -253,7 +256,10 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         }}){Text("打开 "+RestFurniture.associations.getValue(k))}};TextButton(onClick={association=null;associationError=null}){Text("取消")}}}}
         humanAnchor?.let{choice->if(current?.layers?.any{it.plan.actor?.role=="human"&&it.plan.instanceId==choice.first&&it.plan.actor?.anchorId==choice.second}==true)Text("我的形象已使用所选锚点（本地动作）",style=MaterialTheme.typography.labelSmall)}
         associationError?.let{Text(it,style=MaterialTheme.typography.labelSmall)}
-        if(furnitureFailed)TextButton(onClick={reload++}){Text("家具布置未确认 · 重试")}
+        if(furnitureFailed){
+            Text("在线或本机保存的家具布置未能确认；当前画面仅为原始母版。",style=MaterialTheme.typography.labelSmall)
+            TextButton(onClick={reload++}){Text("重新读取家具布置")}
+        }
         val status=when{
             artError!=null->"error:catalog:"+artError
             renderCategory!=null->"error:render:"+renderCategory
@@ -289,7 +295,10 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             val cid=cycle?.get("id")?.jsonPrimitive?.contentOrNull
             when{
-                journalFailed->Text("休憩状态未能读取；不显示未经确认的模型身体。")
+                journalFailed->{
+                    Text("休憩状态未能读取；不显示未经确认的模型身体，也不会发送相处或召回消息。")
+                    TextButton(onClick={journalRetry++}){Text("重试休憩状态")}
+                }
                 journalState==null->Text("正在确认休憩状态…")
                 !enabled->Text(if(cycle!=null)"休憩已暂停，周期保留。" else "休憩箱已关闭。")
                 cycle==null->Text("模型在箱外；可布置或换装。")
@@ -312,7 +321,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     RestInteractionPanel(journalRepo,active.cache,sourceId,selectedModel,cid,room,busy){feedback=it}
             }
             if(logFailed)Text("相处记录读取未确认；原消息未被修改。")
-            for(log in currentLogs.takeLast(3)){
+            for(log in if(journalState!=null&&!journalFailed&&!logFailed)currentLogs.takeLast(3) else emptyList()){
                 for(m in (log["messages"] as? JsonArray)?.map{it.jsonObject}.orEmpty()){
                     Text((if(m["role"]?.jsonPrimitive?.content=="user")"小寒：" else "模型：")+m["content"]?.jsonPrimitive?.contentOrNull.orEmpty())
                     (m["source_target"] as? JsonObject)?.let{com.elementeracoast.app.core.model.ChatSearchHit.fromJson(it)}?.let{hit->TextButton(onClick={onOpenSource(hit)}){Text("回到原消息")}}

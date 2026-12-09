@@ -58,15 +58,35 @@ class RestHomeWardrobeDeviceTest {
             context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             await("打开侧边栏",true).click()
             await("海岸日报").click()
-            val end=SystemClock.elapsedRealtime()+30_000
+            val listSelector=By.res("daily_home_list")
+            val cardSelector=By.res("daily_rest_home_entry").clickable(true).enabled(true)
+            val end=SystemClock.elapsedRealtime()+90_000
+            var swipes=0
             while(SystemClock.elapsedRealtime()<end){
-                val card=device.findObjects(By.res("daily_rest_home_entry").clickable(true).enabled(true)).singleOrNull()
-                if(card!=null&&card.visibleBounds.width()>0&&card.visibleBounds.height()>0){card.click();return}
-                val list=device.findObject(By.res("daily_home_list"))
-                if(list!=null){val b=list.visibleBounds;device.swipe(b.centerX(),b.top+b.height()*4/5,b.centerX(),b.top+b.height()/3,20)}
+                val list=device.findObjects(listSelector).singleOrNull()
+                if(list!=null&&list.visibleBounds.width()>0&&list.visibleBounds.height()>0){
+                    val bounds=list.visibleBounds
+                    val cards=device.findObjects(cardSelector).filter{card->
+                        val r=card.visibleBounds
+                        r.width()>0&&r.height()>0&&bounds.contains(r.centerX(),r.centerY())
+                    }
+                    if(cards.size==1){
+                        cards.single().click()
+                        await("返回海岸日报",true)
+                        await("休憩箱状态",true)
+                        return
+                    }
+                    if(list.isScrollable&&swipes<8){
+                        device.swipe(bounds.centerX(),bounds.top+bounds.height()*4/5,bounds.centerX(),bounds.top+bounds.height()/3,20)
+                        swipes++
+                    }
+                }
                 SystemClock.sleep(300)
             }
-            error("rest_home_entry_missing")
+            // Fixed structural diagnostics only; never dump a personal screen or text.
+            error("rest_home_entry_missing home="+device.findObjects(listSelector).size+
+                " tagged="+device.findObjects(By.res("daily_rest_home_entry")).size+
+                " clickable="+device.findObjects(cardSelector).size+" swipes="+swipes)
         }
         fun option(label:String){
             val end=SystemClock.elapsedRealtime()+30_000

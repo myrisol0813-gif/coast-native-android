@@ -37,6 +37,7 @@ jobs:
             --tests 'com.elementeracoast.app.core.local.LocalToolSessionTest' \
             --tests 'com.elementeracoast.app.core.local.ExcerptModesTest' \
             --tests 'com.elementeracoast.app.feature.daily.resthome.DesktopPetModeTest' \
+            --tests 'com.elementeracoast.app.feature.daily.resthome.RestHomeOnlineReadTest' \
             >"$RUNNER_TEMP/rest-journal.log" 2>&1; then
             python3 - <<'PY'
           import pathlib, re, os, xml.etree.ElementTree as ET
@@ -79,7 +80,7 @@ jobs:
           fi
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          wanted={"LocalRestJournalTest","LocalToolSessionTest","ExcerptModesTest","DesktopPetModeTest"}
+          wanted={"LocalRestJournalTest","LocalToolSessionTest","ExcerptModesTest","DesktopPetModeTest","RestHomeOnlineReadTest"}
           seen={}
           for p in pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
               x=ET.parse(p).getroot()
@@ -87,6 +88,6 @@ jobs:
               if name in wanted:
                   seen[name]=int(x.attrib["tests"])
                   assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
-          assert seen=={"ExcerptModesTest":3,"LocalToolSessionTest":9,"LocalRestJournalTest":9,"DesktopPetModeTest":4}, seen
-          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=9 desktop=4")
+          assert seen=={"ExcerptModesTest":3,"LocalToolSessionTest":9,"LocalRestJournalTest":9,"DesktopPetModeTest":4,"RestHomeOnlineReadTest":6}, seen
+          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=9 desktop=4 online=6")
           PY
