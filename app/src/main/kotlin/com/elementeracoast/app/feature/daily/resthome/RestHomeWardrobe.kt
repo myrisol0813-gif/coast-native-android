@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -48,6 +49,7 @@ private val labels=mapOf(
     "fur" to "毛色","body" to "身体","eye" to "眼睛","nose" to "鼻子","mouth" to "嘴巴","inner" to "耳内","belly" to "腹部","tail" to "尾巴","tip" to "尾尖","paw" to "爪子","blush" to "腮红","mane" to "鬃毛","streak" to "挑染","iris" to "虹膜","bodyStripe" to "条纹"
 )
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:RestHomeHouseholds,
     foreground:Boolean,onSaved:(Home.Household)->Unit,onCancel:()->Unit){
