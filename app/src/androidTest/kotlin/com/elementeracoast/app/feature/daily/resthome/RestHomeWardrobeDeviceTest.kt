@@ -138,7 +138,7 @@ class RestHomeWardrobeDeviceTest {
         assertEquals("round",current.glasses)
         assertTrue(current.name.endsWith(" 副本"))
         assertNotEquals(saved.bindings.getValue("human"),saved.bindings.getValue("model"))
-        println("R52_NATIVE_WARDROBE_SAVED_OK actual copied model binding and saved palette/accessory")
+        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_WARDROBE_BOUND_SAVED_OK")})
         // Recreate the activity and construct a fresh disk store, then read
         // via the actual page. No fabricated successful save or UI fixture.
         openHome()
@@ -154,6 +154,7 @@ class RestHomeWardrobeDeviceTest {
         state("休憩箱状态","household=saved")
         assertEquals(saved,runBlocking{store.read()})
         assertEquals(saved,RestHomeContract.decode(art.catalog,fresh.get(RestHomeHouseholds.KEY)))
+        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_WARDROBE_REOPEN_CANCEL_OK")})
 
         // Continue on this same fresh synthetic workspace. Enable the human
         // role through the real wardrobe, then use the normal authorized
@@ -192,6 +193,7 @@ class RestHomeWardrobeDeviceTest {
         state("休憩箱画面 bedroom","actors=2")
         state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-right")
         state("休憩箱画面 bedroom","human=bedroom:bedroom-bed/sleep-left")
+        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_LIVE_ANCHOR_THREE_ROOMS_OK")})
         await("札记与设置").click()
         await("R50 exact source note")
         await("回到原消息").click()
@@ -339,7 +341,9 @@ class RestHomeWardrobeDeviceTest {
         await("卧室").click()
         state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-left")
         state("休憩箱画面 bedroom","human=bedroom:bedroom-bed/sleep-right")
-        println("R54_NATIVE_FROZEN_ANCHOR_UI_OK real ZIP restore and re-enable, actual default dual-role render")
+        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_FROZEN_ANCHOR_UI_OK")})
+        await("返回海岸日报",true).click()
+        await("返回",true).click()
         await("打开侧边栏",true).click()
         await("轨迹 / 记忆").click()
         await("自我画像").click()
@@ -366,7 +370,7 @@ class RestHomeWardrobeDeviceTest {
         await("结束原文预览").click()
         await("R50 alternate message")
         assertEquals(history.turns,requireNotNull(existing.history(cid)).turns)
-        println("R54_NATIVE_EXCERPT_PREVIEW_UI_OK exact evidence, old branch, explicit canonical return without history write")
+        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_EXCERPT_PREVIEW_UI_OK")})
     }
 
 }
