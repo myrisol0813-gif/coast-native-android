@@ -266,7 +266,7 @@ class LocalRestJournalTest{
         assertNotEquals(otherBook,book);assertNotEquals(otherTreasure,treasure)
         val catalog=loaded.catalog;val contract=com.elementeracoast.app.core.model.RestFurniture
         val first=loaded.layouts.getValue("study").first()
-        val layout=contract.Layout("study",1,listOf(first.copy(id="book-spot",association="library",targetId=book),first.copy(id="treasure-spot",association="vault",targetId=treasure)))
+        val layout=com.elementeracoast.app.core.model.RestFurniture.Layout("study",1,listOf(first.copy(id="book-spot",association="library",targetId=book),first.copy(id="treasure-spot",association="vault",targetId=treasure)))
         // Preserve all default layers, adding two distinct instances of the existing asset.
         val doc=layout.copy(instances=loaded.layouts.getValue("study")+layout.instances)
         val repo=com.elementeracoast.app.feature.daily.resthome.RestFurnitureRepository(catalog,store,null)

@@ -11,4 +11,10 @@ class DesktopPetModeTest{
         assertNull(desktopPetMode(state("""{"ok":true,"settings":{"rest_enabled":true}}""")))
         assertNull(desktopPetMode(state("""{"ok":false,"settings":{"rest_enabled":true},"active_cycle":null}""")))
     }
+    @org.junit.Test fun dragClampsBothAxesWithinReservedLane(){
+        org.junit.Assert.assertEquals(0f,desktopPetDragPosition(.5f,-50f,40f),0f)
+        org.junit.Assert.assertEquals(1f,desktopPetDragPosition(.5f,50f,40f),0f)
+        org.junit.Assert.assertEquals(.75f,desktopPetDragPosition(.5f,10f,40f),0f)
+        org.junit.Assert.assertEquals(.5f,desktopPetDragPosition(.5f,100f,0f),0f)
+    }
 }
