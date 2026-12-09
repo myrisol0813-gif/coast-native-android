@@ -68,7 +68,10 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
     var colorSlot by remember{mutableStateOf<String?>(null)}
     val optionList=rememberLazyListState()
     LaunchedEffect(panel){optionList.scrollToItem(0)}
-    val a=doc.appearances.single{it.id==selected}
+    val selectedId=selected
+    val boundId=doc.bindings.getValue(role)
+    val a=doc.appearances.single{it.id==selectedId}
+    val bound=boundId==selectedId
     val def=art.definitions.getValue(a.bodyId).jsonObject
     val body=art.catalog.bodies.getValue(a.bodyId)
     fun select(id:String){
@@ -107,9 +110,12 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                 }
                 // Binding is a single stable role operation, not an item
                 // hidden behind the narrow options viewport.
-                TextButton(modifier=Modifier.testTag("rest_wardrobe_bind"),enabled=!saving&&doc.bindings[role]!=a.id,
-                    onClick={mutate(Home.Edit.Bind(role,a.id))}){
-                    Text(if(doc.bindings[role]==a.id)"当前已绑定" else "绑定到"+labels.getValue(role))
+                key(role,selectedId,boundId){
+                    TextButton(modifier=Modifier.testTag("rest_wardrobe_bind").semantics{
+                        testTagsAsResourceId=true;stateDescription="appearance="+selectedId+";binding="+boundId+";role="+role
+                    },enabled=!saving&&!bound,onClick={mutate(Home.Edit.Bind(role,selectedId))}){
+                        Text(if(bound)"当前已绑定" else "绑定到"+labels.getValue(role))
+                    }
                 }
             }
             Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.38f)){
@@ -126,7 +132,7 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                     FilterChip(selected=panel==id,enabled=!saving,onClick={panel=id;colorSlot=null},
                         label={Text(title)},modifier=Modifier.weight(1f))
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("rest_wardrobe_options").semantics{contentDescription="衣帽间选项";testTagsAsResourceId=true;stateDescription="panel="+panel+";selected="+(if(doc.bindings[role]==selected)"bound" else "unbound")+";role="+role+";count="+doc.appearances.size+";first="+optionList.firstVisibleItemIndex+";offset="+optionList.firstVisibleItemScrollOffset+";last="+(optionList.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)+";total="+optionList.layoutInfo.totalItemsCount+";scrolling="+optionList.isScrollInProgress},state=optionList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("rest_wardrobe_options").semantics{contentDescription="衣帽间选项";testTagsAsResourceId=true;stateDescription="panel="+panel+";selected="+(if(bound)"bound" else "unbound")+";role="+role+";count="+doc.appearances.size+";first="+optionList.firstVisibleItemIndex+";offset="+optionList.firstVisibleItemScrollOffset+";last="+(optionList.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)+";total="+optionList.layoutInfo.totalItemsCount+";scrolling="+optionList.isScrollInProgress},state=optionList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
                 item(key="library-name"){
                     OutlinedTextField(value=nameDraft,onValueChange={
                         if(it.length<=120){nameDraft=it;if(it.isNotBlank())update(a.copy(name=it))}
@@ -254,9 +260,9 @@ private fun WardrobePreview(cache:RestHomeRenderCache,a:Home.Appearance,pose:Str
     }
     Box(modifier.onSizeChanged{size=it}.then(if(label.isNotEmpty())Modifier.semantics{
         contentDescription=label
-        stateDescription=when{failure->"error";ready==key->"ready:"+a.bodyId+":"+pose+";palette="+a.palette+";variant="+a.variant.orEmpty()+";glasses="+a.glasses+";neck="+a.neck;else->"loading"}
+        stateDescription=when{failure->"error";ready==key->"ready:"+a.bodyId+":"+pose+";palette="+a.palette+";variant="+a.variant.orEmpty()+";glasses="+a.glasses+";neck="+a.neck+";appearance="+a.id+";";else->"loading"}
     }else Modifier),contentAlignment=Alignment.Center){
-        if(frame!=null&&!failure)Image(requireNotNull(frame).asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+        if(frame!=null&&!failure&&ready==key)Image(requireNotNull(frame).asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
         if(failure)Text("母版未能绘制",style=MaterialTheme.typography.labelSmall)
         else if(ready!=key&&label.isNotEmpty())Text("更新预览中",modifier=Modifier.align(Alignment.BottomCenter),style=MaterialTheme.typography.labelSmall)
     }

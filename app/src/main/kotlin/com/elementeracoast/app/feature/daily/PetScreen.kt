@@ -251,16 +251,18 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 }
             }){Text("保存名称")}},dismissButton={TextButton(enabled=!nameSaving,onClick={namingRoom=null}){Text("取消")}})
     }
+    val current=frame?.takeIf{it.pixelWidth==width&&it.frame.plan.room==room&&it.household==visibleHousehold&&it.modelPresent==modelPresent&&it.modelAnchor==modelAnchor&&it.humanAnchor==humanAnchor&&it.furnitureRevision==furniture?.revision}?.frame
     val roomScroll=rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()){
       val viewportHeight=maxHeight
       val viewportWidth=maxWidth
-      Column(Modifier.fillMaxSize().testTag("rest_home_page").semantics{
+      val pageState="room="+room+";size="+sceneSize.key+";canvasWidth="+width+
+          ";frameWidth="+(if(current!=null)width else 0)+
+          ";scroll="+roomScroll.value+";max="+roomScroll.maxValue+";moving="+roomScroll.isScrollInProgress
+      Column(Modifier.fillMaxSize().verticalScroll(roomScroll).testTag("rest_home_page").semantics{
           testTagsAsResourceId=true;contentDescription="休憩箱页面"
-          stateDescription="room="+room+";size="+sceneSize.key+";canvasWidth="+width+
-              ";frameWidth="+(frame?.takeIf{it.frame.plan.room==room&&it.pixelWidth==width}?.pixelWidth?:0)+
-              ";scroll="+roomScroll.value+";max="+roomScroll.maxValue+";moving="+roomScroll.isScrollInProgress
-      }.verticalScroll(roomScroll)){
+          stateDescription=pageState
+      }){
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             for((id,label) in rooms)FilterChip(selected=room==id,onClick={room=id;onRoomChanged(id)},
                 modifier=Modifier.weight(1f).testTag("rest_home_room_"+id).semantics{testTagsAsResourceId=true},
@@ -284,7 +286,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             }){Text("动物形象")}
         }
         val dimensions=active?.art?.catalog?.rooms?.get(room)
-        val current=frame?.takeIf{it.pixelWidth==width&&it.frame.plan.room==room&&it.household==visibleHousehold&&it.modelPresent==modelPresent&&it.modelAnchor==modelAnchor&&it.humanAnchor==humanAnchor&&it.furnitureRevision==furniture?.revision}?.frame
+
         val artworkMessage=if(artError!=null)"本地原画母版读取失败；未修改形象资料。" else renderError
         val scenePhase=when{
             artError!=null->"error:catalog:"+artError

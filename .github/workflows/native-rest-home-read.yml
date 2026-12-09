@@ -59,8 +59,25 @@ jobs:
           print("R68_NATIVE_ROOM_ZIP_META",len(raw),hashlib.sha256(raw).hexdigest(),len(chunks))
           for i,chunk in enumerate(chunks):print("R68_NATIVE_ROOM_ZIP_CHUNK",i,chunk)
           PY
+      - name: Actual Web room ZIP restored and rendered on Native
+        if: github.event.before == '29a1cb2236b513b10ebdb46b11af41e382d0dd05'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain --stacktrace \
+            --tests 'com.elementeracoast.app.core.local.RestRoomCrossArchiveTest' >"$RUNNER_TEMP/r69-room.log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$RUNNER_TEMP/r69-room.log"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          p=next(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*RestRoomCrossArchiveTest.xml"))
+          x=ET.parse(p).getroot()
+          assert int(x.attrib["tests"])==1 and not any(int(x.attrib.get(k,"0")) for k in ("failures","errors","skipped"))
+          print("R69_WEB_TO_NATIVE_ROOM_ZIP_HTML_OK actual Web original ZIP and CRC, named and unnamed layout, conflict and HTML")
+          PY
       - name: Native journal and existing excerpt permission paths
-        if: github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039'
+        if: github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039' && github.event.before != '29a1cb2236b513b10ebdb46b11af41e382d0dd05'
         shell: bash
         run: |
           set -euo pipefail
@@ -160,7 +177,7 @@ jobs:
           fi
           echo WARDROBE_MAIN_AND_ANDROIDTEST_KOTLIN_OK
       - name: Verify canonical master metadata reuse and rejection
-        if: github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' && github.event.before != '3221986a6ed2d941005017c7cd3fe4e56592d4f3' && github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039'
+        if: github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' && github.event.before != '3221986a6ed2d941005017c7cd3fe4e56592d4f3' && github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039' && github.event.before != '29a1cb2236b513b10ebdb46b11af41e382d0dd05'
         shell: bash
         run: |
           set -euo pipefail
@@ -197,7 +214,7 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: false
-          script: bash scripts/ci/run-rest-home-device.sh ${{ github.event.before == 'cee4e958b658cc7bde461daa50c76e471504e039' && '--r68' || ((github.event.before == 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' || github.event.before == '3221986a6ed2d941005017c7cd3fe4e56592d4f3') && '--r66' || (github.event.before == '8b39afa1dab54168f352a3979bef874f06b22ce0' && '--r64' || (github.event.before == 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && '--r63' || ((github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' || github.event.before == 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc') && '--r60' || '')))) }}
+          script: bash scripts/ci/run-rest-home-device.sh ${{ (github.event.before == 'cee4e958b658cc7bde461daa50c76e471504e039' || github.event.before == '29a1cb2236b513b10ebdb46b11af41e382d0dd05') && '--r68' || ((github.event.before == 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' || github.event.before == '3221986a6ed2d941005017c7cd3fe4e56592d4f3') && '--r66' || (github.event.before == '8b39afa1dab54168f352a3979bef874f06b22ce0' && '--r64' || (github.event.before == 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && '--r63' || ((github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' || github.event.before == 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc') && '--r60' || '')))) }}
 
       - name: Remove runner-only binaries and logs
         if: always()
@@ -206,7 +223,7 @@ jobs:
           rm -f "$RUNNER_TEMP/wardrobe-compile.log" "$RUNNER_TEMP/wardrobe-build.log" "$RUNNER_TEMP/wardrobe-device.log"
 
   original-art:
-    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' && github.event.before != 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039'
+    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' && github.event.before != 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039' && github.event.before != '29a1cb2236b513b10ebdb46b11af41e382d0dd05'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

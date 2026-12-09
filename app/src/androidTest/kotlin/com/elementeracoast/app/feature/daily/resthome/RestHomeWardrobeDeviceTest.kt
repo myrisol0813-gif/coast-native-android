@@ -46,6 +46,10 @@ class RestHomeWardrobeDeviceTest {
             diagnostic("missing_control")
             error("control_missing: "+label)
         }
+        fun freshRoot():android.view.accessibility.AccessibilityNodeInfo?{
+            if(android.os.Build.VERSION.SDK_INT>=34)assertTrue("clear actual accessibility cache",inst.uiAutomation.clearCache())
+            return inst.uiAutomation.rootInActiveWindow
+        }
         fun stateOf(label:String,node:android.view.accessibility.AccessibilityNodeInfo?):String?{
             if(node==null)return null
             if(node.contentDescription?.toString()==label)return node.stateDescription?.toString()
@@ -55,7 +59,7 @@ class RestHomeWardrobeDeviceTest {
         fun state(label:String,expected:String){
             val end=SystemClock.elapsedRealtime()+90_000
             while(SystemClock.elapsedRealtime()<end){
-                if(stateOf(label,inst.uiAutomation.rootInActiveWindow)?.contains(expected)==true)return
+                if(stateOf(label,freshRoot())?.contains(expected)==true)return
                 SystemClock.sleep(200)
             }
             diagnostic("missing_state")
@@ -146,11 +150,11 @@ class RestHomeWardrobeDeviceTest {
                 val scene=desc in setOf("休憩箱状态","休憩箱场景 living","休憩箱场景 study","休憩箱场景 bedroom","休憩箱画面 living","休憩箱画面 study","休憩箱画面 bedroom","桌宠活动区","桌宠拖动区")
                 val roomControl=label in setOf("客厅","书房","卧室","原画载入失败","正在载入原画","当前版本尚未包含未核准的徽章素材；原形象没有被修改。","原画暂时无法绘制；没有省略图层或替换形象。")
                 val navigation=tag in setOf("daily_home_list","daily_rest_home_entry")||desc in setOf("海岸日报入口列表","打开侧边栏","返回海岸日报")||label in setOf("海岸日报","休憩箱")
-                val known=navigation||scene||roomControl||tag=="chat_timeline"||tag.startsWith("chat_variant_r50-")||tag.startsWith("desktop_pet_")||tag.startsWith("rest_wardrobe_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
+                val known=navigation||scene||roomControl||tag=="chat_timeline"||tag.startsWith("chat_variant_r50-")||tag.startsWith("desktop_pet_")||tag.startsWith("rest_wardrobe_")||tag.startsWith("rest_furniture_")||tag.startsWith("rest_home_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
                 if(known||node.isScrollable){
                     val r=android.graphics.Rect();node.getBoundsInScreen(r)
                     val state=node.stateDescription?.toString().orEmpty()
-                    val safeState=state.takeIf{it.matches(Regex("[a-zA-Z0-9_=;:./-]{0,512}"))}.orEmpty()
+                    val safeState=state.takeIf{it.matches(Regex("[a-zA-Z0-9_=;:.,/+-]{0,1600}"))}.orEmpty()
                     lines.add("d="+depth+" id="+tag.take(64)+" cls="+node.className.toString().substringAfterLast('.').take(40)+" label="+(if(label in structural||roomControl||label in setOf("海岸日报","休憩箱"))label else if(label.matches(Regex("修改记录 · [0-9]+")))label else "len:"+label.length)+" desc="+(if(desc in structural||scene||desc in setOf("聊天时间线","海岸日报入口列表","打开侧边栏","返回海岸日报"))desc else "len:"+desc.length)+" bounds="+r.flattenToString()+" visible="+node.isVisibleToUser+" click="+node.isClickable+" enabled="+node.isEnabled+" scroll="+node.isScrollable+" actions="+node.actionList.joinToString(","){it.id.toString()}+" state="+safeState)
                 }
                 for(i in 0 until node.childCount)visit(node.getChild(i),depth+1)
@@ -158,7 +162,7 @@ class RestHomeWardrobeDeviceTest {
             visit(inst.uiAutomation.rootInActiveWindow,0)
             inst.sendStatus(2,android.os.Bundle().apply{putString("coast_ui_tree",(reason+" nodes="+visited+" "+lines.joinToString(" | ")).take(8000))})
         }
-        private fun findNode(tag:String,node:android.view.accessibility.AccessibilityNodeInfo?=inst.uiAutomation.rootInActiveWindow):android.view.accessibility.AccessibilityNodeInfo?{
+        fun findNode(tag:String,node:android.view.accessibility.AccessibilityNodeInfo?=freshRoot()):android.view.accessibility.AccessibilityNodeInfo?{
             if(node==null)return null
             if(node.viewIdResourceName?.substringAfterLast('/')==tag)return node
             for(i in 0 until node.childCount)findNode(tag,node.getChild(i))?.let{return it}
@@ -167,6 +171,7 @@ class RestHomeWardrobeDeviceTest {
         fun tagged(tag:String,enabled:Boolean=true):UiObject2{
             val end=SystemClock.elapsedRealtime()+10_000
             while(SystemClock.elapsedRealtime()<end){
+                freshRoot()
                 val query=By.res(tag).clickable(true)
                 val node=device.findObjects(if(enabled)query.enabled(true)else query).singleOrNull()
                 if(node!=null&&node.visibleBounds.width()>0&&node.visibleBounds.height()>0)return node
@@ -198,7 +203,7 @@ class RestHomeWardrobeDeviceTest {
         }
         private data class VisibleControl(val node:android.view.accessibility.AccessibilityNodeInfo,val area:android.graphics.Rect,val visible:android.graphics.Rect)
         private fun visibleControl(tag:String,listTag:String?=null):VisibleControl?{
-            val root=inst.uiAutomation.rootInActiveWindow?:return null
+            val root=freshRoot()?:return null
             val node=findNode(tag,root)?:return null
             if(!node.isVisibleToUser||!node.isEnabled)return null
             val visible=clipped(node)?:return null
@@ -329,11 +334,27 @@ class RestHomeWardrobeDeviceTest {
             state("休憩箱状态","household=empty")
             await("动物形象").click()
             state("衣帽间预览","ready:wolf:idle")
+            fun bindState():Map<String,String>{
+                val raw=findNode("rest_wardrobe_bind",freshRoot())?.stateDescription?.toString().orEmpty()
+                return raw.split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+            }
+            val originalId=requireNotNull(bindState()["appearance"])
+            assertEquals(originalId,bindState()["binding"])
             option("复制",1,"rest_wardrobe_copy")
             state("衣帽间选项","panel=body;selected=unbound;role=model;count=3")
-            diagnostic("after_copy_before_fixed_bind")
-            tagged("rest_wardrobe_bind").click()
+            var copied=""
+            awaitCondition("actual_new_copy_selected"){
+                val root=freshRoot()
+                val node=findNode("rest_wardrobe_bind",root)?:return@awaitCondition false
+                val fields=node.stateDescription?.toString().orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                copied=fields["appearance"].orEmpty()
+                copied.isNotBlank()&&copied!=originalId&&fields["binding"]==originalId&&node.isEnabled&&node.isClickable&&
+                    stateOf("衣帽间预览",root)?.contains(";appearance="+copied+";")==true
+            }
+            actualTaggedClick("rest_wardrobe_bind")
             state("衣帽间选项","selected=bound;role=model;count=3")
+            awaitCondition("actual_copy_binding"){val b=bindState();b["appearance"]==copied&&b["binding"]==copied}
+            checkpoint("R69_NATIVE_COPY_ID_BIND_PREVIEW_OK")
             checkpoint("R56_NATIVE_WARDROBE_BIND_CLICK_OK")
             state("衣帽间预览","palette=default")
             await("配色").click()
@@ -360,6 +381,7 @@ class RestHomeWardrobeDeviceTest {
             assertEquals(3,saved.appearances.size)
             assertEquals(1,saved.appearances.count{it.name.endsWith(" 副本")})
             val current=saved.appearances.single{it.id==saved.bindings.getValue("model")}
+            assertEquals(copied,current.id)
             assertEquals("gold",current.palette)
             assertEquals("round",current.glasses)
             assertTrue(current.name.endsWith(" 副本"))
@@ -375,6 +397,7 @@ class RestHomeWardrobeDeviceTest {
             await("动物形象").click()
             state("衣帽间预览","palette=gold")
             state("衣帽间预览","glasses=round")
+            state("衣帽间预览",";appearance="+copied+";")
             state("衣帽间选项","selected=bound;role=model;count=3")
             assertEquals(saved,runBlocking{store.read()})
             option("新建",1,"rest_wardrobe_new")
@@ -785,7 +808,7 @@ class RestHomeWardrobeDeviceTest {
             val scene="休憩箱画面 living";val divider="房间画面分界线"
             state(scene,"actors=0");state(divider,"size=default")
             fun frameBounds(expectedWidth:Int?=null):android.graphics.Rect?{
-                val root=inst.uiAutomation.rootInActiveWindow?:return null
+                val root=freshRoot()?:return null
                 fun find(node:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo?{
                     if(node==null)return null
                     if(node.contentDescription?.toString()==scene&&node.isVisibleToUser)return node
@@ -793,7 +816,6 @@ class RestHomeWardrobeDeviceTest {
                     return null
                 }
                 val node=find(root)?:return null
-                if(!node.refresh())return null
                 val b=android.graphics.Rect().also(node::getBoundsInScreen)
                 val raw=node.stateDescription?.toString().orEmpty()
                 return b.takeIf{it.width()>0&&it.height()>0&&(expectedWidth==null||it.width()==expectedWidth)&&raw.contains(";canvasWidth="+it.width()+";")}
@@ -883,8 +905,12 @@ class RestHomeWardrobeDeviceTest {
             val beforeJournal=journal.archive()
             openHome()
             val keyboard=inst.uiAutomation
-            fun appRoot()=keyboard.windows.filter{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION}
-                .mapNotNull{it.root}.singleOrNull{it.packageName?.toString()==context.packageName}
+            fun appRoot():android.view.accessibility.AccessibilityNodeInfo?{
+                val active=freshRoot()
+                if(active?.packageName?.toString()==context.packageName)return active
+                return keyboard.windows.filter{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION}
+                    .mapNotNull{it.root}.singleOrNull{it.packageName?.toString()==context.packageName}
+            }
             fun find(root:android.view.accessibility.AccessibilityNodeInfo?,tag:String):android.view.accessibility.AccessibilityNodeInfo?{
                 if(root==null)return null
                 if(root.viewIdResourceName?.substringAfterLast('/')==tag)return root
@@ -907,14 +933,20 @@ class RestHomeWardrobeDeviceTest {
                 }
                 return rect
             }
-            fun fields()=stateOf("休憩箱页面",appRoot()).orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+            fun fields()=find(appRoot(),"rest_home_page")?.stateDescription?.toString().orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
             fun readyWidth():Int?{
                 val f=fields()
                 val w=f["canvasWidth"]?.toIntOrNull()?:return null
                 return w.takeIf{it>0&&f["frameWidth"]==w.toString()&&f["size"]=="default"}
             }
+            state("休憩箱画面 living","actors=2")
             var initial=0
             awaitCondition("room_ime_original_density",90){initial=readyWidth()?:0;initial>0}
+            val initialBounds=await("休憩箱画面 living",true).visibleBounds
+            val roomDims=art.catalog.rooms.getValue("living")
+            assertEquals(initial,initialBounds.width())
+            assertTrue(kotlin.math.abs(initialBounds.height()-initial*roomDims.height/roomDims.width)<=2.0)
+            checkpoint("R69_NATIVE_ROOM_IME_INITIAL_FRAME_OK")
             val visited=mutableSetOf<Int>()
             while(true){
                 val root=appRoot()
@@ -983,7 +1015,7 @@ class RestHomeWardrobeDeviceTest {
             await("布置房间").click()
             val label="家具编辑选项";val listTag="rest_furniture_options"
             fun position():Pair<Int,Int>?{
-                val raw=stateOf(label,inst.uiAutomation.rootInActiveWindow)?:return null
+                val raw=findNode(listTag,freshRoot())?.stateDescription?.toString()?:return null
                 val fields=raw.split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
                 if(fields["moving"]!="false")return null
                 return (fields["scroll"]?.toIntOrNull()?:return null) to (fields["max"]?.toIntOrNull()?:return null)
@@ -1017,15 +1049,22 @@ class RestHomeWardrobeDeviceTest {
                 diagnostic("furniture_option_missing");error("control_missing: "+tag)
             }
             val canvasTag="rest_furniture_canvas"
-            awaitCondition("furniture_actual_canvas"){stateOf("家具原画编辑画面",inst.uiAutomation.rootInActiveWindow)?.contains("ready=true")==true}
-            val canvas=tagged(canvasTag).visibleBounds
+            var actualCanvas:android.graphics.Rect?=null
+            awaitCondition("furniture_actual_canvas"){
+                val node=findNode(canvasTag,freshRoot())?:return@awaitCondition false
+                val b=android.graphics.Rect().also(node::getBoundsInScreen)
+                val fields=node.stateDescription?.toString().orEmpty()
+                actualCanvas=b.takeIf{node.isVisibleToUser&&it.width()>0&&it.height()>0&&fields=="ready=true;width="+it.width()}
+                actualCanvas!=null
+            }
+            val canvas=requireNotNull(actualCanvas)
             val dims=art.catalog.rooms.getValue(room)
             val asset=art.catalog.furniture.getValue(item.assetId)
             val x=(canvas.left+(item.x+asset.width*item.scale/2)*canvas.width()/dims.width).toInt()
             val y=(canvas.top+(item.y+asset.height*item.scale/2)*canvas.height()/dims.height).toInt()
             assertTrue(canvas.contains(x,y)&&canvas.contains(x+64,y+32))
             assertTrue("actual long-press furniture drag",device.drag(x,y,x+64,y+32,30))
-            fun draftField(key:String)=stateOf(label,inst.uiAutomation.rootInActiveWindow).orEmpty().substringAfter(";"+key+"=","").substringBefore(';')
+            fun draftField(key:String)=findNode(listTag,freshRoot())?.stateDescription?.toString().orEmpty().substringAfter(";"+key+"=","").substringBefore(';')
             awaitCondition("actual_furniture_drag"){draftField("selected")==item.id&&draftField("x").toDoubleOrNull()?.let{it>item.x}==true&&draftField("y").toDoubleOrNull()?.let{it>item.y}==true}
             assertTrue(kotlin.math.abs(draftField("x").toDouble()-(item.x+64*dims.width/canvas.width()))<=2.0)
             assertTrue(kotlin.math.abs(draftField("y").toDouble()-(item.y+32*dims.height/canvas.height()))<=2.0)

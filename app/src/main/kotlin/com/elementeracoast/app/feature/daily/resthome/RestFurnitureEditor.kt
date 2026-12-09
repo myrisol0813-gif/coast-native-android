@@ -38,16 +38,18 @@ internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,aspect:Float,
     var failure by remember{mutableStateOf(false)}
     LaunchedEffect(cache,room,rows,width){
         if(width<=0)return@LaunchedEffect
-        failure=false
+        failure=false;frame=null
         try{frame=cache.render(room,null,width,layout=rows)}catch(e:CancellationException){throw e}catch(e:Exception){failure=true}
     }
     var dragging by remember{mutableStateOf<String?>(null)}
     var dx by remember{mutableDoubleStateOf(0.0)};var dy by remember{mutableDoubleStateOf(0.0)}
     val p=remember{android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)}
     if(failure)Text("家具原画无法绘制；未替换素材。")
-    Canvas(Modifier.fillMaxWidth().aspectRatio(aspect).onSizeChanged{width=it.width}.testTag("rest_furniture_canvas").semantics{
-        testTagsAsResourceId=true;contentDescription="家具原画编辑画面";stateDescription="ready="+(frame!=null&&!failure)+";width="+width
-    }.pointerInput(frame){
+    val canvasState="ready="+(frame!=null&&!failure)+";width="+width
+    Box(Modifier.fillMaxWidth().aspectRatio(aspect).onSizeChanged{width=it.width}.testTag("rest_furniture_canvas").semantics{
+        testTagsAsResourceId=true;contentDescription="家具原画编辑画面";stateDescription=canvasState
+    }){
+    Canvas(Modifier.fillMaxSize().pointerInput(frame){
         detectTapGestures{tap->val fr=frame?:return@detectTapGestures
             val x=tap.x/size.width*fr.plan.width;val y=tap.y/size.height*fr.plan.height
             fr.layers.asReversed().map{it.plan}.firstOrNull{it.assetId!=null&&x>=it.x&&x<=it.x+it.width&&y>=it.y&&y<=it.y+it.height}?.let{onSelect(it.id)}
@@ -63,6 +65,7 @@ internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,aspect:Float,
             for(l in fr.layers){val a=l.plan;val x=a.x+if(a.id==dragging)dx else 0.0;val y=a.y+if(a.id==dragging)dy else 0.0;val r=android.graphics.RectF((x*sx).toFloat(),(y*sy).toFloat(),((x+a.width)*sx).toFloat(),((y+a.height)*sy).toFloat());val save=native.save();if(a.mirror)native.scale(-1f,1f,r.centerX(),r.centerY());native.drawBitmap(l.bitmap,null,r,p);native.restoreToCount(save)}
         }
         fr.layers.firstOrNull{it.plan.id==selected}?.plan?.let{a->drawRect(Color(0xFFB69B65),androidx.compose.ui.geometry.Offset((a.x*sx).toFloat(),(a.y*sy).toFloat()),androidx.compose.ui.geometry.Size((a.width*sx).toFloat(),(a.height*sy).toFloat()),style=androidx.compose.ui.graphics.drawscope.Stroke(2f))}
+    }
     }
 }
 @OptIn(ExperimentalMaterial3Api::class,androidx.compose.foundation.layout.ExperimentalLayoutApi::class,ExperimentalComposeUiApi::class)
@@ -91,9 +94,10 @@ internal fun RestFurnitureEditor(art:RestHomeArtwork,cache:RestHomeRenderCache,r
             TextButton(enabled=!busy,onClick={confirm="reset"}){Text("恢复默认")}
         }
         Text(message,style=MaterialTheme.typography.labelSmall)
-        Column(Modifier.weight(1f).testTag("rest_furniture_options").semantics{
-            contentDescription="家具编辑选项";stateDescription="scroll="+optionsScroll.value+";max="+optionsScroll.maxValue+";moving="+optionsScroll.isScrollInProgress+";revision="+value.revision+";selected="+selected.orEmpty()+";order="+value.instances.joinToString(","){it.id}+";x="+(current?.x?:0.0)+";y="+(current?.y?:0.0)
-        }.verticalScroll(optionsScroll),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        val optionsState="scroll="+optionsScroll.value+";max="+optionsScroll.maxValue+";moving="+optionsScroll.isScrollInProgress+";revision="+value.revision+";selected="+selected.orEmpty()+";order="+value.instances.joinToString(","){it.id}+";x="+(current?.x?:0.0)+";y="+(current?.y?:0.0)
+        Column(Modifier.weight(1f).verticalScroll(optionsScroll).testTag("rest_furniture_options").semantics{
+            testTagsAsResourceId=true;contentDescription="家具编辑选项";stateDescription=optionsState
+        },verticalArrangement=Arrangement.spacedBy(4.dp)){
             TextButton(onClick={library=true}){Text("添置家具 · 55 件母版")}
             DropdownMenu(expanded=library,onDismissRequest={library=false}){
                 art.catalog.furniture.forEach{(id,a)->DropdownMenuItem(text={Text(a.name.ifBlank{id})},onClick={
