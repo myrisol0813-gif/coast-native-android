@@ -97,7 +97,7 @@ fun MainShell(
     onRemovePendingAttachment: (String) -> Unit,
     onComposerDraftChange: (String) -> Unit,
     onSend: (String) -> Unit,
-    onSendWithInput:(String,Int?)->Unit={text,_->onSend(text)},
+    onSendWithInput:(String, (()->Int?)?)->Unit={text,_->onSend(text)},
     onRestHomeSend:(String,String,String,String)->Unit={_,_,_,_->},
     onSendImage: (String) -> Unit = {},
     onExportRecovery: suspend (String, suspend (String)->Unit)->Unit = {_,_->},
@@ -364,10 +364,10 @@ fun MainShell(
                             onRemovePendingAttachment = onRemovePendingAttachment,
                             onComposerDraftChange = { value ->
                                 if (petPreferences.allows(true) && petPreferences.activity) petTyping = android.os.SystemClock.elapsedRealtimeNanos()
-                                if(inputAllowed&&inputLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))inputActivity.observe(android.os.SystemClock.elapsedRealtime())else inputActivity.reset()
+                                if(inputAllowed&&value.isNotBlank()&&inputLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))inputActivity.observe(android.os.SystemClock.elapsedRealtime())else inputActivity.reset()
                                 onComposerDraftChange(value)
                             },
-                            onSend = {text->val seconds=if(inputAllowed&&inputLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)&&text.isNotBlank())inputActivity.take()else{inputActivity.reset();null};onSendWithInput(text,seconds)},
+                            onSend = {text->val seconds=if(inputAllowed&&inputLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)&&text.isNotBlank())inputActivity.takeGrant()else{inputActivity.reset();null};onSendWithInput(text,seconds)},
                             onSendImage = onSendImage,
                             onExportRecovery = onExportRecovery,
                             onResumeRecovery = onResumeRecovery,

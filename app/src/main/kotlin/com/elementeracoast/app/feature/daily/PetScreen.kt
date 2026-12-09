@@ -145,14 +145,15 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         try{furniture=RestFurnitureRepository.production(context,active.art.catalog).read(room)}catch(e:CancellationException){throw e}catch(e:Exception){furnitureFailed=true}
     }
     val visibleHousehold=householdRead.documentOrNull
-    LaunchedEffect(active,visibleHousehold,room,width,foreground,editing,modelPresent,furniture){
+    var humanAnchor by remember(room,foreground,editing,furniture?.revision,visibleHousehold?.revision){mutableStateOf<Pair<String,String>?>(null)}
+    LaunchedEffect(active,visibleHousehold,room,width,foreground,editing,modelPresent,furniture,humanAnchor){
         frame=null
         if(active==null||width<=0||!foreground||editing)return@LaunchedEffect
         renderError=null;renderCategory=null
         val requestRoom=room
         RestHomeObservation.record(pageId,requestRoom,"RENDER_START","width="+width)
         try{
-            val rendered=active.cache.render(requestRoom,visibleHousehold,width,modelPresent=modelPresent,layout=furniture?.layout?.instances){stage,index->
+            val rendered=active.cache.render(requestRoom,visibleHousehold,width,modelPresent=modelPresent,layout=furniture?.layout?.instances,humanAnchor=humanAnchor){stage,index->
                 RestHomeObservation.record(pageId,requestRoom,stage,"index="+index)
             }
             frame=HomeFrame(rendered,visibleHousehold,modelPresent)
@@ -205,7 +206,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 Canvas(Modifier.fillMaxSize().pointerInput(current,furniture){detectTapGestures{tap->
                     val x=tap.x/size.width*current.plan.width;val y=tap.y/size.height*current.plan.height
                     val hit=current.layers.asReversed().map{it.plan}.firstOrNull{it.assetId!=null&&x>=it.x&&x<=it.x+it.width&&y>=it.y&&y<=it.y+it.height}
-                    association=furniture?.layout?.instances?.firstOrNull{it.id==hit?.id&&it.association!=null};associationError=null
+                    association=(furniture?.layout?.instances?:active?.art?.defaultInstances(room).orEmpty()).firstOrNull{it.visible&&it.id==hit?.id&&(it.association!=null||(visibleHousehold?.humanEnabled==true&&active?.art?.catalog?.furniture?.get(it.assetId)?.anchors?.isNotEmpty()==true))};associationError=null
                 }}.semantics{
                     contentDescription="休憩箱画面 "+room
                     stateDescription="layers="+current.layers.size+";actors="+current.layers.count{it.plan.actor!=null}+
@@ -237,11 +238,20 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 }
             }else if(foreground){CircularProgressIndicator()}
         }
-        association?.let{item->val k=requireNotNull(item.association);Row{TextButton(onClick={scope.launch{
+        association?.let{item->Column(Modifier.padding(horizontal=12.dp)){
+            val art=active?.art
+            if(visibleHousehold?.humanEnabled==true&&foreground&&furniture!=null&&art!=null){
+                val baseline=art.plan(room,visibleHousehold,true,furniture?.layout?.instances).layers.firstOrNull{it.actor?.role=="model"}
+                for(anchor in art.catalog.furniture[item.assetId]?.anchors.orEmpty()){
+                    if(baseline?.instanceId!=item.id||baseline.actor?.anchorId!=anchor.id)TextButton(onClick={humanAnchor=item.id to anchor.id;association=null;associationError=null}){Text("我的形象 · "+anchor.action+" · "+anchor.id)}
+                }
+            }
+            Row{item.association?.let{k->TextButton(onClick={scope.launch{
             try{val id=item.targetId;if(id!=null)side.confirmFurnitureSource(k,id)
                 association=null;onFurnitureOpen(k,id)
             }catch(e:CancellationException){throw e}catch(e:Exception){associationError="关联资料未确认；家具引用保留。"}
-        }}){Text("打开 "+RestFurniture.associations.getValue(k))};TextButton(onClick={association=null;associationError=null}){Text("取消")}}}
+        }}){Text("打开 "+RestFurniture.associations.getValue(k))}};TextButton(onClick={association=null;associationError=null}){Text("取消")}}}}
+        humanAnchor?.let{choice->if(current?.layers?.any{it.plan.actor?.role=="human"&&it.plan.instanceId==choice.first&&it.plan.actor?.anchorId==choice.second}==true)Text("我的形象已使用所选锚点（本地动作）",style=MaterialTheme.typography.labelSmall)}
         associationError?.let{Text(it,style=MaterialTheme.typography.labelSmall)}
         if(furnitureFailed)TextButton(onClick={reload++}){Text("家具布置未确认 · 重试")}
         val status=when{

@@ -48,17 +48,18 @@ internal class RestHomeArtwork(context:Context){
     private val rooms=catalog.rooms.keys.associateWith{document("rooms/$it.json")}
     private val furniture=(rooms.values+listOf(document("extras/afternoon.json"),document("extras/stationery.json"))).flatMap{it.getValue("assets").jsonArray.map{a->a.jsonObject}}.associateBy{it.str("id")}
     data class PaintLayer(val id:String,val part:String,val path:String,val x:Double,val y:Double,val width:Double,val height:Double,
-        val mirror:Boolean=false,val actor:RestHomeContract.Actor?=null,val assetId:String?=null,val colors:Map<String,String> = emptyMap())
+        val mirror:Boolean=false,val actor:RestHomeContract.Actor?=null,val assetId:String?=null,val colors:Map<String,String> = emptyMap(),val instanceId:String?=null)
     data class PaintPlan(val room:String,val width:Double,val height:Double,val layers:List<PaintLayer>)
-    fun plan(room:String,household:RestHomeContract.Household?,modelPresent:Boolean=true,layout:List<RestHomeContract.Instance>?=null):PaintPlan{
-        val scene=RestHomeContract.scene(catalog,room,layout?:loaded.layouts.getValue(room),household)
+    fun defaultInstances(room:String)=loaded.layouts.getValue(room)
+    fun plan(room:String,household:RestHomeContract.Household?,modelPresent:Boolean=true,layout:List<RestHomeContract.Instance>?=null,humanAnchor:Pair<String,String>?=null):PaintPlan{
+        val scene=RestHomeContract.scene(catalog,room,layout?:loaded.layouts.getValue(room),household,humanAnchor)
         val meta=rooms.getValue(room)
         val layers=buildList{
             add(PaintLayer("environment","whole",meta.str("environment"),0.0,0.0,scene.width,scene.height))
             for(layer in scene.layers){
                 val actor=layer.actor
                 if(actor?.role=="model"&&!modelPresent)continue
-                if(actor!=null)add(PaintLayer(actor.id,"whole",bodies.getValue(actor.appearance.bodyId).str("file"),actor.x,actor.y,layer.width,layer.height,actor=actor))
+                if(actor!=null)add(PaintLayer(actor.id,"whole",bodies.getValue(actor.appearance.bodyId).str("file"),actor.x,actor.y,layer.width,layer.height,actor=actor,instanceId=layer.instance.id))
                 else add(PaintLayer(layer.instance.id,layer.part,furniture.getValue(layer.instance.assetId).str("file"),
                     layer.instance.x,layer.instance.y,layer.width,layer.height,layer.instance.mirror,assetId=layer.instance.assetId,colors=layer.instance.colors))
             }
