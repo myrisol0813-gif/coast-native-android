@@ -27,6 +27,8 @@ elif [[ "${1:-}" == --r71 ]]; then
   methods=(actualFurnitureColorAssociationUndoSaveCancel actualRoomComposerImeResizeRestore actualExtraFurnitureRasterCoverage)
 elif [[ "${1:-}" == --r72 ]]; then
   methods=(actualRoomComposerImeResizeRestore actualJournalFourSwitchMatrix)
+elif [[ "${1:-}" == --r73 ]]; then
+  methods=(actualRoomComposerImeResizeRestore)
 fi
 echo REST_HOME_DEVICE_SELECTED "${methods[*]}"
 for method in "${methods[@]}"; do
@@ -52,7 +54,7 @@ done
 test "$failed" = 0
 echo REST_HOME_SELECTED_DEVICE_CASES_OK "${methods[*]}"
 # Never present the prior branded boundary as a new visual acceptance.
-if [[ "${1:-}" == --r60 || "${1:-}" == --r63 || "${1:-}" == --r64 || "${1:-}" == --r66 || "${1:-}" == --r68 || "${1:-}" == --r70 || "${1:-}" == --r71 || "${1:-}" == --r72 ]]; then
+if [[ "${1:-}" == --r60 || "${1:-}" == --r63 || "${1:-}" == --r64 || "${1:-}" == --r66 || "${1:-}" == --r68 || "${1:-}" == --r70 || "${1:-}" == --r71 || "${1:-}" == --r72 || "${1:-}" == --r73 ]]; then
   echo R60_PRIOR_BRANDED_VISUAL_GATE_UNCHANGED_NOT_RUN
 else
   echo R59_NATIVE_BRANDED_RENDER_NOT_ACCEPTED

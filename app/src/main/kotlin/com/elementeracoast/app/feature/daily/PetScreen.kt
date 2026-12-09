@@ -14,6 +14,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
@@ -267,7 +270,12 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     val current=frame?.takeIf{it.pixelWidth==width&&it.frame.plan.room==room&&it.household==visibleHousehold&&it.modelPresent==modelPresent&&it.modelAnchor==modelAnchor&&it.humanAnchor==humanAnchor&&it.furnitureRevision==furniture?.revision}?.frame
     val roomScroll=rememberScrollState()
     var roomViewport by remember{mutableStateOf<Rect?>(null)}
-    var composerRelocation by remember{mutableStateOf("idle")}
+    var composerRelocation by remember{mutableStateOf("not_composed")}
+    // Observe IME at the page boundary, before the content's imePadding.
+    // Root window insets remain authoritative even if an ancestor consumes
+    // the Compose layout inset.
+    val platformView=LocalView.current
+    val rootComposeIme=WindowInsets.ime.getBottom(LocalDensity.current)
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()){
       val viewportHeight=maxHeight
       val viewportWidth=maxWidth
@@ -275,8 +283,10 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
           ";frameWidth="+(if(current!=null)width else 0)+
           ";scroll="+roomScroll.value+";max="+roomScroll.maxValue+";moving="+roomScroll.isScrollInProgress+
           ";relocation="+composerRelocation
-      Column(Modifier.fillMaxSize().onGloballyPositioned{roomViewport=it.unclippedRootRect()}
-          .verticalScroll(roomScroll).testTag("rest_home_page").semantics{
+      // Measure the viewport on a non-scrolling parent, not the Column
+      // whose content can be taller than the available window.
+      Box(Modifier.fillMaxSize().onGloballyPositioned{roomViewport=it.unclippedRootRect()}){
+      Column(Modifier.fillMaxSize().verticalScroll(roomScroll).testTag("rest_home_page").semantics{
           testTagsAsResourceId=true;contentDescription="休憩箱页面"
           stateDescription=pageState
       }){
@@ -478,24 +488,39 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     FilterChip(selected=recall,onClick={recall=true},label={Text("主动召回")})
                 }
                 var composerFocused by remember{mutableStateOf(false)}
-                var composerRect by remember{mutableStateOf<Rect?>(null)}
+                var composerCoordinates by remember{mutableStateOf<LayoutCoordinates?>(null)}
                 var composerHeight by remember{mutableIntStateOf(0)}
-                val density=LocalDensity.current
-                val imeBottom=WindowInsets.ime.getBottom(density)
-                val gap=with(density){6.dp.toPx()}
+                val gap=with(LocalDensity.current){6.dp.toPx()}
                 // One correction per focused viewport/layout change. Both
                 // rectangles are full measured bounds in root coordinates.
                 // Wait for the native focus relocation to settle, then use
                 // the existing scroll state's bounded range. Scroll position
                 // is not an effect key: user scrolling never restarts it.
-                LaunchedEffect(composerFocused,imeBottom,roomViewport,composerHeight){
-                    if(!composerFocused||imeBottom<=0){composerRelocation="idle";return@LaunchedEffect}
-                    val viewport=roomViewport?:return@LaunchedEffect
-                    if(composerHeight<=0||viewport.height<=0f)return@LaunchedEffect
+                LaunchedEffect(composerFocused,rootComposeIme,viewportHeight,roomViewport,composerHeight){
                     withFrameNanos{}
-                    val field=snapshotFlow{
-                        composerRect?.takeIf{!roomScroll.isScrollInProgress&&it.height==composerHeight.toFloat()}
+                    val rootInsets=ViewCompat.getRootWindowInsets(platformView)
+                    val rawIme=rootInsets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom
+                    val imeVisible=rootInsets?.isVisible(WindowInsetsCompat.Type.ime())==true
+                    val signals="focus="+composerFocused+",composeIme="+rootComposeIme+
+                        ",rootIme="+(rawIme?:-1)+",imeVisible="+imeVisible+",height="+composerHeight
+                    composerRelocation=signals
+                    if(!composerFocused){composerRelocation=signals+",reason=not_focused";return@LaunchedEffect}
+                    if(!imeVisible||rawIme==null||rawIme<=0){composerRelocation=signals+",reason=no_root_ime";return@LaunchedEffect}
+                    val viewport=roomViewport
+                    if(viewport==null||composerHeight<=0||viewport.height<=0f){
+                        composerRelocation=signals+",reason=await_layout";return@LaunchedEffect
+                    }
+                    // Read the live, attached coordinates after the built-in
+                    // field scroll has settled. No clipping or cached rect.
+                    composerRelocation=signals+",reason=await_settle"
+                    val coordinates=snapshotFlow{
+                        composerCoordinates?.takeIf{it.isAttached&&!roomScroll.isScrollInProgress}
                     }.first{it!=null}?:return@LaunchedEffect
+                    withFrameNanos{}
+                    if(!coordinates.isAttached||roomScroll.isScrollInProgress){
+                        composerRelocation=signals+",reason=layout_or_user_scroll_changed";return@LaunchedEffect
+                    }
+                    val field=coordinates.unclippedRootRect()
                     val from=roomScroll.value
                     val delta=when{
                         field.bottom>viewport.bottom-gap->ceil(field.bottom-(viewport.bottom-gap)).toInt()
@@ -503,16 +528,17 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                         else->0
                     }
                     val target=(from+delta).coerceIn(0,roomScroll.maxValue)
-                    val requested="height="+composerHeight+",field="+field.top.toInt()+":"+field.bottom.toInt()+
+                    val requested=signals+",field="+field.top.toInt()+":"+field.bottom.toInt()+
                         ",viewport="+viewport.top.toInt()+":"+viewport.bottom.toInt()+",from="+from+",target="+target
                     composerRelocation=requested
                     if(target!=from)roomScroll.scrollTo(target)
                     composerRelocation=requested+",actual="+roomScroll.value
                 }
                 OutlinedTextField(text,{text=it},label={Text(if(recall)"给模型的召回消息" else "给模型的相处消息")},
-                    modifier=Modifier.fillMaxWidth().onGloballyPositioned{
-                        composerRect=it.unclippedRootRect();composerHeight=it.size.height
-                    }.onFocusChanged{composerFocused=it.hasFocus}
+                    modifier=Modifier.fillMaxWidth().onFocusChanged{composerFocused=it.hasFocus}
+                    .onGloballyPositioned{
+                        composerCoordinates=it;composerHeight=it.size.height
+                    }
                         .testTag("rest_home_composer").semantics{testTagsAsResourceId=true})
                 Text("沿来源窗口正常模型调用；召回不会由人直接关闭周期。",style=MaterialTheme.typography.labelSmall)
                 Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit")}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
@@ -528,6 +554,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 }
             }
         }
+    }
     }
   }
 }
