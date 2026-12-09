@@ -11,24 +11,25 @@ class LocalRestJournalTest{
     private val cache=RemoteCacheStore(store,strictReads=true)
     private val journal=LocalRestJournal(store)
     private val model="local:fixture/model"
+    private val fixtureTime="2026-12-08T12:00:00.000Z"
     private val histories=mutableMapOf<String,RemoteHistory>()
     init{
-        cache.putConversations(listOf(RemoteConversation("a","Fixture A"),RemoteConversation("b","Fixture B",roomType="radio"),RemoteConversation("l","Fixture Lighthouse",roomType="lighthouse")))
+        cache.putConversations(listOf(RemoteConversation("a","Fixture A",createdAt=fixtureTime,updatedAt=fixtureTime),RemoteConversation("b","Fixture B",roomType="radio",createdAt=fixtureTime,updatedAt=fixtureTime),RemoteConversation("l","Fixture Lighthouse",roomType="lighthouse",createdAt=fixtureTime,updatedAt=fixtureTime)))
         // All listed windows own a real (possibly empty) history before export.
         for(cid in listOf("a","b","l")){
-            val h=RemoteHistory(conversationId=cid,contextSettings=ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true))
+            val h=RemoteHistory(conversationId=cid,updatedAt=fixtureTime,contextSettings=ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true))
             histories[cid]=h;cache.putHistory(cid,h)
         }
     }
     private fun begin(cid:String,tid:String,intent:RemoteRestHomeIntent?=null):LocalToolSession{
-        val h=histories[cid]?:RemoteHistory(conversationId=cid,contextSettings=ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true))
-        val t=RemoteTurn(tid,user=RemoteUserBranch(variants=listOf(RemoteVariant("u-"+tid,"fixture "+tid,restHomeIntent=intent))))
+        val h=histories[cid]?:RemoteHistory(conversationId=cid,updatedAt=fixtureTime,contextSettings=ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true))
+        val t=RemoteTurn(tid,user=RemoteUserBranch(variants=listOf(RemoteVariant("u-"+tid,"fixture "+tid,createdAt=fixtureTime,restHomeIntent=intent))))
         histories[cid]=h.copy(turns=h.turns+t).also{cache.putHistory(cid,it)}
         return requireNotNull(LocalToolSession.open(store,cid,tid,RemoteCrossWindowRequest("off"),RemoteDeskSlip(contextBudget=RemoteDeskContextBudget(comfortCeiling=16000)),model))
     }
     private fun finish(cid:String,tid:String){
         val h=requireNotNull(histories[cid])
-        val done=h.copy(turns=h.turns.map{t->if(t.id==tid)t.copy(assistant=RemoteAssistantBranches(variantsByUserVariant=mapOf("0" to listOf(RemoteVariant("a-"+tid,"reply",modelId=model,finishReason="stop",generationSource="chat")))))else t})
+        val done=h.copy(turns=h.turns.map{t->if(t.id==tid)t.copy(assistant=RemoteAssistantBranches(variantsByUserVariant=mapOf("0" to listOf(RemoteVariant("a-"+tid,"reply",createdAt=fixtureTime,modelId=model,finishReason="stop",generationSource="chat")))))else t})
         histories[cid]=done;cache.putHistory(cid,done);store.readConsistent{LocalRestJournal(it).observe(cid,done)}
     }
     private fun notes()=journal.notes(buildJsonObject{}).getValue("items").jsonArray
