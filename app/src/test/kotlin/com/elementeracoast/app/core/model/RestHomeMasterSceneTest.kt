@@ -23,9 +23,29 @@ class RestHomeMasterSceneTest {
             digest.update("blob ${bytes.size}\u0000".encodeToByteArray())
             assertEquals(path,sha,digest.digest(bytes).joinToString(""){"%02x".format(it)})
         }
-        val loaded=load()
+        val reads=mutableMapOf<String,Int>()
+        val loaded=RestHomeMasterCatalog.load{path->
+            reads[path]=(reads[path]?:0)+1
+            resource(path).decodeToString()
+        }
+        assertEquals(hashes.keys.associateWith{1},reads)
+        assertEquals(hashes.keys,loaded.documents.keys)
+        for(path in hashes.keys)assertEquals(kotlinx.serialization.json.Json.parseToJsonElement(resource(path).decodeToString()),loaded.documents.getValue(path))
         assertEquals(16,loaded.catalog.bodies.size);assertEquals(55,loaded.catalog.furniture.size)
         assertEquals(setOf("living","study","bedroom"),loaded.layouts.keys)
+    }
+    @Test fun invalidOrMissingCatalogDocumentCannotBecomeReusable(){
+        for(bad in listOf("rooms/study.json","creatures/appearance.json","extras/stationery.json")){
+            val original=resource(bad).decodeToString()
+            val obj=kotlinx.serialization.json.Json.parseToJsonElement(original) as kotlinx.serialization.json.JsonObject
+            val wrongVersion=kotlinx.serialization.json.JsonObject(obj+("version" to kotlinx.serialization.json.JsonPrimitive(2))).toString()
+            for(replacement in listOf(wrongVersion,"{")){
+                val failure=runCatching{RestHomeMasterCatalog.load{if(it==bad)replacement else resource(it).decodeToString()}}
+                assertTrue("must reject invalid document: "+bad,failure.isFailure)
+            }
+            assertTrue(runCatching{RestHomeMasterCatalog.load{if(it==bad)error("missing master") else resource(it).decodeToString()}}.isFailure)
+        }
+        assertEquals(7,load().documents.size)
     }
     @Test fun savedBindingsUseIndependentCanonicalSlotsAndOcclusion(){
         val (catalog,layouts)=load()

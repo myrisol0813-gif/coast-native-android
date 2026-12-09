@@ -246,6 +246,12 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                         ";hits="+current.hits+";misses="+current.misses+";elapsedMs="+current.elapsedMs+
                         ";canvasWidth="+width+";cacheBytes="+current.cacheBytes+
                         ";rasterPixels="+current.layers.sumOf{it.bitmap.width.toLong()*it.bitmap.height}+
+                        ";planUs="+current.planNanos/1000+";sourcePaintUs="+current.paintNanos/1000+
+                        ";queueUs="+current.queueNanos/1000+";prepareUs="+current.timings.prepare/1000+
+                        ";primitiveUs="+current.timings.primitive/1000+";serializeUs="+current.timings.serialize/1000+
+                        ";jniUs="+current.timings.jni/1000+";decodeUs="+current.timings.decode/1000+
+                        ";nativeParseUs="+current.timings.parse/1000+";nativeRasterUs="+current.timings.raster/1000+
+                        ";nativeEncodeUs="+current.timings.encode/1000+
                         current.layers.mapNotNull{layer->layer.plan.actor?.let{actor->";"+actor.role+"="+layer.plan.instanceId+"/"+actor.anchorId}}.joinToString("")
                 }){
                     val sx=size.width/current.plan.width;val sy=size.height/current.plan.height

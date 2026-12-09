@@ -181,7 +181,7 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
     },contentAlignment=Alignment.TopStart){
       val actors=if(f.human!=null)2 else 1
       val slots=if(prefs.activity)(if(f.human!=null)80.dp else 42.dp).coerceAtMost(maxWidth/3) else 0.dp
-      val actorSize=prefs.size.dp.coerceAtMost((maxWidth-slots).coerceAtLeast(0.dp)/actors)
+      val actorSize=prefs.size.dp.coerceAtMost((maxWidth-slots).coerceAtLeast(0.dp)/actors).coerceAtMost(maxHeight)
       val groupWidth=actorSize*actors+slots
       val travel=(maxWidth-groupWidth).coerceAtLeast(0.dp)
       val travelY=(maxHeight-actorSize).coerceAtLeast(0.dp)

@@ -9,9 +9,15 @@ internal object RestHomeMasterCatalog {
     private fun JsonObject.str(key:String)=getValue(key).jsonPrimitive.content
     private fun JsonObject.num(key:String)=getValue(key).jsonPrimitive.double
     private fun JsonObject.flag(key:String)=getValue(key).jsonPrimitive.boolean
-    data class Loaded(val catalog:RestHomeContract.Catalog,val layouts:Map<String,List<RestHomeContract.Instance>>)
+    data class Loaded(val catalog:RestHomeContract.Catalog,val layouts:Map<String,List<RestHomeContract.Instance>>,
+        val documents:Map<String,JsonObject>)
     fun load(read:(String)->String):Loaded {
-        fun document(path:String)=Json.parseToJsonElement(read(path)).jsonObject.also{require(it.getValue("version").jsonPrimitive.int==1)}
+        // Only the seven fixed catalog files. Retain the same successfully
+        // parsed and validated objects for the artwork consumer.
+        val documents=linkedMapOf<String,JsonObject>()
+        fun document(path:String)=documents.getOrPut(path){
+            Json.parseToJsonElement(read(path)).jsonObject.also{require(it.getValue("version").jsonPrimitive.int==1)}
+        }
         val index=document("creatures/index.json")
         val definitions=document("creatures/appearance.json").getValue("bodies").jsonObject
         val bodies=index.getValue("bodies").jsonArray.map{it.jsonObject}.associate{b->
@@ -51,6 +57,6 @@ internal object RestHomeMasterCatalog {
         for(path in listOf("extras/afternoon.json","extras/stationery.json"))
             document(path).getValue("assets").jsonArray.map{it.jsonObject}.forEach(::add)
         require(furniture.size==55)
-        return Loaded(RestHomeContract.Catalog(VERSION,bodies,furniture,rooms),layouts)
+        return Loaded(RestHomeContract.Catalog(VERSION,bodies,furniture,rooms),layouts,documents.toMap())
     }
 }

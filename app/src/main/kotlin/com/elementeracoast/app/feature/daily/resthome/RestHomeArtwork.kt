@@ -39,8 +39,8 @@ internal class RestHomeArtwork(context:Context){
         val hash=m.getValue("gitBlobSha").jsonObject.getValue(key).jsonPrimitive.content
         return checkedBytes("rest-home/interaction/"+path,hash).decodeToString()
     }
-    fun document(path:String)=Json.parseToJsonElement(source(path)).jsonObject
     val loaded=RestHomeMasterCatalog.load(::source)
+    fun document(path:String)=loaded.documents[path]?:Json.parseToJsonElement(source(path)).jsonObject
     val catalog get()=loaded.catalog
     val bodies=document("creatures/index.json").getValue("bodies").jsonArray.map{it.jsonObject}.associateBy{it.str("id")}
     val definitions=document("creatures/appearance.json").getValue("bodies").jsonObject

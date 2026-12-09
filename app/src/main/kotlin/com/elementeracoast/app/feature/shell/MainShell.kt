@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
@@ -271,6 +273,10 @@ fun MainShell(
                 state.activeFeature == FeatureDestination.Wolf
             val petAllowed=petPreferences.allows(state.activeFeature==null)&&state.authenticated&&!homeVisible&&!drawerState.isOpen&&!state.showModelPicker&&!showWindowContext&&!showThemeWardrobe&&!showOrbit
             val nearChat=petPreferences.follow=="near"&&state.activeFeature==null
+            // In landscape the keyboard leaves little vertical space. Reserve
+            // a side lane next to the composer throughout that orientation,
+            // rather than competing with it for height in the bottom bar.
+            val sideChat=nearChat&&LocalConfiguration.current.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
             val petContent:@Composable ()->Unit={
                 DesktopPetBar(state.localMode,petPreferences,petTypingActive,state.desktopPetActivity,state.desktopPetVisibleTail,
                     state.activeConversationId.orEmpty().takeIf{state.activeRoomType in setOf(RoomType.Main,RoomType.Radio)}.orEmpty(),state.currentModel.orEmpty(),state.isStreaming||state.isFinalizing||state.backgroundGeneration){
@@ -279,10 +285,10 @@ fun MainShell(
                 }
             }
             Scaffold(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(if(sideChat&&petAllowed)Modifier.imePadding() else Modifier),
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbar) },
-                bottomBar = {if(petAllowed&&nearChat)petContent()},
+                bottomBar = {if(petAllowed&&nearChat&&!sideChat)petContent()},
                 topBar = {
                     Column {
                         if (!ownsPageChrome) {
@@ -355,6 +361,8 @@ fun MainShell(
                 }) {
                     val feature = state.activeFeature
                     if (feature == null) {
+                      Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.Bottom){
+                        Box(Modifier.weight(1f).fillMaxSize()){
                         ChatWindow(
                             state = state,
                             onFinishSearchPreview = onFinishSearchPreview,
@@ -385,6 +393,9 @@ fun MainShell(
                             },
                             onPlaceholder = onPlaceholder
                         )
+                        }
+                        if(petAllowed&&sideChat)Box(Modifier.weight(.8f)){petContent()}
+                      }
                     } else {
                         FeatureLandingScreen(
                             feature = feature,

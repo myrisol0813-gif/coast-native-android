@@ -9,9 +9,9 @@ permissions:
 
 jobs:
   journal:
-    # R60/R62 only change device navigation/rotation/measurement; the exact R59
-    # predecessor already passed this unchanged data suite. Other pushes run it.
-    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc'
+    # R60/R62/R63 targeted device navigation, layout, measurement and master
+    # metadata reuse. The earlier journal/archive suite is unchanged. Other pushes run it.
+    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' && github.event.before != 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -129,6 +129,26 @@ jobs:
             exit 1
           fi
           echo WARDROBE_MAIN_AND_ANDROIDTEST_KOTLIN_OK
+      - name: Verify canonical master metadata reuse and rejection
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/rest-home-master.log"
+          trap 'rm -f "$log"' EXIT
+          if ! gradle :app:testDebugUnitTest --tests 'com.elementeracoast.app.core.model.RestHomeMasterSceneTest' --no-daemon --no-build-cache --no-scan --console=plain --stacktrace >"$log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$log"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          files=list(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*RestHomeMasterSceneTest.xml"))
+          assert len(files)==1
+          x=ET.parse(files[0]).getroot()
+          assert int(x.attrib["tests"])==3
+          assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
+          assert {t.attrib["name"] for t in x.findall("testcase")}=={"verifiedMasterMetadata","invalidOrMissingCatalogDocumentCannotBecomeReusable","savedBindingsUseIndependentCanonicalSlotsAndOcclusion"}
+          print("R63_MASTER_METADATA_REUSE_OK 3 tests")
+          PY
       - name: Assemble temporary instrumentable binaries (runner only)
         shell: bash
         run: |
@@ -145,8 +165,8 @@ jobs:
           api-level: 34
           arch: x86_64
           target: default
-          disable-animations: ${{ github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' }}
-          script: bash scripts/ci/run-rest-home-device.sh ${{ (github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' || github.event.before == 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc') && '--r60' || '' }}
+          disable-animations: ${{ github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' && github.event.before != 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' }}
+          script: bash scripts/ci/run-rest-home-device.sh ${{ github.event.before == 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && '--r63' || ((github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' || github.event.before == 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc') && '--r60' || '') }}
 
       - name: Remove runner-only binaries and logs
         if: always()

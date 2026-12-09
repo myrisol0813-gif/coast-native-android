@@ -13,6 +13,8 @@ failed=0
 methods=(actualWardrobeSaveReopenCancel actualIndependentReopenCancel actualIndependentLiveAnchorThreeRooms actualIndependentFrozenAnchorAndExcerptPreview actualWebBrandedArchiveBoundary actualWebUnbrandedArchiveProductRead actualDesktopPetDragInputLifecycle actualOriginalDensityThreeRoomFrameBaseline actualLandscapeDesktopPetKeyboardAndReturn)
 if [[ "${1:-}" == --r60 ]]; then
   methods=(actualIndependentLiveAnchorThreeRooms actualOriginalDensityThreeRoomFrameBaseline actualLandscapeDesktopPetKeyboardAndReturn)
+elif [[ "${1:-}" == --r63 ]]; then
+  methods=(actualOriginalDensityThreeRoomFrameBaseline actualLandscapeDesktopPetKeyboardAndReturn)
 fi
 echo REST_HOME_DEVICE_SELECTED "${methods[*]}"
 for method in "${methods[@]}"; do
@@ -23,7 +25,7 @@ for method in "${methods[@]}"; do
   grep -E '^INSTRUMENTATION_STATUS: coast_checkpoint=R(5[456789]|60)_NATIVE_[A-Z_]+_OK$' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_blocker=R58_NATIVE_[A-Z_]+' "$log" | head -n 40 || true
   grep -E '^INSTRUMENTATION_STATUS: coast_(scroll|navigation)=' "$log" | head -n 40 || true
-  grep -E '^INSTRUMENTATION_STATUS: coast_(frame|window)_metrics=' "$log" || true
+  grep -E '^INSTRUMENTATION_STATUS: coast_((frame|window)_metrics|render_stages|ime_geometry)=' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_ui_tree=' "$log" | cut -c1-8100 | head -n 6 || true
   if [[ "$rc" = 0 ]] && grep -Fq 'OK (1 test)' "$log" && ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$log"; then
     echo REST_HOME_DEVICE_CASE_OK "$method"
@@ -37,7 +39,7 @@ done
 test "$failed" = 0
 echo REST_HOME_SELECTED_DEVICE_CASES_OK "${methods[*]}"
 # Never present the prior branded boundary as a new visual acceptance.
-if [[ "${1:-}" == --r60 ]]; then
+if [[ "${1:-}" == --r60 || "${1:-}" == --r63 ]]; then
   echo R60_PRIOR_BRANDED_VISUAL_GATE_UNCHANGED_NOT_RUN
 else
   echo R59_NATIVE_BRANDED_RENDER_NOT_ACCEPTED

@@ -663,6 +663,10 @@ class RestHomeWardrobeDeviceTest {
                 val metrics=fields.filter{it.key in setOf("layers","actors","hits","misses","elapsedMs","canvasWidth","cacheBytes","rasterPixels")}
                 assertEquals(8,metrics.size)
                 inst.sendStatus(2,android.os.Bundle().apply{putString("coast_frame_metrics","room="+room+";visit="+visit+";"+metrics.entries.joinToString(";"){it.key+"="+it.value})})
+                val stages=listOf("planUs","sourcePaintUs","queueUs","prepareUs","primitiveUs","serializeUs","jniUs","decodeUs","nativeParseUs","nativeRasterUs","nativeEncodeUs").associateWith{fields.getValue(it).toLong()}
+                assertTrue(stages.values.all{it>=0L})
+                if(fields.getValue("misses").toInt()==0)assertTrue(stages.filterKeys{it!="planUs"}.values.all{it==0L})
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_render_stages","room="+room+";visit="+visit+";"+stages.entries.joinToString(";"){it.key+"="+it.value})})
             }
             reportRoom("living","first_visit")
             val transitions=listOf("study" to "书房","bedroom" to "卧室","living" to "客厅","study" to "书房","bedroom" to "卧室","living" to "客厅")
@@ -719,24 +723,80 @@ class RestHomeWardrobeDeviceTest {
                 assertTrue(lane.contains(moved));assertTrue(moved.centerX()<start.centerX())
                 checkpoint("R60_NATIVE_LANDSCAPE_DRAG_OK")
                 val composer=device.findObjects(By.clazz("android.widget.EditText").enabled(true)).singleOrNull()
-                assertNotNull("actual landscape ordinary composer",composer)
+                assertNotNull("actual landscape ordinary composer before IME",composer)
                 requireNotNull(composer).click()
                 val keyboard=inst.uiAutomation
                 val info=keyboard.serviceInfo
                 info.flags=info.flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
                 keyboard.serviceInfo=info
                 fun imeBounds():android.graphics.Rect?=keyboard.windows.singleOrNull{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD}?.let{android.graphics.Rect().also(it::getBoundsInScreen)}
-                awaitCondition("landscape_actual_ime"){imeBounds()!=null}
+                // Use the ordinary app window, not the active IME's tree or a
+                // global EditText count that can include an extract editor.
+                fun appRoot()=keyboard.windows.filter{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION}
+                    .mapNotNull{it.root}.singleOrNull{it.packageName?.toString()==context.packageName}
+                fun nodes(root:android.view.accessibility.AccessibilityNodeInfo?,predicate:(android.view.accessibility.AccessibilityNodeInfo)->Boolean):List<android.view.accessibility.AccessibilityNodeInfo>{
+                    val result=mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+                    fun visit(node:android.view.accessibility.AccessibilityNodeInfo?){
+                        if(node==null)return
+                        if(predicate(node))result.add(node)
+                        for(i in 0 until node.childCount)visit(node.getChild(i))
+                    }
+                    visit(root);return result
+                }
+                fun bounds(node:android.view.accessibility.AccessibilityNodeInfo)=android.graphics.Rect().also(node::getBoundsInScreen)
+                fun focusedComposer(root:android.view.accessibility.AccessibilityNodeInfo?)=
+                    nodes(root){it.className?.toString()=="android.widget.EditText"&&it.isEditable&&it.isEnabled&&it.isFocused&&it.isVisibleToUser}.singleOrNull()
+                fun visibleNode(root:android.view.accessibility.AccessibilityNodeInfo?,description:String)=
+                    nodes(root){it.contentDescription?.toString()==description&&it.isVisibleToUser}.singleOrNull()
+                fun actualInsetBounds():android.graphics.Rect?{
+                    val activity=resumedCoastActivity(inst)?:return null
+                    var rect:android.graphics.Rect?=null
+                    inst.runOnMainSync{
+                        val decor=activity.window.decorView
+                        val insets=decor.rootWindowInsets
+                        if(insets!=null&&insets.isVisible(android.view.WindowInsets.Type.ime())){
+                            val bottom=insets.getInsets(android.view.WindowInsets.Type.ime()).bottom
+                            val window=activity.windowManager.currentWindowMetrics.bounds
+                            if(bottom>0)rect=android.graphics.Rect(window.left,window.bottom-bottom,window.right,window.bottom)
+                        }
+                    }
+                    return rect
+                }
+                fun reportIme(reason:String){
+                    val root=appRoot()
+                    val edits=nodes(root){it.className?.toString()=="android.widget.EditText"}
+                    val details=edits.take(8).joinToString("|"){bounds(it).flattenToString()+",focused="+it.isFocused+",visible="+it.isVisibleToUser+",enabled="+it.isEnabled}
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_ime_geometry",
+                        "reason="+reason+";ime="+imeBounds()?.flattenToString()+";inset="+actualInsetBounds()?.flattenToString()+
+                        ";appEditors="+edits.size+";editBounds="+details+";pet="+visibleNode(root,"桌宠拖动区")?.let{bounds(it).flattenToString()}+
+                        ";lane="+visibleNode(root,label)?.let{bounds(it).flattenToString()})})
+                }
+                awaitCondition("landscape_actual_ime"){imeBounds()?.let{it.width()>0&&it.height()>0}==true&&actualInsetBounds()!=null}
+                reportIme("ime_open")
                 fun verifyAvoidance(){
-                    val key=requireNotNull(imeBounds())
-                    assertTrue("actual IME occupies nonempty bounds",key.width()>0&&key.height()>0)
-                    val input=requireNotNull(device.findObjects(By.clazz("android.widget.EditText").enabled(true)).singleOrNull()).visibleBounds
-                    val handle=await("桌宠拖动区",true).visibleBounds
-                    val reserved=await(label,true).visibleBounds
+                    // Wait for actual insets and layout/focus, not a fixed sleep.
+                    try{awaitCondition("landscape_app_editor_and_pet"){
+                        val root=appRoot()
+                        focusedComposer(root)?.let{bounds(it).width()>0&&bounds(it).height()>0}==true&&
+                            visibleNode(root,"桌宠拖动区")!=null&&visibleNode(root,label)!=null&&
+                            imeBounds()!=null&&actualInsetBounds()!=null
+                    }}catch(e:Exception){reportIme("layout_missing");throw e}
+                    val root=requireNotNull(appRoot()){"ordinary app accessibility window missing"}
+                    val key=requireNotNull(imeBounds()){"actual IME window missing"}
+                    val inset=requireNotNull(actualInsetBounds()){"actual IME insets missing"}
+                    assertTrue("actual IME occupies nonempty bounds",key.width()>0&&key.height()>0&&inset.width()>0&&inset.height()>0)
+                    val input=bounds(requireNotNull(focusedComposer(root)){"focused ordinary app composer missing"})
+                    val handle=bounds(requireNotNull(visibleNode(root,"桌宠拖动区")){"actual app pet handle missing"})
+                    val reserved=bounds(requireNotNull(visibleNode(root,label)){"actual app pet lane missing"})
+                    reportIme("avoidance")
                     assertTrue(reserved.contains(handle))
+                    assertTrue("actual pet remains visible",handle.width()>0&&handle.height()>0)
                     assertTrue("actual composer remains visible",input.width()>0&&input.height()>0)
+                    assertFalse("composer overlaps actual IME",android.graphics.Rect.intersects(input,key))
+                    assertFalse("composer overlaps IME inset",android.graphics.Rect.intersects(input,inset))
                     assertFalse("pet overlaps composer",android.graphics.Rect.intersects(handle,input))
                     assertFalse("pet overlaps IME",android.graphics.Rect.intersects(handle,key))
+                    assertFalse("pet overlaps IME inset",android.graphics.Rect.intersects(handle,inset))
                 }
                 verifyAvoidance()
                 checkpoint("R60_NATIVE_LANDSCAPE_IME_AVOIDANCE_OK")
@@ -748,17 +808,17 @@ class RestHomeWardrobeDeviceTest {
                     // Keep activity present for a fixed measurement interval; no text is read or logged.
                     repeat(10){
                         assertTrue(device.pressKeyCode(android.view.KeyEvent.KEYCODE_A))
-                        awaitCondition("landscape_input_activity",10){stateOf(label,inst.uiAutomation.rootInActiveWindow)?.contains(";typing=true;")==true&&DesktopPetLifecycleObservation.activeMotions()>0}
+                        awaitCondition("landscape_input_activity",10){stateOf(label,appRoot())?.contains(";typing=true;")==true&&DesktopPetLifecycleObservation.activeMotions()>0}
                         SystemClock.sleep(550)
                     }
                 }finally{samples.close()}
                 inst.sendStatus(2,android.os.Bundle().apply{putString("coast_window_metrics","scenario=landscape_real_input_animation;animatorScale="+animationScale+";"+samples.summary())})
                 verifyAvoidance()
                 checkpoint("R60_NATIVE_LANDSCAPE_ACTIVITY_OK")
-                awaitCondition("landscape_drag_return",prefs.getInt("stay",8).toLong()+5){stateOf(label,inst.uiAutomation.rootInActiveWindow)?.contains(";position=1.0;vertical=0.5;held=false")==true}
+                awaitCondition("landscape_drag_return",prefs.getInt("stay",8).toLong()+5){stateOf(label,appRoot())?.contains(";position=1.0;vertical=0.5;held=false")==true}
                 checkpoint("R60_NATIVE_LANDSCAPE_DRAG_RETURN_OK")
                 assertTrue(device.pressBack())
-                awaitCondition("landscape_keyboard_closed"){imeBounds()==null}
+                awaitCondition("landscape_keyboard_closed"){imeBounds()==null&&actualInsetBounds()==null}
                 device.setOrientationNatural()
                 awaitCondition("actual_portrait_activity",60){device.displayHeight>device.displayWidth&&oriented(android.content.res.Configuration.ORIENTATION_PORTRAIT)}
                 state(label,"mode=pet;actors=2")
