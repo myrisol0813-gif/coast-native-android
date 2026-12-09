@@ -219,4 +219,33 @@ class LocalRestJournalTest{
         }finally{dir.deleteRecursively()}
 
     }
+    @Test fun largeJournalZipGroupRestoresWholeAndRejectsMissingShard(){
+        journal.saveSettings(0,LocalRestJournal.Settings(excerpt_enabled=true))
+        val grant=begin("a","large-seed")
+        assertTrue(write(grant,"large-seed","""{"kind":"ordinary","body":"seed"}""").ok)
+        finish("a","large-seed")
+        val portable=requireNotNull(journal.archive());val seed=portable.getValue("notes").jsonArray.first().jsonObject
+        val notes=JsonArray((0 until 260).map{i->JsonObject(seed+mapOf("seq" to JsonPrimitive(i+1),"id" to JsonPrimitive("large-note-"+i),"turn_id" to JsonPrimitive("large-turn-"+i),"call_id" to JsonPrimitive("large-call-"+i),"body" to JsonPrimitive("x".repeat(7900)),"cutoff" to JsonPrimitive(0)))})
+        val large=JsonObject(portable+mapOf("notes" to notes,"cycles" to JsonArray(emptyList()),"events" to JsonArray(emptyList()),"turns" to JsonArray(emptyList()),"active_cycle_id" to JsonNull))
+        assertTrue(large.toString().encodeToByteArray().size>1800000)
+        val source=MemoryLocalPersistence();LocalRestJournal(source).restoreArchive(large,true)
+        val dir=java.nio.file.Files.createTempDirectory("journal-shards").toFile()
+        try{
+            val file=java.io.File(dir,"archive.zip");val app="com.elementeracoast.app"
+            val m=ArchiveV2Local.export(source,app,file);val root=m.records.single{it.id==ArchiveV2Journal.ID&&it.module=="rest_journal"}
+            assertTrue(root.dependencies.size>1);assertTrue(m.objects.all{it.size<=1800000})
+            val stage=ArchiveV2Stage(dir,"large-stage");assertEquals(m,ArchiveV2ZipReader.stage(file,stage))
+            val selection=setOf("rest_journal");val dest=MemoryLocalPersistence()
+            val selected=ArchiveV2Manifests.forRestore(m,"rest_journal",root.id)
+            assertEquals(root.dependencies.size+1,selected.records.size)
+            assertTrue(runCatching{ArchiveV2Manifests.forRestore(m,"rest_journal",root.dependencies.first().substringAfter('/'))}.isFailure)
+            val broken=m.copy(records=m.records.map{if(it==root)it.copy(dependencies=it.dependencies.drop(1))else it})
+            assertTrue(runCatching{ArchiveV2Local.restore(broken,stage,selection,app,dest,true)}.isFailure)
+            assertNull(LocalRestJournal(dest).archive())
+            ArchiveV2Local.restore(m,stage,selection,app,dest,false);assertNull(LocalRestJournal(dest).archive())
+            ArchiveV2Local.restore(m,stage,selection,app,dest,true)
+            assertEquals(notes,LocalRestJournal(dest).archive()!!.getValue("notes"))
+            assertEquals(0,ArchiveV2Local.restore(m,stage,selection,app,dest,true).counts.getValue("rest_journal").ready)
+        }finally{dir.deleteRecursively()}
+    }
 }

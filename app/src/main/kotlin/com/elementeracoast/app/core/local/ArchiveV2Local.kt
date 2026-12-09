@@ -34,13 +34,13 @@ internal object ArchiveV2Local {
         val records=mutableListOf<ArchiveV2Record>();val objects=linkedMapOf<String,ArchiveV2Object>()
         try {
             ArchiveV2ZipWriter(output.outputStream()).use { writer->
-                fun add(module:String,id:String,kind:String,data:JsonElement,media:List<String> = emptyList(),links:List<String>?=null) {
+                fun add(module:String,id:String,kind:String,data:JsonElement,media:List<String> = emptyList(),links:List<String>?=null):ArchiveV2Object {
                     require(data!=JsonNull)
                     val raw=buildJsonObject { put("kind",kind);put("data",data) }.toString().encodeToByteArray()
                     val d=describe(raw)
                     ByteArrayInputStream(raw).use { writer.objectEntry(d,it) }
                     val dependencies=links?:if(module in setOf("calendar","daily")+LocalMemoryStore.modules+LocalSoilStore.modules+setOf("tools","attachments"))data.jsonObject["conversation_id"]?.jsonPrimitive?.contentOrNull?.let { listOf("chat/"+it) }?:emptyList() else emptyList()
-                    objects[d.objectSha256]=d;records.add(ArchiveV2Record(module,id,d.objectSha256,media,dependencies))
+                    objects[d.objectSha256]=d;records.add(ArchiveV2Record(module,id,d.objectSha256,media,dependencies));return d
                 }
                 fun list(module:String,field:String,kind:String,id:(JsonObject)->String) {
                     for(row in payload.getValue(field).jsonArray.map { it.jsonObject })add(module,id(row),kind,row)
@@ -84,7 +84,7 @@ internal object ArchiveV2Local {
                             add("rest_furniture",room,"rest_furniture",Json.parseToJsonElement(com.elementeracoast.app.core.model.RestFurniture.encode(restCatalog,value)))
                         }
                     }
-                    LocalRestJournal(store).archive()?.let{add("rest_journal",ArchiveV2Manifests.REST_HOME_ID,"rest_journal",it)}
+                    LocalRestJournal(store).archive()?.let{value->ArchiveV2Journal.split(value){id,kind,data,links->add("rest_journal",id,kind,data,links=links)}}
                     store.get(ArchiveV2Manifests.REST_HOME_ID).takeIf{it.isNotEmpty()}?.let{raw->
                         val catalog=requireNotNull(restCatalog){"居所形象归档需要已验证母版"}
                         val doc=com.elementeracoast.app.core.model.RestHomeContract.decode(catalog,raw)
@@ -186,7 +186,7 @@ internal object ArchiveV2Local {
             val catalog=requireNotNull(restCatalog);val doc=com.elementeracoast.app.core.model.RestFurniture.decode(catalog,raw.getValue("data").toString())
             require(doc.id==r.id);doc.id to com.elementeracoast.app.core.model.RestFurniture.encode(catalog,doc)
         }else emptyList()
-        val journal=portableRecord("rest_journal")
+        val journal=if("rest_journal" in selection){require(manifest.applicationId==applicationId&&applicationId=="com.elementeracoast.app");ArchiveV2Journal.read(manifest,stage)}else null
         val household=portableRecord("appearance")?.let{v->
             require(v.keys==setOf("id","household")&&v["id"]==JsonPrimitive(ArchiveV2Manifests.REST_HOME_ID))
             val catalog=requireNotNull(restCatalog){"居所形象恢复缺少已验证母版"}

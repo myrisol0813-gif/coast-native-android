@@ -27,7 +27,7 @@ object ArchiveV2Manifests {
     /** Match cloud restore group boundaries, then include declared dependencies.
      * Never include unrelated archive objects; each choice gets its own staging session. */
     fun forRestore(m:ArchiveV2Manifest,kind:String,recordId:String):ArchiveV2Manifest{
-        require(kind!="appearance"||recordId==REST_HOME_ID&&m.applicationId=="com.elementeracoast.app")
+        require(kind !in setOf("appearance","rest_journal")||recordId==REST_HOME_ID&&m.applicationId=="com.elementeracoast.app")
         val module=if(kind=="book")"library" else kind
         val rootId=if(kind=="book")"library_books:"+ArchiveV2Chunks.digest(kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive(recordId))).toString().encodeToByteArray()) else recordId
         val rootKey="$module/$rootId"

@@ -73,8 +73,9 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
                 }
                 if(r.module=="rest_journal"){
                     if(r.id==ArchiveV2Manifests.REST_HOME_ID&&m.applicationId==BuildConfig.APPLICATION_ID){
-                        val d=objects.getValue(r.recordObject)
-                        add(Choice("rest_journal",r.id,"休憩札记、周期与互动（恢复后需重新启用授权）",m.workspace=="local",blocked=if(d.size>1800000)"超过云端恢复容量；保留原包" else null))
+                        val group=listOf(r)+r.dependencies.mapNotNull{key->m.records.find{it.module+"/"+it.id==key}}
+                        val sizes=group.map{objects.getValue(it.recordObject).size}
+                        add(Choice("rest_journal",r.id,"休憩札记、周期与互动（恢复后需重新启用授权）",m.workspace=="local",blocked=if(group.size!=r.dependencies.size+1||sizes.any{it>1800000}||sizes.sum()>64L*1024*1024)"超过分片或整组恢复容量；保留原包" else null))
                     };continue
                 }
                 if(r.module=="appearance"){
