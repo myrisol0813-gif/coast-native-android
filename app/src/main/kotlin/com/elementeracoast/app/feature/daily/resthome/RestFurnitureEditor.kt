@@ -30,6 +30,7 @@ import com.elementeracoast.app.core.model.RestHomeContract
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,aspect:Float,rows:List<RestHomeContract.Instance>,selected:String?,onMove:(String,Double,Double)->Unit,onSelect:(String)->Unit){
     var width by remember{mutableIntStateOf(0)}
@@ -44,7 +45,9 @@ internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,aspect:Float,
     var dx by remember{mutableDoubleStateOf(0.0)};var dy by remember{mutableDoubleStateOf(0.0)}
     val p=remember{android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)}
     if(failure)Text("家具原画无法绘制；未替换素材。")
-    Canvas(Modifier.fillMaxWidth().aspectRatio(aspect).onSizeChanged{width=it.width}.pointerInput(frame){
+    Canvas(Modifier.fillMaxWidth().aspectRatio(aspect).onSizeChanged{width=it.width}.testTag("rest_furniture_canvas").semantics{
+        testTagsAsResourceId=true;contentDescription="家具原画编辑画面";stateDescription="ready="+(frame!=null&&!failure)+";width="+width
+    }.pointerInput(frame){
         detectTapGestures{tap->val fr=frame?:return@detectTapGestures
             val x=tap.x/size.width*fr.plan.width;val y=tap.y/size.height*fr.plan.height
             fr.layers.asReversed().map{it.plan}.firstOrNull{it.assetId!=null&&x>=it.x&&x<=it.x+it.width&&y>=it.y&&y<=it.y+it.height}?.let{onSelect(it.id)}
@@ -89,7 +92,7 @@ internal fun RestFurnitureEditor(art:RestHomeArtwork,cache:RestHomeRenderCache,r
         }
         Text(message,style=MaterialTheme.typography.labelSmall)
         Column(Modifier.weight(1f).testTag("rest_furniture_options").semantics{
-            contentDescription="家具编辑选项";stateDescription="scroll="+optionsScroll.value+";max="+optionsScroll.maxValue+";moving="+optionsScroll.isScrollInProgress+";revision="+value.revision
+            contentDescription="家具编辑选项";stateDescription="scroll="+optionsScroll.value+";max="+optionsScroll.maxValue+";moving="+optionsScroll.isScrollInProgress+";revision="+value.revision+";selected="+selected.orEmpty()+";order="+value.instances.joinToString(","){it.id}+";x="+(current?.x?:0.0)+";y="+(current?.y?:0.0)
         }.verticalScroll(optionsScroll),verticalArrangement=Arrangement.spacedBy(4.dp)){
             TextButton(onClick={library=true}){Text("添置家具 · 55 件母版")}
             DropdownMenu(expanded=library,onDismissRequest={library=false}){
@@ -104,7 +107,7 @@ internal fun RestFurnitureEditor(art:RestHomeArtwork,cache:RestHomeRenderCache,r
                     var dy by remember{mutableFloatStateOf(0f)}
                     Row(Modifier.fillMaxWidth().height(40.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                         FilterChip(selected=selected==i.id,onClick={selected=i.id},label={Text(art.catalog.furniture.getValue(i.assetId).name+(if(i.visible)"" else " · 隐藏"))},modifier=Modifier.weight(1f))
-                        Box(Modifier.size(40.dp).pointerInput(value.instances,i.id){detectDragGesturesAfterLongPress(onDragStart={dy=0f;selected=i.id},onDrag={c,a->c.consume();dy+=a.y},onDragEnd={
+                        Box(Modifier.size(40.dp).testTag("rest_furniture_order_"+i.id).semantics{contentDescription="拖动图层 "+i.id}.pointerInput(value.instances,i.id){detectDragGesturesAfterLongPress(onDragStart={dy=0f;selected=i.id},onDrag={c,a->c.consume();dy+=a.y},onDragEnd={
                             val list=value.instances.toMutableList();val old=list.indexOfFirst{it.id==i.id};val delta=(dy/with(density){40.dp.toPx()}).roundToInt()
                             if(old>=0&&delta!=0){val row=list.removeAt(old);list.add((old-delta).coerceIn(0,list.size),row);change(list)};dy=0f
                         },onDragCancel={dy=0f})},contentAlignment=androidx.compose.ui.Alignment.Center){Text("↕")}
@@ -141,7 +144,7 @@ internal fun RestFurnitureEditor(art:RestHomeArtwork,cache:RestHomeRenderCache,r
                     val kind=requireNotNull(current.association)
                     var picker by remember(current.id,kind){mutableStateOf(false)}
                     Text(current.targetId?.let{"已关联 ID · "+it}?:"未选具体资料",style=MaterialTheme.typography.labelSmall)
-                    TextButton(onClick={picker=true}){Text("选择具体资料")}
+                    TextButton(modifier=Modifier.testTag("rest_furniture_target_picker"),onClick={picker=true}){Text("选择具体资料")}
                     if(current.targetId!=null)TextButton(onClick={patch{it.copy(targetId=null)}}){Text("只打开页面")}
                     if(picker)FurnitureTargetPicker(side,kind,current.targetId,{picker=false}){id->patch{it.copy(targetId=id)};picker=false}
                 }

@@ -28,6 +28,10 @@ class RestHomeWardrobeDeviceTest {
             assertEquals(expectedPackage,context.packageName)
             assertTrue(NativeWorkspace.select(context,true))
             NativeWorkspace.initialize(context)
+            val automation=inst.uiAutomation
+            val info=automation.serviceInfo
+            info.flags=info.flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            automation.serviceInfo=info
         }
         val art=RestHomeArtwork(context)
         val store=RestHomeHouseholds.production(context,art.catalog)
@@ -173,11 +177,52 @@ class RestHomeWardrobeDeviceTest {
         // Drive the production lazy collection via its advertised Android
         // accessibility actions. A successful action is not evidence of a
         // scroll until the actual composed visible range has changed.
-        fun listControl(listTag:String,desc:String,index:Int,selector:androidx.test.uiautomator.BySelector,label:String,fullyVisible:Boolean=false):UiObject2{
+        private fun clipped(node:android.view.accessibility.AccessibilityNodeInfo):android.graphics.Rect?{
+            val out=android.graphics.Rect().also(node::getBoundsInScreen)
+            if(!node.isVisibleToUser||out.isEmpty)return null
+            if(!out.intersect(0,0,device.displayWidth,device.displayHeight))return null
+            node.window?.let{w->val bounds=android.graphics.Rect().also(w::getBoundsInScreen);if(!out.intersect(bounds))return null}
+            var parent=node.parent
+            while(parent!=null){
+                if(parent.isScrollable){val b=android.graphics.Rect().also(parent::getBoundsInScreen);if(!out.intersect(b))return null}
+                parent=parent.parent
+            }
+            // When the actual keyboard window overlays a control, only a
+            // nonempty unobscured visible rectangle is eligible.
+            val ime=inst.uiAutomation.windows.singleOrNull{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD}
+                ?.let{android.graphics.Rect().also(it::getBoundsInScreen)}
+            if(ime!=null&&android.graphics.Rect.intersects(out,ime)){
+                if(!out.intersect(0,0,device.displayWidth,ime.top))return null
+            }
+            return out
+        }
+        private data class VisibleControl(val node:android.view.accessibility.AccessibilityNodeInfo,val area:android.graphics.Rect,val visible:android.graphics.Rect)
+        private fun visibleControl(tag:String,listTag:String?=null):VisibleControl?{
+            val root=inst.uiAutomation.rootInActiveWindow?:return null
+            val node=findNode(tag,root)?:return null
+            if(!node.isVisibleToUser||!node.isEnabled)return null
+            val visible=clipped(node)?:return null
+            val area=if(listTag!=null){
+                val list=findNode(listTag,root)?:return null
+                val state=list.stateDescription?.toString().orEmpty()
+                if(state.contains(";scrolling=true")||state.contains(";moving=true"))return null
+                clipped(list)?:return null
+            }else android.graphics.Rect(0,0,device.displayWidth,device.displayHeight)
+            if(!area.contains(visible))return null
+            return VisibleControl(node,area,visible)
+        }
+        fun visibleTagged(tag:String,listTag:String):UiObject2?{
+            if(visibleControl(tag,listTag)==null)return null
+            return try{device.findObjects(By.res(tag)).singleOrNull()}catch(_:androidx.test.uiautomator.StaleObjectException){null}
+        }
+        fun listControl(listTag:String,desc:String,index:Int,selector:androidx.test.uiautomator.BySelector,label:String,fullyVisible:Boolean=false,actionTag:String?=null):UiObject2{
             fun visible():UiObject2?{
-                val area=device.findObjects(By.res(listTag)).singleOrNull()?.visibleBounds?:return null
-                if(fullyVisible&&stateOf(desc,inst.uiAutomation.rootInActiveWindow)?.contains(";scrolling=true")==true)return null
-                return device.findObjects(selector).singleOrNull{val r=it.visibleBounds;r.width()>0&&r.height()>0&&(if(fullyVisible)area.contains(r) else area.contains(r.centerX(),r.centerY()))}
+                if(actionTag!=null)return visibleTagged(actionTag,listTag)
+                return try{
+                    val area=device.findObjects(By.res(listTag)).singleOrNull()?.visibleBounds?:return null
+                    if(fullyVisible&&stateOf(desc,inst.uiAutomation.rootInActiveWindow)?.contains(";scrolling=true")==true)return null
+                    device.findObjects(selector).singleOrNull{val r=it.visibleBounds;r.width()>0&&r.height()>0&&(if(fullyVisible)area.contains(r) else area.contains(r.centerX(),r.centerY()))}
+                }catch(_:androidx.test.uiautomator.StaleObjectException){null}
             }
             fun field(s:String,name:String)=s.substringAfter(";$name=","").substringBefore(';').toIntOrNull()
             fun range():String{
@@ -245,24 +290,19 @@ class RestHomeWardrobeDeviceTest {
             diagnostic("target_absent_"+listTag);error("control_missing: "+label+" state="+stateOf(desc,inst.uiAutomation.rootInActiveWindow))
         }
         fun actualTaggedClick(tag:String,listTag:String?=null){
-            val node=requireNotNull(findNode(tag)){"actual tagged node missing: "+tag}
-            assertTrue(node.refresh()&&node.isVisibleToUser&&node.isEnabled&&node.isClickable)
-            val b=android.graphics.Rect().also(node::getBoundsInScreen)
-            assertTrue(b.width()>0&&b.height()>0)
-            if(listTag!=null){
-                val list=requireNotNull(findNode(listTag))
-                assertTrue(list.refresh())
-                val area=android.graphics.Rect().also(list::getBoundsInScreen)
-                assertTrue("actual control inside settled list: "+tag,area.contains(b))
-            }
+            var candidate:VisibleControl?=null
+            awaitCondition("actionable_"+tag){candidate=visibleControl(tag,listTag);candidate?.node?.isClickable==true}
+            val control=requireNotNull(candidate)
+            val node=control.node
             val action=android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK
             assertTrue(node.actionList.any{it.id==action})
             val accepted=node.performAction(action)
-            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_navigation","tag="+tag+" action="+action+" accepted="+accepted)})
+            val raw=android.graphics.Rect().also(node::getBoundsInScreen)
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_navigation","tag="+tag+" action="+action+" accepted="+accepted+" raw="+raw.flattenToString()+" visible="+control.visible.flattenToString()+" area="+control.area.flattenToString())})
             assertTrue("actual control click "+tag,accepted)
         }
         fun clickListTag(listTag:String,desc:String,index:Int,tag:String,label:String){
-            listControl(listTag,desc,index,By.res(tag).enabled(true).clickable(true),label,fullyVisible=true)
+            listControl(listTag,desc,index,By.res(tag).enabled(true).clickable(true),label,fullyVisible=true,actionTag=tag)
             actualTaggedClick(tag,listTag)
         }
         fun expanded(tag:String){
@@ -744,16 +784,30 @@ class RestHomeWardrobeDeviceTest {
             openHome()
             val scene="休憩箱画面 living";val divider="房间画面分界线"
             state(scene,"actors=0");state(divider,"size=default")
-            val before=await(scene,true).visibleBounds
+            fun frameBounds(expectedWidth:Int?=null):android.graphics.Rect?{
+                val root=inst.uiAutomation.rootInActiveWindow?:return null
+                fun find(node:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo?{
+                    if(node==null)return null
+                    if(node.contentDescription?.toString()==scene&&node.isVisibleToUser)return node
+                    for(i in 0 until node.childCount)find(node.getChild(i))?.let{return it}
+                    return null
+                }
+                val node=find(root)?:return null
+                if(!node.refresh())return null
+                val b=android.graphics.Rect().also(node::getBoundsInScreen)
+                val raw=node.stateDescription?.toString().orEmpty()
+                return b.takeIf{it.width()>0&&it.height()>0&&(expectedWidth==null||it.width()==expectedWidth)&&raw.contains(";canvasWidth="+it.width()+";")}
+            }
+            var before:android.graphics.Rect?=null
+            awaitCondition("default_actual_density",90){before=frameBounds();before!=null}
+            val beforeRect=requireNotNull(before)
             val handle=await(divider,true).visibleBounds
             assertTrue("real upward divider drag",device.swipe(handle.centerX(),handle.centerY(),handle.centerX(),handle.centerY()-160,30))
             state(divider,"size=small")
             awaitCondition("small_actual_density",90){
-                val bounds=device.findObject(By.desc(scene))?.visibleBounds
-                val raw=stateOf(scene,inst.uiAutomation.rootInActiveWindow).orEmpty()
-                bounds!=null&&bounds.width()<before.width()&&bounds.width()>0&&raw.contains(";canvasWidth="+bounds.width()+";")
+                frameBounds()?.width()?.let{it<beforeRect.width()}==true
             }
-            val after=await(scene,true).visibleBounds
+            val after=requireNotNull(frameBounds())
             val dims=art.catalog.rooms.getValue("living")
             assertTrue("scene aspect preserved",kotlin.math.abs(after.height()-after.width()*dims.height/dims.width)<=2.0)
             assertEquals("small",prefs.getString("scene_size",null))
@@ -766,42 +820,141 @@ class RestHomeWardrobeDeviceTest {
                 assertTrue(device.swipe(b.centerX(),b.centerY(),b.centerX(),end,30))
                 state(divider,"size="+expected)
                 assertEquals(expected,prefs.getString("scene_size",null))
-                state(scene,"actors=0")
+                awaitCondition("settled_frame_"+expected,90){frameBounds()!=null}
             }
             snap(true,"default")
             snap(true,"large")
             snap(false,"default")
             snap(false,"small")
             awaitCondition("small_density_restored",90){
-                val b=device.findObject(By.desc(scene))?.visibleBounds
-                b!=null&&b.width()==after.width()&&stateOf(scene,inst.uiAutomation.rootInActiveWindow)?.contains(";canvasWidth="+b.width()+";")==true
+                frameBounds(after.width())!=null
             }
             checkpoint("R67_NATIVE_ROOM_ALL_SNAPS_OK")
             await("命名").click()
             awaitCondition("room_name_field"){device.hasObject(By.res("rest_home_room_name"))}
             device.findObject(By.res("rest_home_room_name")).text="Synthetic draft"
             await("取消").click()
-            assertNull(prefs.getString("name_living",null))
+            assertEquals(original,runBlocking{repo.read("living")})
             await("命名").click()
             awaitCondition("room_name_field"){device.hasObject(By.res("rest_home_room_name"))}
             device.findObject(By.res("rest_home_room_name")).text="Synthetic room"
             await("保存名称").click()
             state(divider,"size=small")
-            assertEquals("Synthetic room",prefs.getString("name_living",null))
+            awaitCondition("formal_room_name_saved"){runBlocking{repo.read("living").layout?.name}=="Synthetic room"}
+            val namedLayout=requireNotNull(runBlocking{repo.read("living").layout})
+            assertEquals(1,namedLayout.revision);assertEquals(art.loaded.layouts.getValue("living"),namedLayout.instances)
+            assertNull(prefs.getString("name_living",null))
             checkpoint("R66_NATIVE_ROOM_NAME_SAVE_CANCEL_OK")
             openHome()
             val named=tagged("rest_home_room_living")
             assertTrue(named.text=="Synthetic room"||named.findObject(By.text("Synthetic room"))!=null)
             state(divider,"size=small");state(scene,"actors=0")
-            assertEquals(after.width(),await(scene,true).visibleBounds.width())
+            awaitCondition("reopened_actual_density",90){frameBounds(after.width())!=null}
             tagged("rest_home_room_study").click()
             state("休憩箱画面 study","actors=0")
             tagged("rest_home_room_living").click()
             state(scene,"actors=0")
-            assertEquals(original,runBlocking{repo.read("living")})
+            assertEquals(namedLayout,runBlocking{repo.read("living").layout})
+            assertNull(runBlocking{repo.read("study").layout})
+            assertNull(runBlocking{repo.read("bedroom").layout})
             assertNull(runBlocking{store.read()})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
             checkpoint("R66_NATIVE_ROOM_VIEW_REOPEN_OK")
+        }
+    }
+
+    @Test fun actualRoomComposerImeResizeRestore(){
+        with(Fixture()){
+            assertFresh()
+            val saved=seedHousehold()
+            val persistence=NativeWorkspace.persistence(context)
+            val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
+            val cid="r68-room-ime-source";val model="local:fixture/model"
+            cache.putConversations(listOf(com.elementeracoast.app.core.remote.RemoteConversation(cid,"Synthetic room IME source")))
+            val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
+            val entry=com.elementeracoast.app.core.remote.RemoteTurn("r68-ime-turn",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r68-ime-user","Synthetic entry"))))
+            val history=com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid,contextSettings=cfg,turns=listOf(entry))
+            cache.putHistory(cid,history)
+            val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
+            journal.saveSettings(0,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true))
+            val session=requireNotNull(com.elementeracoast.app.core.local.LocalToolSession.open(persistence,cid,entry.id,com.elementeracoast.app.core.remote.RemoteCrossWindowRequest("off"),com.elementeracoast.app.core.remote.RemoteDeskSlip(contextBudget=com.elementeracoast.app.core.remote.RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=art.loaded))
+            val entered=session.execute("r68-room-ime-enter","rest_home_write_note","""{"kind":"enter","body":"Synthetic room IME","reason":"fixture","emotion":"calm","energy":"low"}""")
+            assertTrue(entered.output,entered.ok)
+            val beforeJournal=journal.archive()
+            openHome()
+            val keyboard=inst.uiAutomation
+            fun appRoot()=keyboard.windows.filter{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION}
+                .mapNotNull{it.root}.singleOrNull{it.packageName?.toString()==context.packageName}
+            fun find(root:android.view.accessibility.AccessibilityNodeInfo?,tag:String):android.view.accessibility.AccessibilityNodeInfo?{
+                if(root==null)return null
+                if(root.viewIdResourceName?.substringAfterLast('/')==tag)return root
+                for(i in 0 until root.childCount)find(root.getChild(i),tag)?.let{return it}
+                return null
+            }
+            fun bounds(n:android.view.accessibility.AccessibilityNodeInfo)=android.graphics.Rect().also(n::getBoundsInScreen)
+            fun actualIme()=keyboard.windows.singleOrNull{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD}
+                ?.let{android.graphics.Rect().also(it::getBoundsInScreen)}?.takeIf{android.graphics.Rect.intersects(it,android.graphics.Rect(0,0,device.displayWidth,device.displayHeight))}
+            fun inset():android.graphics.Rect?{
+                val activity=resumedCoastActivity(inst)?:return null
+                var rect:android.graphics.Rect?=null
+                inst.runOnMainSync{
+                    val i=activity.window.decorView.rootWindowInsets
+                    if(i!=null&&i.isVisible(android.view.WindowInsets.Type.ime())){
+                        val bottom=i.getInsets(android.view.WindowInsets.Type.ime()).bottom
+                        val win=activity.windowManager.currentWindowMetrics.bounds
+                        if(bottom>0)rect=android.graphics.Rect(win.left,win.bottom-bottom,win.right,win.bottom)
+                    }
+                }
+                return rect
+            }
+            fun fields()=stateOf("休憩箱页面",appRoot()).orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+            fun readyWidth():Int?{
+                val f=fields()
+                val w=f["canvasWidth"]?.toIntOrNull()?:return null
+                return w.takeIf{it>0&&f["frameWidth"]==w.toString()&&f["size"]=="default"}
+            }
+            var initial=0
+            awaitCondition("room_ime_original_density",90){initial=readyWidth()?:0;initial>0}
+            val visited=mutableSetOf<Int>()
+            while(true){
+                val root=appRoot()
+                val page=requireNotNull(find(root,"rest_home_page"))
+                val edit=find(root,"rest_home_composer")
+                val visible=edit?.let{it.isVisibleToUser&&it.isEnabled&&it.isEditable&&bounds(page).contains(bounds(it).centerX(),bounds(it).centerY())}==true
+                if(visible)break
+                awaitCondition("room_composer_scroll_settled"){fields()["moving"]=="false"}
+                val before=requireNotNull(fields()["scroll"]?.toIntOrNull())
+                assertTrue("scroll must make progress",visited.add(before))
+                val fresh=requireNotNull(find(appRoot(),"rest_home_page"))
+                val action=android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                assertTrue(fresh.actionList.any{it.id==action}&&fresh.performAction(action))
+                awaitCondition("room_composer_scroll_progress"){fields()["moving"]=="false"&&fields()["scroll"]?.toIntOrNull()?.let{it!=before}==true}
+            }
+            val field=requireNotNull(find(appRoot(),"rest_home_composer"))
+            assertTrue(field.isVisibleToUser&&field.isEditable)
+            val b=bounds(field);assertTrue(b.width()>0&&b.height()>0)
+            assertTrue(device.click(b.centerX(),b.centerY()))
+            awaitCondition("room_real_ime_visible"){actualIme()!=null&&inset()!=null&&find(appRoot(),"rest_home_composer")?.isFocused==true}
+            awaitCondition("room_ime_actual_density_shrinks",90){readyWidth()?.let{it<initial}==true}
+            val key=requireNotNull(actualIme());val reserved=requireNotNull(inset())
+            val focused=requireNotNull(find(appRoot(),"rest_home_composer"))
+            val input=bounds(focused)
+            assertTrue(focused.isEditable&&focused.isFocused&&focused.isVisibleToUser&&input.width()>0&&input.height()>0)
+            assertFalse(android.graphics.Rect.intersects(input,key));assertFalse(android.graphics.Rect.intersects(input,reserved))
+            val smaller=requireNotNull(readyWidth())
+            assertTrue(device.pressKeyCode(android.view.KeyEvent.KEYCODE_A))
+            awaitCondition("room_real_input"){find(appRoot(),"rest_home_composer")?.text?.toString()?.lowercase()=="a"}
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_ime_geometry","reason=room_composer;ime="+key.flattenToString()+";inset="+reserved.flattenToString()+";input="+input.flattenToString()+";canvasBefore="+initial+";canvasDuring="+smaller)})
+            assertTrue(device.pressBack())
+            awaitCondition("room_actual_ime_closed"){actualIme()==null&&inset()==null}
+            awaitCondition("room_ime_original_density_restored",90){readyWidth()==initial}
+            assertEquals("a",find(appRoot(),"rest_home_composer")?.text?.toString()?.lowercase())
+            val prefs=context.getSharedPreferences("coast_rest_home_view_local_v1",android.content.Context.MODE_PRIVATE)
+            assertEquals("default",prefs.getString("scene_size","default"))
+            assertEquals(saved,runBlocking{store.read()})
+            assertEquals(history.turns,requireNotNull(cache.history(cid)).turns)
+            assertEquals(beforeJournal,journal.archive())
+            checkpoint("R68_NATIVE_ROOM_REAL_IME_RESTORE_OK")
         }
     }
 
@@ -811,6 +964,16 @@ class RestHomeWardrobeDeviceTest {
             val repo=RestFurnitureRepository.production(context,art.catalog)
             val room="living"
             val item=RestHomeContract.Instance("r66-furniture","extra-laptop",art.catalog.version,180.0,240.0,.5)
+            val records=com.elementeracoast.app.core.local.LocalSideRecords(NativeWorkspace.persistence(context))
+            fun makeBook(title:String)=records.importBook(kotlinx.serialization.json.buildJsonObject{
+                put("title",kotlinx.serialization.json.JsonPrimitive(title));put("format",kotlinx.serialization.json.JsonPrimitive("txt"))
+                put("chapters",kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.buildJsonObject{
+                    put("title",kotlinx.serialization.json.JsonPrimitive("One"));put("body",kotlinx.serialization.json.JsonPrimitive("Synthetic original text"))
+                })))
+            }).getValue("id").let{(it as kotlinx.serialization.json.JsonPrimitive).content}
+            val book=makeBook("R68 exact furniture book")
+            val other=makeBook("R68 other book")
+            assertNotEquals(book,other)
             // Actual persistent baseline, with an approved master that has
             // an explicitly declared color slot. All edits below are real UI.
             val baseline=runBlocking{repo.save(0,com.elementeracoast.app.core.model.RestFurniture.Layout(room,1,art.loaded.layouts.getValue(room)+item))}
@@ -825,10 +988,7 @@ class RestHomeWardrobeDeviceTest {
                 if(fields["moving"]!="false")return null
                 return (fields["scroll"]?.toIntOrNull()?:return null) to (fields["max"]?.toIntOrNull()?:return null)
             }
-            fun visible(tag:String):UiObject2?{
-                val area=device.findObjects(By.res(listTag)).singleOrNull()?.visibleBounds?:return null
-                return device.findObjects(By.res(tag)).singleOrNull{val b=it.visibleBounds;b.width()>0&&b.height()>0&&area.contains(b)}
-            }
+            fun visible(tag:String):UiObject2?=visibleTagged(tag,listTag)
             fun seek(tag:String):UiObject2{
                 awaitCondition("furniture_scroll_ready"){position()!=null}
                 visible(tag)?.let{return it}
@@ -856,11 +1016,44 @@ class RestHomeWardrobeDeviceTest {
                 }
                 diagnostic("furniture_option_missing");error("control_missing: "+tag)
             }
+            val canvasTag="rest_furniture_canvas"
+            awaitCondition("furniture_actual_canvas"){stateOf("家具原画编辑画面",inst.uiAutomation.rootInActiveWindow)?.contains("ready=true")==true}
+            val canvas=tagged(canvasTag).visibleBounds
+            val dims=art.catalog.rooms.getValue(room)
+            val asset=art.catalog.furniture.getValue(item.assetId)
+            val x=(canvas.left+(item.x+asset.width*item.scale/2)*canvas.width()/dims.width).toInt()
+            val y=(canvas.top+(item.y+asset.height*item.scale/2)*canvas.height()/dims.height).toInt()
+            assertTrue(canvas.contains(x,y)&&canvas.contains(x+64,y+32))
+            assertTrue("actual long-press furniture drag",device.drag(x,y,x+64,y+32,30))
+            fun draftField(key:String)=stateOf(label,inst.uiAutomation.rootInActiveWindow).orEmpty().substringAfter(";"+key+"=","").substringBefore(';')
+            awaitCondition("actual_furniture_drag"){draftField("selected")==item.id&&draftField("x").toDoubleOrNull()?.let{it>item.x}==true&&draftField("y").toDoubleOrNull()?.let{it>item.y}==true}
+            assertTrue(kotlin.math.abs(draftField("x").toDouble()-(item.x+64*dims.width/canvas.width()))<=2.0)
+            assertTrue(kotlin.math.abs(draftField("y").toDouble()-(item.y+32*dims.height/canvas.height()))<=2.0)
+            assertEquals(baseline,runBlocking{repo.read(room).layout})
+            actualTaggedClick("rest_furniture_undo")
+            awaitCondition("actual_furniture_drag_undo"){draftField("x").toDoubleOrNull()==item.x&&draftField("y").toDoubleOrNull()==item.y}
+            val handle=seek("rest_furniture_order_"+item.id).visibleBounds
+            val nextId=baseline.instances[baseline.instances.lastIndex-1].id
+            val next=seek("rest_furniture_order_"+nextId).visibleBounds
+            assertTrue(handle.height()>0&&next.height()>0&&next.centerY()>handle.centerY())
+            assertTrue("actual long-press order drag",device.drag(handle.centerX(),handle.centerY(),next.centerX(),next.centerY(),30))
+            val reordered=baseline.instances.toMutableList().apply{add(lastIndex-1,removeAt(lastIndex))}
+            awaitCondition("actual_furniture_order"){draftField("order")==reordered.joinToString(","){it.id}}
+            assertEquals(baseline,runBlocking{repo.read(room).layout})
+            actualTaggedClick("rest_furniture_undo")
+            awaitCondition("actual_furniture_order_undo"){draftField("order")==baseline.instances.joinToString(","){it.id}}
+            checkpoint("R68_NATIVE_FURNITURE_DRAG_ORDER_OK")
             val colorTag="rest_furniture_color_primary"
             val applyTag="rest_furniture_apply_primary"
             fun color(value:String){
                 seek(colorTag).text=value
                 assertEquals(value,seek(colorTag).text)
+                // Dismiss real IME before scrolling the remaining controls;
+                // do not use the keyboard extract editor as the list target.
+                if(inst.uiAutomation.windows.any{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD}){
+                    assertTrue(device.pressBack())
+                    awaitCondition("furniture_keyboard_closed"){inst.uiAutomation.windows.none{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD}}
+                }
                 seek(applyTag);actualTaggedClick(applyTag,listTag)
             }
             assertEquals("#e1ceb0",seek(colorTag).text)
@@ -889,6 +1082,29 @@ class RestHomeWardrobeDeviceTest {
             assertNull(runBlocking{store.read()})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
             checkpoint("R66_NATIVE_FURNITURE_REOPEN_CANCEL_OK")
+            await("布置房间").click()
+            seek("rest_furniture_association_library");actualTaggedClick("rest_furniture_association_library",listTag)
+            // Scroll to the real picker via its stable tag, choose the exact
+            // synthetic book rather than accepting the shelf as a return.
+            seek("rest_furniture_target_picker");actualTaggedClick("rest_furniture_target_picker",listTag)
+            await("R68 exact furniture book").click()
+            actualTaggedClick("rest_furniture_save")
+            awaitCondition("actual_furniture_target_saved"){runBlocking{repo.read(room).layout?.instances?.singleOrNull{it.id==item.id}?.targetId}==book}
+            val linked=requireNotNull(runBlocking{repo.read(room).layout})
+            assertEquals(saved.copy(revision=3,instances=saved.instances.map{if(it.id==item.id)it.copy(association="library",targetId=book)else it}),linked)
+            state("休憩箱画面 living","actors=0")
+            val real=await("休憩箱画面 living",true).visibleBounds
+            val tx=(real.left+(item.x+asset.width*item.scale/2)*real.width()/dims.width).toInt()
+            val ty=(real.top+(item.y+asset.height*item.scale/2)*real.height()/dims.height).toInt()
+            assertTrue(real.contains(tx,ty)&&device.click(tx,ty))
+            await("打开 书房").click()
+            await("R68 exact furniture book")
+            assertFalse(device.hasObject(By.text("R68 other book")))
+            await("返回",true).click()
+            state("休憩箱画面 living","actors=0")
+            assertEquals(linked,runBlocking{repo.read(room).layout})
+            assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
+            checkpoint("R68_NATIVE_FURNITURE_EXACT_SOURCE_RETURN_OK")
         }
     }
 

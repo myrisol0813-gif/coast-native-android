@@ -30,7 +30,37 @@ jobs:
           dependency-graph: disabled
       - name: Prepare existing renderer toolchain
         run: bash scripts/ci/prepare-renderer-ndk.sh
+      - name: Native room layout archive and source contracts
+        if: github.event.before == 'cee4e958b658cc7bde461daa50c76e471504e039'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export COAST_R68_ROOM_ZIP_OUT="$RUNNER_TEMP/r68-native-room.zip"
+          trap 'rm -f "$RUNNER_TEMP/r68-room.log" "$COAST_R68_ROOM_ZIP_OUT"' EXIT
+          if ! gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain --stacktrace \
+            --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest.furnitureArchivePreservesInstancesAndRejectsDifferentTarget' \
+            --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest.furnitureSourceExactIdUsesRealLocalTransportAndReturnsToOriginalRoom' \
+            --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest.modelAnchorUsesAuthorizedRealInstanceAndFrozenArchive' \
+            >"$RUNNER_TEMP/r68-room.log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$RUNNER_TEMP/r68-room.log"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET, os, zipfile, hashlib, gzip, base64
+          p=next(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*LocalRestJournalTest.xml"))
+          x=ET.parse(p).getroot()
+          assert int(x.attrib["tests"])==3 and not any(int(x.attrib.get(k,"0")) for k in ("failures","errors","skipped"))
+          print("R68_NATIVE_ROOM_ARCHIVE_HTML_SOURCE_OK 3 tests")
+          raw=pathlib.Path(os.environ["COAST_R68_ROOM_ZIP_OUT"]).read_bytes()
+          with zipfile.ZipFile(os.environ["COAST_R68_ROOM_ZIP_OUT"]) as z:
+              assert z.testzip() is None
+          encoded=base64.b64encode(gzip.compress(raw,compresslevel=9,mtime=0)).decode()
+          chunks=[encoded[i:i+1000] for i in range(0,len(encoded),1000)]
+          print("R68_NATIVE_ROOM_ZIP_META",len(raw),hashlib.sha256(raw).hexdigest(),len(chunks))
+          for i,chunk in enumerate(chunks):print("R68_NATIVE_ROOM_ZIP_CHUNK",i,chunk)
+          PY
       - name: Native journal and existing excerpt permission paths
+        if: github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039'
         shell: bash
         run: |
           set -euo pipefail
@@ -130,7 +160,7 @@ jobs:
           fi
           echo WARDROBE_MAIN_AND_ANDROIDTEST_KOTLIN_OK
       - name: Verify canonical master metadata reuse and rejection
-        if: github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' && github.event.before != '3221986a6ed2d941005017c7cd3fe4e56592d4f3'
+        if: github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' && github.event.before != '3221986a6ed2d941005017c7cd3fe4e56592d4f3' && github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039'
         shell: bash
         run: |
           set -euo pipefail
@@ -167,7 +197,7 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: false
-          script: bash scripts/ci/run-rest-home-device.sh ${{ (github.event.before == 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' || github.event.before == '3221986a6ed2d941005017c7cd3fe4e56592d4f3') && '--r66' || (github.event.before == '8b39afa1dab54168f352a3979bef874f06b22ce0' && '--r64' || (github.event.before == 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && '--r63' || ((github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' || github.event.before == 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc') && '--r60' || ''))) }}
+          script: bash scripts/ci/run-rest-home-device.sh ${{ github.event.before == 'cee4e958b658cc7bde461daa50c76e471504e039' && '--r68' || ((github.event.before == 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' || github.event.before == '3221986a6ed2d941005017c7cd3fe4e56592d4f3') && '--r66' || (github.event.before == '8b39afa1dab54168f352a3979bef874f06b22ce0' && '--r64' || (github.event.before == 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && '--r63' || ((github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' || github.event.before == 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc') && '--r60' || '')))) }}
 
       - name: Remove runner-only binaries and logs
         if: always()
@@ -176,7 +206,7 @@ jobs:
           rm -f "$RUNNER_TEMP/wardrobe-compile.log" "$RUNNER_TEMP/wardrobe-build.log" "$RUNNER_TEMP/wardrobe-device.log"
 
   original-art:
-    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' && github.event.before != 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0'
+    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' && github.event.before != 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

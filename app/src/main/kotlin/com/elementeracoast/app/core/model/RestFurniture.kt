@@ -8,7 +8,17 @@ internal object RestFurniture {
     val rooms=listOf("living","study","bedroom")
     val associations=linkedMapOf("library" to "书房","vault" to "拾潮","excerpt" to "全局摘录","diary" to "日记","chat" to "聊天")
     private val json=Json{encodeDefaults=true;explicitNulls=true;ignoreUnknownKeys=false}
-    @Serializable data class Layout(val id:String,val revision:Int,val instances:List<RestHomeContract.Instance>)
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @Serializable data class Layout(val id:String,val revision:Int,val instances:List<RestHomeContract.Instance>,
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val name:String?=null)
+    fun defaultName(room:String)=when(room){"living"->"客厅";"study"->"书房";"bedroom"->"卧室";else->error("无效房间")}
+    fun displayName(room:String,layout:Layout?)=layout?.name?:defaultName(room)
+    fun normalizeName(room:String,name:String?):String?{
+        if(name==null)return null
+        val clean=name.trim{it==' '||it=='\t'||it=='\r'||it=='\n'}
+        require(clean.isNotEmpty()&&clean.length<=40&&clean.none{it.code<32||it.code==127}){"房间名称须为1–40字符，不含控制字符。"}
+        return clean.takeUnless{it==defaultName(room)}
+    }
     fun key(room:String)="rest-furniture:"+room.also{require(it in rooms)}
     fun validate(catalog:RestHomeContract.Catalog,v:Layout):Layout{
         require(v.id in rooms&&v.revision in 1 until Int.MAX_VALUE)
@@ -20,7 +30,7 @@ internal object RestFurniture {
             i.copy(colors=i.colors.toSortedMap().mapValues{it.value.lowercase()})
         }
         RestHomeContract.scene(catalog,v.id,rows)
-        val next=v.copy(instances=rows);require(json.encodeToString(Layout.serializer(),next).encodeToByteArray().size<=BYTES){"单房间超过 1,700,000 UTF-8 字节"}
+        val next=v.copy(instances=rows,name=normalizeName(v.id,v.name));require(json.encodeToString(Layout.serializer(),next).encodeToByteArray().size<=BYTES){"单房间超过 1,700,000 UTF-8 字节"}
         return next
     }
     fun encode(c:RestHomeContract.Catalog,v:Layout)=json.encodeToString(Layout.serializer(),validate(c,v))

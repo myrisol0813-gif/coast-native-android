@@ -46,7 +46,7 @@ private data class HomeSession(val art:RestHomeArtwork,val cache:RestHomeRenderC
 private data class WardrobeSession(val art:RestHomeArtwork,val store:RestHomeHouseholds,val editor:RestHomeEditor)
 private data class HomeFrame(val frame:RestHomeRenderCache.Frame,val household:RestHomeContract.Household?,val modelPresent:Boolean,val modelAnchor:Pair<String,String>?,val humanAnchor:Pair<String,String>?,val furnitureRevision:Int?,val pixelWidth:Int)
 
-private val roomDefaults=linkedMapOf("living" to "客厅","study" to "书房","bedroom" to "卧室")
+private val roomDefaults=RestFurniture.rooms.associateWith(RestFurniture::defaultName)
 private enum class RoomSceneSize(val key:String,val label:String,val fraction:Float){
     SMALL("small","小",.42f),DEFAULT("default","默认",2f/3f),LARGE("large","大",.85f);
     fun step(delta:Int)=entries[(ordinal+delta).coerceIn(0,entries.lastIndex)]
@@ -76,8 +76,10 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     // Device presentation only; authoritative layout IDs and archives stay intact.
     val viewPrefs=remember(context){roomViewPreferences(context)}
     var sceneSize by remember(viewPrefs){mutableStateOf(RoomSceneSize.read(viewPrefs.getString("scene_size",null)))}
-    var roomNames by remember(viewPrefs){mutableStateOf(roomDefaults.mapValues{(id,default)->viewPrefs.getString("name_"+id,default)?.takeIf{it.isNotBlank()&&it.length<=40}?:default})}
+    var roomNames by remember{mutableStateOf(roomDefaults)}
     var namingRoom by remember{mutableStateOf<String?>(null)}
+    var namingBase by remember{mutableStateOf<RestFurnitureRepository.Receipt?>(null)}
+    var nameSaving by remember{mutableStateOf(false)}
     var nameDraft by remember{mutableStateOf("")}
     var viewIssue by remember{mutableStateOf<String?>(null)}
     var wardrobe by remember{mutableStateOf<WardrobeSession?>(null)}
@@ -173,7 +175,15 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     LaunchedEffect(active,room,foreground,editing,reload){
         if(active==null||!foreground||editing)return@LaunchedEffect
         furniture=null;furnitureFailed=false
-        try{furniture=RestFurnitureRepository.production(context,active.art.catalog).read(room)}catch(e:CancellationException){throw e}catch(e:Exception){furnitureFailed=true}
+        val repository=RestFurnitureRepository.production(context,active.art.catalog)
+        try{
+            val current=repository.read(room);furniture=current
+            roomNames=roomNames+(room to RestFurniture.displayName(room,current.layout))
+        }catch(e:CancellationException){throw e}catch(e:Exception){furnitureFailed=true}
+        for(id in RestFurniture.rooms.filter{it!=room}){
+            try{val other=repository.read(id);roomNames=roomNames+(id to RestFurniture.displayName(id,other.layout))}
+            catch(e:CancellationException){throw e}catch(_:Exception){roomNames=roomNames+(id to RestFurniture.defaultName(id))}
+        }
     }
     val visibleHousehold=householdRead.documentOrNull
     var humanAnchor by remember(room,foreground,editing,furniture?.revision,visibleHousehold?.revision){mutableStateOf<Pair<String,String>?>(null)}
@@ -214,26 +224,43 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     }
     val rooms=roomDefaults.keys.map{it to roomNames.getValue(it)}
     namingRoom?.let{id->
-        AlertDialog(onDismissRequest={namingRoom=null},title={Text("房间名称 · 本设备")},
+        AlertDialog(onDismissRequest={if(!nameSaving)namingRoom=null},title={Text("房间名称")},
             text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("仅修改当前工作区在本设备的显示名，不改变房间 ID、家具、周期或双端归档。",style=MaterialTheme.typography.bodySmall)
-                OutlinedTextField(nameDraft,{if(it.length<=40)nameDraft=it},singleLine=true,label={Text("房间名称（最多40字符）")},
+                Text("名称与本房间布置一起保存，房间 ID 不变。",style=MaterialTheme.typography.bodySmall)
+                OutlinedTextField(nameDraft,{if(it.length<=40)nameDraft=it},enabled=!nameSaving,singleLine=true,label={Text("房间名称（最多40字符）")},
                     modifier=Modifier.fillMaxWidth().testTag("rest_home_room_name").semantics{testTagsAsResourceId=true})
-                TextButton(onClick={nameDraft=roomDefaults.getValue(id)}){Text("恢复默认名称")}
+                TextButton(enabled=!nameSaving,onClick={nameDraft=roomDefaults.getValue(id)}){Text("恢复默认名称")}
                 viewIssue?.let{Text(it,style=MaterialTheme.typography.labelSmall)}
             }},
-            confirmButton={TextButton(enabled=nameDraft.isNotBlank(),onClick={
-                val next=nameDraft.trim()
-                if(viewPrefs.edit().putString("name_"+id,next).commit()){
-                    roomNames=roomNames+(id to next);namingRoom=null;viewIssue=null
-                }else viewIssue="房间显示名保存未确认。"
-            }){Text("保存名称")}},dismissButton={TextButton(onClick={namingRoom=null}){Text("取消")}})
+            confirmButton={TextButton(enabled=!nameSaving&&nameDraft.isNotBlank()&&active!=null&&namingBase!=null&&id==room,onClick={
+                val session=requireNotNull(active);val receipt=requireNotNull(namingBase)
+                val name=nameDraft
+                nameSaving=true
+                scope.launch{
+                    try{
+                        val normalized=RestFurniture.normalizeName(id,name)
+                        val base=receipt.layout?:RestFurniture.Layout(id,1,session.art.loaded.layouts.getValue(id))
+                        if(normalized!=base.name){
+                            val saved=RestFurnitureRepository.production(context,session.art.catalog).save(receipt.revision,base.copy(name=normalized))
+                            furniture=RestFurnitureRepository.Receipt(saved.revision,saved)
+                            roomNames=roomNames+(id to RestFurniture.displayName(id,saved))
+                        }
+                        namingRoom=null;viewIssue=null
+                    }catch(e:CancellationException){throw e}catch(e:Exception){viewIssue=e.message?:"房间名称保存未确认；保留草稿。"}
+                    finally{nameSaving=false}
+                }
+            }){Text("保存名称")}},dismissButton={TextButton(enabled=!nameSaving,onClick={namingRoom=null}){Text("取消")}})
     }
     val roomScroll=rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()){
       val viewportHeight=maxHeight
       val viewportWidth=maxWidth
-      Column(Modifier.fillMaxSize().verticalScroll(roomScroll)){
+      Column(Modifier.fillMaxSize().testTag("rest_home_page").semantics{
+          testTagsAsResourceId=true;contentDescription="休憩箱页面"
+          stateDescription="room="+room+";size="+sceneSize.key+";canvasWidth="+width+
+              ";frameWidth="+(frame?.takeIf{it.frame.plan.room==room&&it.pixelWidth==width}?.pixelWidth?:0)+
+              ";scroll="+roomScroll.value+";max="+roomScroll.maxValue+";moving="+roomScroll.isScrollInProgress
+      }.verticalScroll(roomScroll)){
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             for((id,label) in rooms)FilterChip(selected=room==id,onClick={room=id;onRoomChanged(id)},
                 modifier=Modifier.weight(1f).testTag("rest_home_room_"+id).semantics{testTagsAsResourceId=true},
@@ -241,7 +268,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             TextButton(onClick={reload++}){Text("刷新")}
         }
         FlowRow(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.End){
-            TextButton(onClick={nameDraft=roomNames.getValue(room);namingRoom=room;viewIssue=null}){Text("命名")}
+            TextButton(enabled=active!=null&&furniture!=null&&!furnitureFailed,onClick={namingBase=furniture;nameDraft=RestFurniture.displayName(room,namingBase?.layout);namingRoom=room;viewIssue=null}){Text("命名")}
             TextButton(enabled=active!=null&&furniture!=null,onClick={furnitureEditing=true}){Text("布置房间")}
             TextButton(onClick={journal=true}){Text("札记与设置")}
             val baseline=householdRead as? RestHomeReadState.Ready
@@ -431,7 +458,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     FilterChip(selected=!recall,onClick={recall=false},label={Text("箱内相处")})
                     FilterChip(selected=recall,onClick={recall=true},label={Text("主动召回")})
                 }
-                OutlinedTextField(text,{text=it},label={Text(if(recall)"给模型的召回消息" else "给模型的相处消息")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(text,{text=it},label={Text(if(recall)"给模型的召回消息" else "给模型的相处消息")},modifier=Modifier.fillMaxWidth().testTag("rest_home_composer").semantics{testTagsAsResourceId=true})
                 Text("沿来源窗口正常模型调用；召回不会由人直接关闭周期。",style=MaterialTheme.typography.labelSmall)
                 Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit")}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
                 if(busy)Text("正在沿来源窗口正常聊天；完成后显示已保存的回复。",style=MaterialTheme.typography.labelSmall)

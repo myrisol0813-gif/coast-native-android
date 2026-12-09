@@ -135,6 +135,15 @@ class LocalRestJournalTest{
         val doc=contract.validate(catalog,com.elementeracoast.app.core.model.RestFurniture.Layout("living",1,loaded.layouts.getValue("living")+item))
         val key=contract.key("living")
         store.put(key,contract.encode(catalog,doc))
+        assertFalse(Json.parseToJsonElement(contract.encode(catalog,doc)).jsonObject.containsKey("name"))
+        val named=contract.validate(catalog,com.elementeracoast.app.core.model.RestFurniture.Layout("study",1,loaded.layouts.getValue("study"),"  Synthetic <study>  "))
+        assertEquals("Synthetic <study>",named.name)
+        assertEquals("客厅",contract.displayName("living",doc))
+        assertNull(contract.normalizeName("living","客厅"))
+        assertTrue(runCatching{contract.normalizeName("living","bad\u0001name")}.isFailure)
+        assertTrue(runCatching{contract.normalizeName("living","x".repeat(41))}.isFailure)
+        val namedKey=contract.key("study")
+        store.put(namedKey,contract.encode(catalog,named))
         val dir=java.nio.file.Files.createTempDirectory("furniture-zip").toFile()
         try{
             val file=java.io.File(dir,"archive.zip");val app="com.elementeracoast.app"
@@ -143,15 +152,26 @@ class LocalRestJournalTest{
             val stage=ArchiveV2Stage(dir,"furniture-stage")
             assertEquals(manifest,ArchiveV2ZipReader.stage(file,stage))
             val target=MemoryLocalPersistence();val selection=setOf(contract.MODULE)
-            assertEquals(1,ArchiveV2Local.restore(manifest,stage,selection,app,target,false,restCatalog=catalog).counts.getValue(contract.MODULE).ready)
+            assertEquals(2,ArchiveV2Local.restore(manifest,stage,selection,app,target,false,restCatalog=catalog).counts.getValue(contract.MODULE).ready)
             assertTrue(target.get(key).isEmpty())
             ArchiveV2Local.restore(manifest,stage,selection,app,target,true,restCatalog=catalog)
             assertEquals(doc,contract.decode(catalog,target.get(key)))
-            assertEquals(1,ArchiveV2Local.restore(manifest,stage,selection,app,target,true,restCatalog=catalog).counts.getValue(contract.MODULE).existing)
+            assertEquals(named,contract.decode(catalog,target.get(namedKey)))
+            assertEquals(2,ArchiveV2Local.restore(manifest,stage,selection,app,target,true,restCatalog=catalog).counts.getValue(contract.MODULE).existing)
+            val output=java.io.ByteArrayOutputStream()
+            com.elementeracoast.app.feature.wolf.OfflineV2HtmlArchive.write(file,output)
+            val rendered=mutableMapOf<String,String>()
+            java.util.zip.ZipInputStream(output.toByteArray().inputStream()).use{zip->
+                while(true){val entry=zip.nextEntry?:break;if(entry.name.endsWith(".html"))rendered[entry.name]=zip.readBytes().decodeToString();zip.closeEntry()}
+            }
+            assertTrue(rendered.values.any{it.contains("Synthetic &lt;study&gt;")})
+            assertTrue(rendered.values.any{it.contains("客厅")})
+            System.getenv("COAST_R68_ROOM_ZIP_OUT")?.let{file.copyTo(java.io.File(it),overwrite=false)}
             val different=doc.copy(revision=2,instances=doc.instances.dropLast(1))
             target.put(key,contract.encode(catalog,different))
             assertTrue(runCatching{ArchiveV2Local.restore(manifest,stage,selection,app,target,true,restCatalog=catalog)}.isFailure)
             assertEquals(different,contract.decode(catalog,target.get(key)))
+            assertEquals(named,contract.decode(catalog,target.get(namedKey)))
             assertTrue(runCatching{contract.validate(catalog,doc.copy(instances=doc.instances+item))}.isFailure)
             assertEquals("#446688",contract.color("#91aa9a",catalog.furniture.getValue("extra-rocker"),item.colors))
         }finally{dir.deleteRecursively()}
