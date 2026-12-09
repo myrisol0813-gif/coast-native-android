@@ -96,8 +96,8 @@ jobs:
               if name in wanted:
                   seen[name]=int(x.attrib["tests"])
                   assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
-          assert seen=={"ExcerptModesTest":3,"LocalToolSessionTest":9,"LocalRestJournalTest":9,"DesktopPetModeTest":4,"RestHomeOnlineReadTest":6,"RestJournalCrossArchiveTest":3}, seen
-          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=9 desktop=4 online=6 cross=3")
+          assert seen=={"ExcerptModesTest":3,"LocalToolSessionTest":9,"LocalRestJournalTest":10,"DesktopPetModeTest":4,"RestHomeOnlineReadTest":6,"RestJournalCrossArchiveTest":3}, seen
+          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=10 desktop=4 online=6 cross=3")
           PY
           python3 - <<'PY'
           import pathlib, os, hashlib, gzip, base64, io, zipfile, json

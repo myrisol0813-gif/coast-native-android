@@ -314,6 +314,79 @@ class LocalRestJournalTest{
         assertNull(com.elementeracoast.app.feature.daily.FurnitureSourceRoute.open("excerpt",null,"study",false))
         assertEquals(otherTreasure,com.elementeracoast.app.feature.daily.FurnitureSourceRoute.open("vault",otherTreasure,"bedroom",true)!!.targetId)
     }
+    @Test fun modelAnchorUsesAuthorizedRealInstanceAndFrozenArchive()=kotlinx.coroutines.runBlocking{
+        val master=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->requireNotNull(javaClass.getResourceAsStream("/rest-home/masters/"+path)).bufferedReader().use{it.readText()}}
+        val catalog=master.catalog
+        val furniture=com.elementeracoast.app.core.model.RestFurniture
+        val contract=com.elementeracoast.app.core.model.RestHomeContract
+        val j=LocalRestJournal(store,master)
+        fun session(cid:String,tid:String)=requireNotNull(LocalToolSession.open(store,cid,tid,RemoteCrossWindowRequest("off"),RemoteDeskSlip(contextBudget=RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=master))
+        fun tool(s:LocalToolSession,id:String,input:JsonObject)=s.execute(id,"rest_home_anchor",input.toString())
+        fun state()=j.settings()["model_anchor"] as? JsonObject
+        j.saveSettings(0,LocalRestJournal.Settings(rest_enabled=true))
+        val before=begin("a","anchor-enter")
+        assertFalse(tool(before,"denied",buildJsonObject{put("action","list");put("room","bedroom")}).ok)
+        assertTrue(write(before,"enter","""{"kind":"enter","body":"fixture anchor","reason":"rest","emotion":"calm","energy":"low"}""").ok)
+        finish("a","anchor-enter")
+        begin("l","forbidden")
+        assertFalse(tool(session("l","forbidden"),"list",buildJsonObject{put("action","list");put("room","bedroom")}).ok)
+        begin("a","anchor-action")
+        val read=tool(session("a","anchor-action"),"list",buildJsonObject{put("action","list");put("room","bedroom")})
+        assertTrue(read.output,read.ok)
+        val listed=Json.parseToJsonElement(read.output).jsonObject
+        assertEquals(JsonPrimitive(0),listed["layout_revision"])
+        val selected=listed.getValue("items").jsonArray.map{it.jsonObject}.single{it["instance_id"]==JsonPrimitive("bedroom:bedroom-bed")&&it["anchor_id"]==JsonPrimitive("sleep-right")}
+        val input=buildJsonObject{put("action","use");put("room","bedroom");put("layout_revision",0);put("instance_id",selected.getValue("instance_id"));put("anchor_id",selected.getValue("anchor_id"))}
+        val result=tool(session("a","anchor-action"),"use",input)
+        assertTrue(result.output,result.ok)
+        val output=Json.parseToJsonElement(result.output).jsonObject
+        val event=output.getValue("event").jsonObject
+        assertEquals(JsonPrimitive("u-anchor-action"),event["source_user_id"])
+        assertEquals(JsonPrimitive("anchor-action"),event["source_turn_id"])
+        assertEquals(JsonPrimitive("sleep-right"),state()!!["anchorId"])
+        assertEquals("",store.get(furniture.key("bedroom")))
+        assertTrue(tool(session("a","anchor-action"),"use",input).ok)
+        assertEquals(1,j.archive()!!.getValue("events").jsonArray.size)
+        val animals=catalog.bodies.entries.take(2).mapIndexed{index,(id,body)->contract.Appearance("fixture-"+index,"Fixture "+index,id,catalog.version,body.palettes.first(),body.variants.firstOrNull())}
+        val household=contract.initial(catalog,animals[0],animals[1]).copy(humanEnabled=true)
+        val scene=contract.scene(catalog,"bedroom",master.layouts.getValue("bedroom"),household,"bedroom:bedroom-bed" to "sleep-left","bedroom:bedroom-bed" to "sleep-right")
+        val actors=scene.layers.filter{it.actor!=null}
+        assertEquals("sleep-right",actors.single{it.actor!!.role=="model"}.actor!!.anchorId)
+        assertEquals("sleep-left",actors.single{it.actor!!.role=="human"}.actor!!.anchorId)
+        val dir=java.nio.file.Files.createTempDirectory("model-anchor-archive").toFile()
+        try{
+            val zip=java.io.File(dir,"anchor.zip")
+            val manifest=ArchiveV2Local.export(store,"com.elementeracoast.app",zip)
+            val stage=ArchiveV2Stage(dir,"anchor-stage")
+            assertEquals(manifest,ArchiveV2ZipReader.stage(zip,stage))
+            val target=MemoryLocalPersistence();val targetJournal=LocalRestJournal(target,master)
+            val modules=setOf("chat","rest_journal")
+            ArchiveV2Local.restore(manifest,stage,modules,"com.elementeracoast.app",target,false)
+            assertNull(targetJournal.archive())
+            ArchiveV2Local.restore(manifest,stage,modules,"com.elementeracoast.app",target,true)
+            assertEquals(JsonNull,targetJournal.settings()["model_anchor"])
+            val targetSettings=LocalRestJournal.Settings(rest_enabled=true)
+            targetJournal.saveSettings(1,targetSettings)
+            assertEquals(JsonNull,targetJournal.settings()["model_anchor"])
+            val cycle=active()!!.getValue("id").jsonPrimitive.content
+            val restored=targetJournal.events("a",cycle,model).getValue("items").jsonArray.single().jsonObject
+            assertEquals(event["id"],restored["id"]);assertEquals(JsonPrimitive(true),restored["action_frozen"])
+        }finally{dir.deleteRecursively()}
+        val repo=com.elementeracoast.app.feature.daily.resthome.RestFurnitureRepository(catalog,store,null)
+        val saved=repo.save(0,furniture.Layout("bedroom",1,master.layouts.getValue("bedroom")))
+        assertNull(state())
+        assertFalse(tool(session("a","anchor-action"),"stale",input).ok)
+        val current=JsonObject(input+("layout_revision" to JsonPrimitive(saved.revision)))
+        assertTrue(tool(session("a","anchor-action"),"new",current).ok)
+        repo.save(saved.revision,saved.copy(instances=saved.instances.map{if(it.id==selected["instance_id"]!!.jsonPrimitive.content)it.copy(visible=false)else it}))
+        assertNull(state())
+        assertFalse(tool(session("a","anchor-action"),"hidden",JsonObject(current+("layout_revision" to JsonPrimitive(saved.revision+1)))).ok)
+        val pending=session("a","anchor-action")
+        j.saveSettings(revision(),settings().copy(rest_enabled=false))
+        assertFalse(tool(pending,"revoked",buildJsonObject{put("action","list");put("room","bedroom")}).ok)
+        assertNull(state())
+        assertTrue(LocalToolAudit(store).read().any{it["tool_key"]==JsonPrimitive("rest_home.anchor")&&it["status"]==JsonPrimitive("success")})
+    }
     @Test fun foregroundInputDurationUsesExactOwnerTurnModelAndIndependentConsent(){
         begin("a","duration")
         val wire=RemoteForegroundInput(18,"a","duration","u-duration",model)
