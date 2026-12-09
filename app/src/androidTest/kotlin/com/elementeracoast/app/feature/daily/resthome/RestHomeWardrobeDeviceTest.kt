@@ -20,11 +20,12 @@ import org.junit.runner.RunWith
  * validation activity, preseeded household, test edition, or real account. */
 @RunWith(AndroidJUnit4::class)
 class RestHomeWardrobeDeviceTest {
-    private class Fixture{
+    internal class Fixture(private val expectedPackage:String="com.elementeracoast.app"){
         val inst=InstrumentationRegistry.getInstrumentation()
         val context=inst.targetContext
         init{
-            assertEquals("com.elementeracoast.app",context.packageName)
+            require(expectedPackage in setOf("com.elementeracoast.app","com.elementeracoast.app.resthomevalidation"))
+            assertEquals(expectedPackage,context.packageName)
             assertTrue(NativeWorkspace.select(context,true))
             NativeWorkspace.initialize(context)
         }
@@ -56,7 +57,7 @@ class RestHomeWardrobeDeviceTest {
             diagnostic("missing_state")
             error("state_missing: "+label+" "+expected+" actual="+stateOf(label,inst.uiAutomation.rootInActiveWindow))
         }
-        fun openHome(){
+        fun openHome():Long{
             val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
             context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             val drawer=await("打开侧边栏",true)
@@ -64,11 +65,24 @@ class RestHomeWardrobeDeviceTest {
             drawer.click()
             val daily=await("海岸日报")
             daily.click()
+            return enterHome()
+        }
+        // Both the ordinary UI and original-pixel acceptance drive the
+        // same actual Daily card. Re-entry must retain the list position.
+        fun enterHome(scroll:Boolean=true,room:String="living"):Long{
+            require(room in setOf("living","study","bedroom"))
             state("海岸日报入口列表","page=home;phase=ready")
             awaitCondition("daily_laid_out"){stateOf("海岸日报入口列表",inst.uiAutomation.rootInActiveWindow)?.contains(";total=7")==true}
             diagnostic("daily_home_before_entry")
-            listControl("daily_home_list","海岸日报入口列表",5,
+            if(scroll)listControl("daily_home_list","海岸日报入口列表",5,
                 By.res("daily_rest_home_entry").clickable(true).enabled(true),"休憩箱入口")
+            else awaitCondition("retained_daily_card_without_scroll"){
+                val card=findNode("daily_rest_home_entry")?:return@awaitCondition false
+                val list=findNode("daily_home_list")?:return@awaitCondition false
+                val b=android.graphics.Rect().also(card::getBoundsInScreen)
+                val area=android.graphics.Rect().also(list::getBoundsInScreen)
+                card.isVisibleToUser&&card.isEnabled&&card.isClickable&&b.width()>0&&b.height()>0&&area.contains(b.centerX(),b.centerY())
+            }
             // After semantic scrolling the card can still be moving under a
             // touch coordinate. Invoke the real card's advertised click action
             // on a fresh accessibility node, not a cached screen coordinate.
@@ -82,18 +96,20 @@ class RestHomeWardrobeDeviceTest {
                 cardBounds.width()>0&&cardBounds.height()>0&&listBounds.contains(cardBounds.centerX(),cardBounds.centerY()))
             assertTrue("daily card advertises click",card.actionList.any{it.id==click})
             diagnostic("daily_home_actual_click")
+            val enteredAt=SystemClock.elapsedRealtime()
             val accepted=card.performAction(click)
             inst.sendStatus(2,android.os.Bundle().apply{putString("coast_navigation","daily_rest_home_entry action="+click+" accepted="+accepted)})
             assertTrue("real daily card click accepted",accepted)
             awaitCondition("daily_pet_destination",90){
                 findNode("daily_home_list")==null&&device.hasObject(By.desc("返回海岸日报"))&&
-                    device.hasObject(By.text("客厅"))&&device.hasObject(By.desc("休憩箱场景 living"))
+                    device.hasObject(By.text("客厅"))&&device.hasObject(By.desc("休憩箱场景 "+room))
             }
             await("返回海岸日报",true)
             await("客厅")
-            await("休憩箱场景 living",true)
+            await("休憩箱场景 "+room,true)
             diagnostic("daily_pet_destination")
             checkpoint("R60_NATIVE_DAILY_ENTRY_OK")
+            return enteredAt
         }
 
         fun awaitCondition(name:String,seconds:Long=30,condition:()->Boolean){

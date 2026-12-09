@@ -48,23 +48,41 @@ class ProductRestHomeDeviceTest{
     }
     @Test fun savedDualRolesThreeActualRooms(){
         val inst=InstrumentationRegistry.getInstrumentation();val context=inst.targetContext
-        require(context.packageName.endsWith(".resthomevalidation")){"isolated package required"}
+        require(context.packageName=="com.elementeracoast.app.resthomevalidation"){"isolated package required"}
+        val navigation=RestHomeWardrobeDeviceTest.Fixture("com.elementeracoast.app.resthomevalidation")
+        navigation.assertFresh()
         val assets=inst.context.assets
         fun bytes(path:String)=assets.open("rest-home-product/"+path).use{it.readBytes()}
         fun bitmap(path:String)=bytes(path).let{requireNotNull(BitmapFactory.decodeByteArray(it,0,it.size))}
         fun json(path:String)=Json.parseToJsonElement(bytes(path).decodeToString()).jsonObject
         fun receipt(msg:String){inst.sendStatus(2,Bundle().apply{putString("stream","\n"+msg+"\n")})}
-        check(NativeWorkspace.select(context,true));NativeWorkspace.initialize(context)
-        val art=RestHomeArtwork(context);val household=RestHomeContract.decode(art.catalog,bytes("household.json").decodeToString())
-        val store=RestHomeHouseholds.production(context,art.catalog)
+        val art=navigation.art;val household=RestHomeContract.decode(art.catalog,bytes("household.json").decodeToString())
+        val store=navigation.store
         runBlocking{
             assertNull(store.read());assertEquals(household,store.saveLocal(0,household))
             assertEquals(household,RestHomeHouseholds.production(context,art.catalog).read())
         }
-        receipt("PRODUCT_REST_HOME_SAVED_LOCAL revision=1 distinctRoles=2 isolated=true")
-        val device=UiDevice.getInstance(inst)
+        // The current product only shows the model inside during a real
+        // active cycle. Seed that cycle through the actual local tool transaction,
+        // never by bypassing PetScreen's visibility condition.
+        val persistence=NativeWorkspace.persistence(context)
+        val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
+        val cid="r65-original-art-source";val model="local:fixture/model"
+        cache.putConversations(listOf(com.elementeracoast.app.core.remote.RemoteConversation(cid,"Synthetic original art source")))
+        val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
+        val entry=com.elementeracoast.app.core.remote.RemoteTurn("r65-art-turn",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r65-art-user","Synthetic entry"))))
+        val history=com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid,contextSettings=cfg,turns=listOf(entry))
+        cache.putHistory(cid,history)
+        val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
+        journal.saveSettings(0,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true))
+        val session=requireNotNull(com.elementeracoast.app.core.local.LocalToolSession.open(persistence,cid,entry.id,com.elementeracoast.app.core.remote.RemoteCrossWindowRequest("off"),com.elementeracoast.app.core.remote.RemoteDeskSlip(contextBudget=com.elementeracoast.app.core.remote.RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=art.loaded))
+        val enteredCycle=session.execute("r65-art-enter","rest_home_write_note","""{"kind":"enter","body":"Synthetic original art note","reason":"fixture","emotion":"calm","energy":"low"}""")
+        assertTrue(enteredCycle.output,enteredCycle.ok)
+        assertEquals(JsonNull,journal.settings()["model_anchor"])
+        val journalBefore=requireNotNull(journal.archive())
+        receipt("PRODUCT_REST_HOME_SAVED_LOCAL revision=1 distinctRoles=2 isolated=true activeCycle=true")
+        val device=navigation.device
         val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
-        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         fun trace(reason:String){
             receipt("PRODUCT_REST_HOME_OBSERVE reason="+reason+" home="+device.hasObject(By.res("daily_home_list"))+" entry="+device.hasObject(By.res("daily_rest_home_entry").clickable(true))+" petBack="+device.hasObject(By.desc("返回海岸日报"))+" status="+device.hasObject(By.desc("休憩箱状态"))+" living="+device.hasObject(By.desc("休憩箱画面 living")))
             for(e in RestHomeObservation.snapshot())receipt("PRODUCT_REST_HOME_TRACE "+e.line())
@@ -78,92 +96,19 @@ class ProductRestHomeDeviceTest{
             trace("missing_control")
             error("missing control: "+label)
         }
-        control("打开侧边栏").click();control("海岸日报").click()
-        val homeSelector=By.res("daily_home_list")
-        val entrySelector=By.res("daily_rest_home_entry")
-        fun describeEntry(reason:String){
-            val list=device.findObjects(homeSelector)
-            val tagged=device.findObjects(entrySelector)
-            val labels=device.findObjects(By.text("休憩箱"))
-            receipt("PRODUCT_REST_HOME_ENTRY_NODES reason="+reason+" home="+list.size+" tagged="+tagged.size+" title="+labels.size)
-            fun shape(kind:String,node:UiObject2){
-                var n:UiObject2?=node
-                for(depth in 0..3){
-                    val current=n?:break
-                    val b=current.visibleBounds
-                    val role=when(current.resourceName){
-                        "daily_home_list"->"home"
-                        "daily_rest_home_entry"->"entry"
-                        else->"other"
-                    }
-                    receipt("PRODUCT_REST_HOME_ENTRY_NODE kind="+kind+" depth="+depth+" role="+role+
-                        " clickable="+current.isClickable+" enabled="+current.isEnabled+" scrollable="+current.isScrollable+
-                        " bounds="+b.left+","+b.top+","+b.right+","+b.bottom)
-                    n=current.parent
-                }
-            }
-            list.take(2).forEach{shape("home",it)}
-            tagged.take(4).forEach{shape("tag",it)}
-            labels.take(4).forEach{shape("title",it)}
-        }
-        fun homeList():UiObject2{
-            val deadline=SystemClock.elapsedRealtime()+20_000
-            while(SystemClock.elapsedRealtime()<deadline){
-                val matches=device.findObjects(homeSelector)
-                if(matches.size==1&&matches[0].visibleBounds.width()>0&&matches[0].visibleBounds.height()>0)return matches[0]
-                SystemClock.sleep(200)
-            }
-            describeEntry("home_missing");trace("home_missing");error("missing unique visible Daily list")
-        }
-        fun entryCandidates():List<UiObject2>{
-            val home=device.findObjects(homeSelector).singleOrNull()?:return emptyList()
-            val bounds=home.visibleBounds
-            return device.findObjects(By.res("daily_rest_home_entry").clickable(true).enabled(true)).filter{card->
-                val b=card.visibleBounds
-                b.width()>0&&b.height()>0&&bounds.contains(b.centerX(),b.centerY())
-            }
-        }
-        homeList()
-        for(i in 0 until 8){
-            if(entryCandidates().size==1)break
-            val list=homeList()
-            if(!list.isScrollable)break
-            val bounds=list.visibleBounds
-            device.swipe(bounds.centerX(),bounds.top+bounds.height()*4/5,bounds.centerX(),bounds.top+bounds.height()/3,20)
-        }
-        fun entry():UiObject2{
-            val deadline=SystemClock.elapsedRealtime()+20_000
-            while(SystemClock.elapsedRealtime()<deadline){
-                val candidates=entryCandidates()
-                if(candidates.size==1){
-                    val card=candidates.single()
-                    assertTrue("actual entry card must be clickable",card.isClickable)
-                    assertTrue("actual entry card must be enabled",card.isEnabled)
-                    assertTrue("actual entry card must be visible",card.visibleBounds.width()>0&&card.visibleBounds.height()>0)
-                    assertEquals("daily_rest_home_entry",card.resourceName)
-                    describeEntry("selected")
-                    return card
-                }
-                SystemClock.sleep(200)
-            }
-            describeEntry("entry_missing");trace("entry_missing")
-            error("missing unique visible enabled clickable rest-home entry")
-        }
-        val firstCard=entry()
-        val entered=SystemClock.elapsedRealtime();firstCard.click()
-        fun stateOf(label:String,node:android.view.accessibility.AccessibilityNodeInfo?):String?{
-            if(node==null)return null
-            if(node.contentDescription?.toString()==label)return node.stateDescription?.toString()
-            for(i in 0 until node.childCount){stateOf(label,node.getChild(i))?.let{return it}}
-            return null
-        }
+        fun homeList()=navigation.await("海岸日报入口列表",true)
+        val entered=navigation.openHome()
+        fun stateOf(label:String,node:android.view.accessibility.AccessibilityNodeInfo?)=navigation.stateOf(label,node)
         val failures=mutableListOf<String>()
         fun scene(room:String,phase:String,start:Long,expectCache:Boolean=false,expectFresh:Boolean=false){
             val label="休憩箱画面 "+room
+            val phaseState=navigation.sceneResult(room)
+            assertTrue(phaseState,phaseState.contains(";phase=ready;household=saved;humanEnabled=true;modelPresent=true;furniture=ready"))
+            navigation.awaitCondition("original_art_canvas_"+room,90){
+                device.hasObject(By.desc(label))&&RestHomeObservation.snapshot().any{it.room==room&&it.stage=="CANVAS_DRAWN"}
+            }
             val objectView=control(label,90)
             val state=requireNotNull(stateOf(label,inst.uiAutomation.rootInActiveWindow))
-            val observed=RestHomeObservation.snapshot()
-            assertTrue("actual Canvas draw required",observed.any{it.room==room&&it.stage=="CANVAS_DRAWN"})
             val manifest=json(room+"/manifest.json")
             val expectedLayers=manifest.getValue("layers").jsonArray.size
             assertTrue(state.contains("layers="+expectedLayers+";actors=2;"))
@@ -174,11 +119,12 @@ class ProductRestHomeDeviceTest{
             val screen=requireNotNull(inst.uiAutomation.takeScreenshot())
             val crop=Bitmap.createBitmap(screen,b.left,b.top,b.width(),b.height())
             val expected=bitmap(room+"/room.png")
-            val scaled=if(crop.width==expected.width&&crop.height==expected.height)crop else Bitmap.createScaledBitmap(crop,expected.width,expected.height,true)
-            val d=compare(scaled,expected)
+            assertEquals("original density canvas width",expected.width,crop.width)
+            assertEquals("original density canvas height",expected.height,crop.height)
+            val d=compare(crop,expected)
             receipt("PRODUCT_REST_HOME_ROUTE room="+room+" phase="+phase+" routeMs="+(SystemClock.elapsedRealtime()-start)+" "+state+" "+RestHomeObservation.metrics(room)+" mae="+d.mae+" high="+d.high+" alphaMae="+d.alpha+" viewport="+b.width()+"x"+b.height())
             if(!d.pass())failures.add(room+"/route/"+phase)
-            if(scaled!==crop)scaled.recycle();crop.recycle();screen.recycle();expected.recycle()
+            crop.recycle();screen.recycle();expected.recycle()
         }
         try{
             // Require the actual page after the real click, separately from the canvas.
@@ -205,7 +151,21 @@ class ProductRestHomeDeviceTest{
             }else receipt("PRODUCT_REST_HOME_NATIVE_PROBE result=SKIPPED_ACTIVE_RENDER")
             throw e
         }
-        var start=SystemClock.elapsedRealtime();control("书房").click();scene("study","first_room",start)
+        // Real background/resume on the same room. The foreground cache is
+        // rebuilt on resume and the authoritative cycle/household stay intact.
+        val backgroundBefore=RestHomeObservation.snapshot().count{it.stage=="BACKGROUND"}
+        val cacheClosedBefore=RestHomeRenderCache.closedPages.get()
+        assertTrue(device.pressHome())
+        navigation.awaitCondition("original_art_background",30){RestHomeObservation.snapshot().count{it.stage=="BACKGROUND"}>backgroundBefore}
+        assertFalse(device.hasObject(By.desc("休憩箱画面 living")))
+        var start=SystemClock.elapsedRealtime()
+        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        navigation.awaitCondition("original_art_resume_cache_replaced",90){RestHomeRenderCache.closedPages.get()>cacheClosedBefore}
+        scene("living","foreground_resume",start,expectFresh=true)
+        assertEquals(household,runBlocking{store.read()})
+        assertEquals(journalBefore,journal.archive())
+        receipt("R65_NATIVE_ROOM_BACKGROUND_RESUME_OK")
+        start=SystemClock.elapsedRealtime();control("书房").click();scene("study","first_room",start)
         start=SystemClock.elapsedRealtime();control("卧室").click();scene("bedroom","first_room",start)
         start=SystemClock.elapsedRealtime();control("客厅").click();scene("living","cache_revisit",start,true)
         // Switch quickly, leave and reopen using actual product navigation.
@@ -218,15 +178,18 @@ class ProductRestHomeDeviceTest{
         homeList()
         assertTrue(device.wait(Until.gone(By.desc("返回海岸日报")),6000))
         assertTrue(device.wait(Until.gone(By.descContains("休憩箱画面")),6000))
-        val returned=entry() // no extra swipe: scroll position must survive return
         assertTrue("page cache actually closed",RestHomeRenderCache.closedPages.get()>closedBefore)
+        start=navigation.enterHome(scroll=false,room="bedroom")
         receipt("PRODUCT_REST_HOME_RETURN homeVisible=true petCardVisible=true cacheClosed="+(RestHomeRenderCache.closedPages.get()-closedBefore))
-        start=SystemClock.elapsedRealtime();returned.click();control("返回海岸日报");control("休憩箱状态");scene("living","reopened",start,expectFresh=true)
+        control("返回海岸日报");control("休憩箱状态");scene("bedroom","reopened",start,expectFresh=true)
         val closeAfter=RestHomeRenderCache.closedPages.get()
         control("返回海岸日报").click();homeList()
         assertTrue(device.wait(Until.gone(By.descContains("休憩箱画面")),6000))
         assertTrue("reopened cache disposed",RestHomeRenderCache.closedPages.get()>closeAfter)
         trace("route_lifecycle_complete")
+        assertEquals(household,runBlocking{store.read()})
+        assertEquals(journalBefore,journal.archive())
+        assertEquals(history.turns,requireNotNull(cache.history(cid)).turns)
         receipt("PRODUCT_REST_HOME_ROUTE_LIFECYCLE_OK")
         // Separate exact per-layer gate: uses the product painter, not Web-painted input.
         for(room in listOf("living","study","bedroom")){
