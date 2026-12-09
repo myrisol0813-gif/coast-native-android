@@ -45,6 +45,29 @@ internal object RestHomeCreaturePainter {
     private fun shade(value:String,target:String)="#"+listOf(1,3,5).joinToString(""){i->
         (value.substring(i,i+2).toInt(16)+target.substring(i,i+2).toInt(16)-"#555269".substring(i,i+2).toInt(16)).coerceIn(0,255).toString(16).padStart(2,'0')
     }
+    /** Use the sitting keyframe actually declared by the immutable master.
+     * NativeRaster retains the original transform-origin when resolving this
+     * inline transform; no animation CSS or source asset is changed. */
+    private fun freezeSittingPose(svg:Element,pet:Element){
+        val css=elements(svg).filter{it.localName=="style"}.joinToString("\n"){it.textContent}
+        val rules=Regex("""\.sit\s+#pet\s*\{([^{}]*)\}""").findAll(css).toList()
+        require(rules.size==1&&pet.getAttribute("id")=="pet"){"missing master sit rule"}
+        val declaration=rules.single().groupValues[1]
+        if(Regex("""(?:^|;)\s*transform\s*:""").containsMatchIn(declaration))return
+        val name=requireNotNull(Regex("""(?:^|;)\s*animation\s*:\s*(sit|seated)\b""").find(declaration)){"missing master sit animation"}.groupValues[1]
+        val frames=Regex("""@keyframes\s+(sit|seated)\s*\{((?:[^{}]|\{[^{}]*\})*)\}""").findAll(css).filter{it.groupValues[1]==name}.toList()
+        require(frames.size==1){"missing master sit keyframes"}
+        val values=Regex("""([^{}]+)\{([^{}]*)\}""").findAll(frames.single().groupValues[2]).mapNotNull{frame->
+            Regex("""(?:^|;)\s*transform\s*:\s*([^;]+)""").find(frame.groupValues[2])?.let{
+                frame.groupValues[1].split(',').map(String::trim) to it.groupValues[1].trim()
+            }
+        }.toList()
+        val pose=values.firstOrNull{"0%" in it.first||"from" in it.first}
+            ?:values.singleOrNull()?.takeIf{it.first==listOf("50%")}
+        val transform=requireNotNull(pose){"missing representative master sit keyframe"}.second
+        require(Regex("""scale\(\s*[0-9.]+\s*,\s*[0-9.]+\s*\)""").matches(transform)){"unsupported master sit keyframe"}
+        pet.setAttribute("style",pet.getAttribute("style").trimEnd(';')+";transform:"+transform)
+    }
     fun paint(raw:String,body:JsonObject,def:JsonObject,accessories:JsonObject,a:RestHomeContract.Appearance,action:String,prop:JsonObject?=null,mount:JsonObject?=null,propSource:String?=null):String{
         require(body.str("id")==a.bodyId&&action in setOf("idle","cling","cheer","sad","sit","sleep"))
         if(a.badge!="none")throw RestHomeBadgeUnavailable()
@@ -134,7 +157,9 @@ internal object RestHomeCreaturePainter {
             val g=group(doc,parent,null,mapOf("data-audit-mount" to "prop","transform" to "translate(${xy[0]} ${xy[1]}) scale(${mount.num("scale")}) translate(${-grip[0]} ${-grip[1]})"))
             for(child in (0 until root.childNodes.length).mapNotNull{root.childNodes.item(it) as? Element})g.appendChild(doc.importNode(child,true))
         }
-        // All motion is frozen by NativeRaster; this is the authored pose at phase zero.
+        if(action=="sit")freezeSittingPose(svg,pet)
+        // All other motion is frozen by NativeRaster; the sitting silhouette
+        // retains the representative authored keyframe.
         return StringWriter().also{TransformerFactory.newInstance().newTransformer().transform(DOMSource(doc),StreamResult(it))}.toString()
     }
 }

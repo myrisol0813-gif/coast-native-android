@@ -154,7 +154,7 @@ class RestHomeWardrobeDeviceTest {
                 val scene=desc in setOf("休憩箱状态","休憩箱场景 living","休憩箱场景 study","休憩箱场景 bedroom","休憩箱画面 living","休憩箱画面 study","休憩箱画面 bedroom","桌宠活动区","桌宠拖动区")
                 val roomControl=label in setOf("客厅","书房","卧室","原画载入失败","正在载入原画","当前版本尚未包含未核准的徽章素材；原形象没有被修改。","原画暂时无法绘制；没有省略图层或替换形象。")
                 val navigation=tag in setOf("daily_home_list","daily_rest_home_entry")||desc in setOf("海岸日报入口列表","打开侧边栏","返回海岸日报")||label in setOf("海岸日报","休憩箱")
-                val known=navigation||scene||roomControl||tag=="chat_timeline"||tag.startsWith("chat_variant_r50-")||tag.startsWith("desktop_pet_")||tag.startsWith("rest_wardrobe_")||tag.startsWith("rest_furniture_")||tag.startsWith("rest_home_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
+                val known=navigation||scene||roomControl||tag=="chat_timeline"||tag.startsWith("chat_variant_r50-")||tag.startsWith("desktop_pet_")||tag.startsWith("coast_theme_")||tag.startsWith("rest_wardrobe_")||tag.startsWith("rest_furniture_")||tag.startsWith("rest_home_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
                 if(known||node.isScrollable){
                     val r=android.graphics.Rect();node.getBoundsInScreen(r)
                     val state=node.stateDescription?.toString().orEmpty()
@@ -1438,11 +1438,40 @@ class RestHomeWardrobeDeviceTest {
                 }
                 actualTaggedClick(target)
                 awaitCondition("theme_selected_"+theme.name){findNode(target,freshRoot())?.stateDescription?.toString()=="selected"}
-                assertTrue(device.pressBack())
+                // The side drawer opens the existing appearance modal, not
+                // a navigation-stack destination. Drive its actual advertised
+                // dismiss control instead of treating system Back's return as proof.
+                val dismiss=android.view.accessibility.AccessibilityNodeInfo.ACTION_DISMISS
+                val click=android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK
+                val candidates=mutableListOf<Pair<android.view.accessibility.AccessibilityNodeInfo,Int>>()
+                fun collect(node:android.view.accessibility.AccessibilityNodeInfo?){
+                    if(node==null)return
+                    if(node.isVisibleToUser&&node.isEnabled){
+                        if(node.actionList.any{it.id==dismiss})candidates.add(node to dismiss)
+                        else if(node.contentDescription?.toString() in setOf("Close sheet","关闭工作表","关闭面板")&&node.actionList.any{it.id==click})candidates.add(node to click)
+                    }
+                    for(i in 0 until node.childCount)collect(node.getChild(i))
+                }
+                collect(freshRoot())
+                val actual=candidates.filter{it.second==dismiss}.singleOrNull()
+                    ?:candidates.filter{it.second==click}.singleOrNull()
+                if(actual==null){diagnostic("theme_dismiss_control_missing");error("control_missing: appearance sheet dismiss")}
+                val (node,action)=actual
+                val bounds=android.graphics.Rect().also(node::getBoundsInScreen)
+                assertTrue("real visible appearance dismiss control",bounds.width()>0&&bounds.height()>0)
+                val accepted=node.performAction(action)
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_navigation","theme_dismiss action="+action+" accepted="+accepted+" bounds="+bounds.flattenToString())})
+                assertTrue("actual appearance dismiss accepted",accepted)
+                awaitCondition("theme_returned_to_chat_home"){
+                    findNode("coast_theme_options",freshRoot())==null&&device.hasObject(By.desc("打开侧边栏").enabled(true))
+                }
                 await("打开侧边栏",true)
             }
             fun check(theme:com.elementeracoast.app.ui.theme.CoastThemePreset,geometry:String){
-                selectTheme(theme);openHome()
+                selectTheme(theme)
+                await("打开侧边栏",true).click()
+                await("海岸日报").click()
+                enterHome()
                 state("休憩箱页面","theme="+theme.name+";")
                 state("休憩箱画面 living","actors=1")
                 val safe=safeArea()
@@ -1505,7 +1534,7 @@ class RestHomeWardrobeDeviceTest {
             }
             assertEquals(saved,runBlocking{store.read()})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
-            checkpoint("R74_NATIVE_THEME_GEOMETRY_OK")
+            checkpoint("R75_NATIVE_THEME_GEOMETRY_OK")
         }
     }
 
@@ -1542,7 +1571,8 @@ class RestHomeWardrobeDeviceTest {
                 val base=art.namedAppearance(id,"r74-base","Synthetic base")
                 val start=rendered
                 val poses=actions.associateWith{raster(base,it)}
-                assertEquals("distinct declared static poses "+id,actions.size,poses.values.toSet().size)
+                val duplicates=poses.entries.groupBy{it.value}.values.filter{it.size>1}.map{group->group.map{it.key}}
+                assertTrue("distinct declared static poses "+id+" duplicate="+duplicates,duplicates.isEmpty())
                 for(palette in body.palettes){
                     val a=base.copy(palette=palette)
                     val digest=raster(a,"idle")
@@ -1606,7 +1636,7 @@ class RestHomeWardrobeDeviceTest {
             assertNull(runBlocking{store.read()})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
             inst.sendStatus(2,android.os.Bundle().apply{putString("coast_creature_matrix","total="+rendered+";held="+held)})
-            checkpoint("R74_NATIVE_CREATURE_RASTER_MATRIX_OK")
+            checkpoint("R75_NATIVE_CREATURE_RASTER_MATRIX_OK")
         }
     }
 
