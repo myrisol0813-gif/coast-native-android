@@ -738,13 +738,13 @@ class CoastShellViewModel(
     fun sendMessage(text: String)=sendOrdinaryMessage(text,null)
     fun sendMessageWithInput(text:String,seconds:(()->Int?)?)=sendOrdinaryMessage(text,null,seconds)
 
-    fun sendRestHomeMessage(text:String,cid:String,cycle:String,kind:String){
+    fun sendRestHomeMessage(text:String,cid:String,cycle:String,kind:String,onAccepted:(String)->Unit){
         val current=_state.value
         val intent=com.elementeracoast.app.core.remote.RemoteRestHomeIntent(cycle,kind)
         if(!intent.valid()||cid.isBlank()||cid!=current.activeConversationId||current.activeRoomType !in setOf(RoomType.Main,RoomType.Radio)||current.historyLoading||current.currentModel.isBlank()||text.isBlank()||current.pendingAttachments.isNotEmpty()||generationRun!=null){showPlaceholder("请先确认来源普通聊天、模型及空闲状态；未发送。");return}
-        sendOrdinaryMessage(text,intent)
+        sendOrdinaryMessage(text,intent,onRestAccepted=onAccepted)
     }
-    private fun sendOrdinaryMessage(text: String,restHomeIntent:com.elementeracoast.app.core.remote.RemoteRestHomeIntent?,inputSeconds:(()->Int?)?=null) {
+    private fun sendOrdinaryMessage(text: String,restHomeIntent:com.elementeracoast.app.core.remote.RemoteRestHomeIntent?,inputSeconds:(()->Int?)?=null,onRestAccepted:((String)->Unit)?=null) {
         val clean = text.trim()
         val pendingAttachments = if(restHomeIntent==null)_state.value.pendingAttachments else emptyList()
         if ((clean.isBlank() && pendingAttachments.isEmpty()) || generationJob?.isActive == true || _state.value.isStreaming || _state.value.attachmentUploading) return
@@ -790,6 +790,7 @@ class CoastShellViewModel(
                     return@launch
                 }
 
+                if(restHomeIntent!=null&&conversationId==submittedCid&&onRestAccepted!=null)withContext(Dispatchers.Main.immediate){onRestAccepted(appended.turnId)}
                 if(restHomeIntent==null)clearAcceptedDraft(conversationId, conversation.roomType, text)
                 _state.update { it.copy(pendingAttachments = emptyList(), attachmentUploading = false) }
 

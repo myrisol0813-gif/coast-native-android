@@ -75,7 +75,7 @@ private fun LayoutCoordinates.unclippedRootRect():Rect{
 @OptIn(ExperimentalLayoutApi::class,ExperimentalComposeUiApi::class)
 
 @Composable
-internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},sourceId:String="",sourceTitle:String="",onSend:(String,String,String,String)->Unit={_,_,_,_->},busy:Boolean=false,selectedModel:String="",onFurnitureOpen:(String,String?)->Unit={_,_->},initialRoom:String="living",onRoomChanged:(String)->Unit={}) {
+internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},sourceId:String="",sourceTitle:String="",onSend:(String,String,String,String,(String)->Unit)->Unit={_,_,_,_,_->},busy:Boolean=false,selectedModel:String="",onFurnitureOpen:(String,String?)->Unit={_,_->},initialRoom:String="living",onRoomChanged:(String)->Unit={}) {
     val context=LocalContext.current.applicationContext
     val pageId=remember{RestHomeObservation.page()}
     DisposableEffect(pageId){
@@ -121,6 +121,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     var logFailed by remember{mutableStateOf(false)}
     var submitted by remember(sourceId,selectedModel,room,foreground,editing){mutableStateOf<Pair<String,Set<String>>?>(null)}
     var freshBehaviorTurn by remember(sourceId,selectedModel,room,foreground,editing){mutableStateOf<String?>(null)}
+    var consumedBehaviorId by remember(sourceId,selectedModel,room,foreground,editing){mutableStateOf<String?>(null)}
     var reload by remember{mutableIntStateOf(0)}
     var retryHousehold by remember{mutableIntStateOf(0)}
     var session by remember{mutableStateOf<HomeSession?>(null)}
@@ -188,7 +189,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         try{val response=journalRepo.notes("all","",null,5,target);currentLogs=(response["cycle_logs"] as? JsonArray)?.map{it.jsonObject}.orEmpty()
             submitted?.let{(sent,old)->
                 val matches=currentLogs.filter{row->row["conversation_id"]?.jsonPrimitive?.contentOrNull==sourceId&&row["turn_id"]?.jsonPrimitive?.contentOrNull !in old&&(row["messages"] as? JsonArray)?.any{m->m.jsonObject["role"]?.jsonPrimitive?.content=="user"&&m.jsonObject["content"]?.jsonPrimitive?.content==sent.trim()}==true}
-                if(matches.size==1){val row=matches.single();if(row["model"]?.jsonPrimitive?.contentOrNull==selectedModel)freshBehaviorTurn=row["turn_id"]?.jsonPrimitive?.contentOrNull;if(text==sent)text="";submitted=null}
+                if(matches.size==1){val row=matches.single();if(text==sent)text="";submitted=null}
             }
         }
         catch(e:CancellationException){throw e}catch(e:Exception){currentLogs=emptyList();logFailed=true}
@@ -321,7 +322,8 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             val base=modelLayer.bitmap
             val persistent=active.cache.preview(modelActor.appearance,pose,base.width,base.height,prop)
             modelBehaviorBitmap=persistent;modelBehaviorPose=pose;modelBehaviorProp=prop
-            if(short!=null&&freshBehaviorTurn!=null&&freshBehaviorTurn==behavior["source_turn_id"]?.jsonPrimitive?.contentOrNull){
+            if(short!=null&&freshBehaviorTurn!=null&&freshBehaviorTurn==behavior["source_turn_id"]?.jsonPrimitive?.contentOrNull&&consumedBehaviorId!=behavior["id"]?.jsonPrimitive?.contentOrNull){
+                consumedBehaviorId=behavior["id"]?.jsonPrimitive?.contentOrNull
                 val transient=active.cache.preview(modelActor.appearance,short,base.width,base.height,prop)
                 modelBehaviorBitmap=transient;modelBehaviorPose=short
                 delay(3000)
@@ -605,7 +607,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     }
                         .testTag("rest_home_composer").semantics{testTagsAsResourceId=true})
                 Text("沿来源窗口正常模型调用；召回不会由人直接关闭周期。",style=MaterialTheme.typography.labelSmall)
-                Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit")}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
+                Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit"){acceptedTurn->freshBehaviorTurn=acceptedTurn}}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
                 if(busy)Text("正在沿来源窗口正常聊天；完成后显示已保存的回复。",style=MaterialTheme.typography.labelSmall)
                 if(foreground&&!journalFailed&&active!=null&&current?.layers?.any{it.plan.actor?.role=="model"}==true&&sourceId.isNotBlank()&&selectedModel.isNotBlank())
                     RestInteractionPanel(journalRepo,active.cache,sourceId,selectedModel,cid,room,busy,canHoldFlower=canHoldFlower,onHeldFlower={flowerIssue=null;flowerReceipt=it}){feedback=it}

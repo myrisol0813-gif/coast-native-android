@@ -479,15 +479,17 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
         val e=d.events.lastOrNull{event->
             event.actor=="model"&&event.kind=="behavior"&&event.cycle_id==d.activeId&&event.conversation_id==cid&&event.model==model&&event.room==room&&event.id !in d.frozenDeliveryIds&&
             (anchor==null||anchor.id in d.frozenDeliveryIds||event.seq>anchor.seq)&&d.counts.any{c->
-                c.rest&&c.cid==cid&&c.tid==event.source_turn_id&&c.uid==event.source_user_id&&c.model==model&&
-                history.turns.singleOrNull{it.id==c.tid}?.let{turn->
-                    val u=turn.user.variants.getOrNull(turn.user.active)
-                    val index=turn.user.active.toString()
-                    val reply=turn.assistant.variantsByUserVariant[index]?.getOrNull(turn.assistant.activeByUserVariant[index]?:0)
-                    u!=null&&u.id==c.uid&&!u.hidden&&reply!=null&&!reply.hidden&&reply.id in c.replyIds&&reply.modelId==model&&reply.finishReason in setOf("stop","length")
-                }==true
+                c.rest&&c.cid==cid&&c.tid==event.source_turn_id&&c.uid==event.source_user_id&&c.model==model
             }
         }?:return null
+        // Never fall back to an older completed action after the current
+        // one has been hidden or its active reply has been replaced.
+        val c=d.counts.single{it.rest&&it.cid==cid&&it.tid==e.source_turn_id&&it.uid==e.source_user_id&&it.model==model}
+        val turn=history.turns.singleOrNull{it.id==c.tid}?:return null
+        val u=turn.user.variants.getOrNull(turn.user.active)
+        val index=turn.user.active.toString()
+        val reply=turn.assistant.variantsByUserVariant[index]?.getOrNull(turn.assistant.activeByUserVariant[index]?:0)
+        if(!turn.turnType.isNullOrEmpty()||u==null||u.id!=c.uid||u.hidden||reply==null||reply.hidden||reply.id !in c.replyIds||reply.modelId!=model||reply.finishReason !in setOf("stop","length"))return null
         val body=behaviorBody(e.body)
         if(body["appearance_revision"]?.jsonPrimitive?.int!=saved.revision||body["appearance_id"]?.jsonPrimitive?.content!=saved.bindings["model"])return null
         return JsonObject(body+buildJsonObject{put("id",e.id);put("conversation_id",cid);put("model",model);put("cycle_id",d.activeId);put("room",room);put("source_turn_id",e.source_turn_id)})

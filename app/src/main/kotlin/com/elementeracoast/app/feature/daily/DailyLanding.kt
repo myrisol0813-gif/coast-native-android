@@ -80,7 +80,7 @@ fun DailyLanding(
     onRefreshCoast: () -> Unit,
     onBackToChat: () -> Unit,
     onOpenSource: (ChatSearchHit) -> Unit,
-    restSourceId:String="",restSourceTitle:String="",onRestHomeSend:(String,String,String,String)->Unit={_,_,_,_->},restBusy:Boolean=false,
+    restSourceId:String="",restSourceTitle:String="",onRestHomeSend:(String,String,String,String,(String)->Unit)->Unit={_,_,_,_,_->},restBusy:Boolean=false,
     onActionLogged: (String, String, String) -> Unit,
     onSnackbar: (String) -> Unit,
     openRestHome:Boolean=false,

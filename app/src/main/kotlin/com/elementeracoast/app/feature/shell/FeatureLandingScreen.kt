@@ -34,7 +34,7 @@ internal fun FeatureLandingScreen(
     messages: List<ChatMessage>,
     onBackToChat: () -> Unit,
     onOpenSearchHit: (ChatSearchHit) -> Unit,
-    onRestHomeSend:(String,String,String,String)->Unit={_,_,_,_->},
+    onRestHomeSend:(String,String,String,String,(String)->Unit)->Unit={_,_,_,_,_->},
     openRestHome:Boolean=false,
     onRestHomeOpened:()->Unit={},
     onRestHomeVisible:(Boolean)->Unit={},

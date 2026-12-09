@@ -41,6 +41,54 @@ class RestJournalCrossArchiveTest {
         val cfg=restored.getValue("settings").jsonObject
         for(k in listOf("rest_enabled","excerpt_enabled","rest_history","excerpt_history"))assertEquals(k,JsonPrimitive(false),cfg[k])
     }
+    @Test fun actualWebBehaviorZipFreezesOriginalAuthority(){
+        val meta=Json.parseToJsonElement(resource("r78/web-behavior-provenance.json")).jsonObject
+        assertEquals("84db1a00d12259e514c97115373441aa49919838",meta.getValue("commit").jsonPrimitive.content)
+        assertEquals(148585208935L,meta.getValue("job").jsonPrimitive.long)
+        val bytes=GZIPInputStream(Base64.getDecoder().decode(resource("r78/web-behavior.zip.gz.b64").trim()).inputStream()).use{it.readBytes()}
+        assertEquals(8031,bytes.size)
+        assertEquals(meta.getValue("sha256").jsonPrimitive.content,MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)})
+        val dir=Files.createTempDirectory("r78-web-behavior").toFile()
+        try{
+            val zip=File(dir,"original.zip");zip.writeBytes(bytes)
+            val stage=ArchiveV2Stage(dir,"stage");val manifest=ArchiveV2ZipReader.stage(zip,stage)
+            assertEquals("backend",manifest.workspace)
+            val expected=requireNotNull(ArchiveV2Journal.read(manifest,stage))
+            val e=expected.getValue("events").jsonArray.single().jsonObject
+            assertEquals(JsonPrimitive("behavior"),e["kind"])
+            val body=LocalRestJournal.behaviorBody(e.getValue("body").jsonPrimitive.content)
+            assertEquals(JsonPrimitive("sit"),body["pose"]);assertEquals(JsonPrimitive("book"),body["prop"]);assertEquals(JsonPrimitive("cheer"),body["short"])
+            val target=MemoryLocalPersistence();val modules=setOf("rest_journal")
+            ArchiveV2Local.restore(manifest,stage,modules,app,target,false)
+            assertNull(LocalRestJournal(target).archive())
+            ArchiveV2Local.restore(manifest,stage,modules,app,target,true)
+            compareJournal(expected,requireNotNull(LocalRestJournal(target).archive()))
+            assertEquals(0,ArchiveV2Local.restore(manifest,stage,modules,app,target,true).counts.getValue("rest_journal").ready)
+            // This ZIP intentionally carries only the journal. Install a
+            // synthetic matching owner source and appearance to test that
+            // even the exact identity cannot reactivate imported actions.
+            val cid=e.getValue("conversation_id").jsonPrimitive.content;val model=e.getValue("model").jsonPrimitive.content
+            val cycle=e.getValue("cycle_id").jsonPrimitive.content
+            val tid=e.getValue("source_turn_id").jsonPrimitive.content;val uid=e.getValue("source_user_id").jsonPrimitive.content
+            val count=expected.getValue("turns").jsonArray.map{it.jsonObject}.single{it["turn_id"]==JsonPrimitive(tid)}
+            val replyId=Json.parseToJsonElement(count.getValue("reply_ids_json").jsonPrimitive.content).jsonArray.single().jsonPrimitive.content
+            val cache=RemoteCacheStore(target,strictReads=true)
+            cache.putConversations(listOf(RemoteConversation(cid,"Synthetic matching owner source")))
+            cache.putHistory(cid,RemoteHistory(conversationId=cid,turns=listOf(RemoteTurn(tid,user=RemoteUserBranch(variants=listOf(RemoteVariant(uid,"Synthetic matching user"))),assistant=RemoteAssistantBranches(variantsByUserVariant=mapOf("0" to listOf(RemoteVariant(replyId,"Synthetic matching reply",modelId=model,finishReason="stop",generationSource="chat"))))))))
+            val master=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->resource("rest-home/masters/"+path)}
+            val c=master.catalog;val contract=com.elementeracoast.app.core.model.RestHomeContract
+            val wolf=contract.Appearance(body.getValue("appearance_id").jsonPrimitive.content,"Synthetic wolf","wolf",c.version,c.bodies.getValue("wolf").palettes.first())
+            val cat=contract.Appearance("r78-human","Synthetic cat","cat",c.version,c.bodies.getValue("cat").palettes.first())
+            val household=contract.initial(c,wolf,cat).copy(revision=body.getValue("appearance_revision").jsonPrimitive.int)
+            target.put(com.elementeracoast.app.feature.daily.resthome.RestHomeHouseholds.KEY,contract.encode(c,household))
+            val journal=LocalRestJournal(target,master)
+            journal.saveSettings(1,LocalRestJournal.Settings(rest_enabled=true))
+            assertEquals(JsonNull,journal.settings(cid,model,"living")["model_behavior"])
+            val frozen=journal.events(cid,cycle,model).getValue("items").jsonArray.single().jsonObject
+            assertEquals(JsonPrimitive(true),frozen["action_frozen"])
+            assertEquals(e["id"],frozen["id"]);assertEquals(e["body"],frozen["body"])
+        }finally{dir.deleteRecursively()}
+    }
     @Test fun actualWebLargeZipWithEvidenceRestoresAtomically()=verifyLarge("web-large",false)
     @Test fun actualWebLargeZipWithVisibleAndHiddenExcerptEvidence()=verifyLarge("web-large-visible",true)
     private fun verifyLarge(label:String,visibleEvidence:Boolean){

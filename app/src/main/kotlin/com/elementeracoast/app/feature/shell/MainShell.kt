@@ -101,7 +101,7 @@ fun MainShell(
     onComposerDraftChange: (String) -> Unit,
     onSend: (String) -> Unit,
     onSendWithInput:(String, (()->Int?)?)->Unit={text,_->onSend(text)},
-    onRestHomeSend:(String,String,String,String)->Unit={_,_,_,_->},
+    onRestHomeSend:(String,String,String,String,(String)->Unit)->Unit={_,_,_,_,_->},
     onSendImage: (String) -> Unit = {},
     onExportRecovery: suspend (String, suspend (String)->Unit)->Unit = {_,_->},
     onResumeRecovery: (String)->Unit = {},
