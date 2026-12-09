@@ -1803,7 +1803,7 @@ class RestHomeWardrobeDeviceTest {
                     val parts=mutableListOf<String>()
                     fun visit(x:android.view.accessibility.AccessibilityNodeInfo?){
                         if(x==null)return
-                        if(x.isVisibleToUser){val b=android.graphics.Rect().also(x::getBoundsInScreen);parts.add(x.viewIdResourceName.orEmpty()+":"+x.text.orEmpty()+":"+b.flattenToString())}
+                        if(x.isVisibleToUser){val b=android.graphics.Rect().also(x::getBoundsInScreen);parts.add(x.viewIdResourceName.orEmpty()+":"+x.text?.toString().orEmpty()+":"+b.flattenToString())}
                         for(i in 0 until x.childCount)visit(x.getChild(i))
                     }
                     visit(n);return parts.joinToString("|")
