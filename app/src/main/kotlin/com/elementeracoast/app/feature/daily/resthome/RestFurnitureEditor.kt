@@ -8,6 +8,12 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.Color
@@ -25,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
 @Composable
-internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,rows:List<RestHomeContract.Instance>,selected:String?,onMove:(String,Double,Double)->Unit,onSelect:(String)->Unit){
+internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,aspect:Float,rows:List<RestHomeContract.Instance>,selected:String?,onMove:(String,Double,Double)->Unit,onSelect:(String)->Unit){
     var width by remember{mutableIntStateOf(0)}
     var frame by remember{mutableStateOf<RestHomeRenderCache.Frame?>(null)}
     var failure by remember{mutableStateOf(false)}
@@ -38,7 +44,7 @@ internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,rows:List<Res
     var dx by remember{mutableDoubleStateOf(0.0)};var dy by remember{mutableDoubleStateOf(0.0)}
     val p=remember{android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)}
     if(failure)Text("家具原画无法绘制；未替换素材。")
-    Canvas(Modifier.fillMaxWidth().aspectRatio(1.05f).onSizeChanged{width=it.width}.pointerInput(frame){
+    Canvas(Modifier.fillMaxWidth().aspectRatio(aspect).onSizeChanged{width=it.width}.pointerInput(frame){
         detectTapGestures{tap->val fr=frame?:return@detectTapGestures
             val x=tap.x/size.width*fr.plan.width;val y=tap.y/size.height*fr.plan.height
             fr.layers.asReversed().map{it.plan}.firstOrNull{it.assetId!=null&&x>=it.x&&x<=it.x+it.width&&y>=it.y&&y<=it.y+it.height}?.let{onSelect(it.id)}
@@ -56,7 +62,7 @@ internal fun FurnitureCanvas(cache:RestHomeRenderCache,room:String,rows:List<Res
         fr.layers.firstOrNull{it.plan.id==selected}?.plan?.let{a->drawRect(Color(0xFFB69B65),androidx.compose.ui.geometry.Offset((a.x*sx).toFloat(),(a.y*sy).toFloat()),androidx.compose.ui.geometry.Size((a.width*sx).toFloat(),(a.height*sy).toFloat()),style=androidx.compose.ui.graphics.drawscope.Stroke(2f))}
     }
 }
-@OptIn(ExperimentalMaterial3Api::class,androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class,androidx.compose.foundation.layout.ExperimentalLayoutApi::class,ExperimentalComposeUiApi::class)
 @Composable
 internal fun RestFurnitureEditor(art:RestHomeArtwork,cache:RestHomeRenderCache,repo:RestFurnitureRepository,room:String,receipt:RestFurnitureRepository.Receipt,onClose:()->Unit){
     var value by remember{mutableStateOf(receipt.layout?:RestFurniture.Layout(room,1,art.loaded.layouts.getValue(room)))}
@@ -71,16 +77,20 @@ internal fun RestFurnitureEditor(art:RestHomeArtwork,cache:RestHomeRenderCache,r
     fun change(rows:List<RestHomeContract.Instance>){if(busy)return;try{val next=RestFurniture.validate(art.catalog,value.copy(instances=rows));undo=(undo+value).takeLast(64);value=next}catch(e:Exception){message=e.message?:"布置无效"}}
     val current=value.instances.firstOrNull{it.id==selected}
     fun patch(fn:(RestHomeContract.Instance)->RestHomeContract.Instance){change(value.instances.map{if(it.id==selected)fn(it)else it})}
-    Column(Modifier.fillMaxSize().padding(10.dp)){
-        FurnitureCanvas(cache,room,value.instances,selected,onMove={id,dx,dy->change(value.instances.map{if(it.id==id)it.copy(x=it.x+dx,y=it.y+dy)else it})}){selected=it}
+    val optionsScroll=rememberScrollState()
+    val dimensions=art.catalog.rooms.getValue(room)
+    Column(Modifier.fillMaxSize().padding(10.dp).semantics{testTagsAsResourceId=true}){
+        FurnitureCanvas(cache,room,(dimensions.width/dimensions.height).toFloat(),value.instances,selected,onMove={id,dx,dy->change(value.instances.map{if(it.id==id)it.copy(x=it.x+dx,y=it.y+dy)else it})}){selected=it}
         Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-            Button(enabled=!busy,onClick={busy=true;scope.launch{try{repo.save(receipt.revision,value);onClose()}catch(e:CancellationException){throw e}catch(e:Exception){message=e.message?:"保存未确认"}finally{busy=false}}}){Text("保存")}
-            TextButton(enabled=!busy,onClick=onClose){Text("取消")}
-            TextButton(enabled=undo.isNotEmpty()&&!busy,onClick={value=undo.last();undo=undo.dropLast(1)}){Text("撤销")}
+            Button(modifier=Modifier.testTag("rest_furniture_save"),enabled=!busy,onClick={busy=true;scope.launch{try{repo.save(receipt.revision,value);onClose()}catch(e:CancellationException){throw e}catch(e:Exception){message=e.message?:"保存未确认"}finally{busy=false}}}){Text("保存")}
+            TextButton(modifier=Modifier.testTag("rest_furniture_cancel"),enabled=!busy,onClick=onClose){Text("取消")}
+            TextButton(modifier=Modifier.testTag("rest_furniture_undo"),enabled=undo.isNotEmpty()&&!busy,onClick={value=undo.last();undo=undo.dropLast(1)}){Text("撤销")}
             TextButton(enabled=!busy,onClick={confirm="reset"}){Text("恢复默认")}
         }
         Text(message,style=MaterialTheme.typography.labelSmall)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        Column(Modifier.weight(1f).testTag("rest_furniture_options").semantics{
+            contentDescription="家具编辑选项";stateDescription="scroll="+optionsScroll.value+";max="+optionsScroll.maxValue+";moving="+optionsScroll.isScrollInProgress+";revision="+value.revision
+        }.verticalScroll(optionsScroll),verticalArrangement=Arrangement.spacedBy(4.dp)){
             TextButton(onClick={library=true}){Text("添置家具 · 55 件母版")}
             DropdownMenu(expanded=library,onDismissRequest={library=false}){
                 art.catalog.furniture.forEach{(id,a)->DropdownMenuItem(text={Text(a.name.ifBlank{id})},onClick={
@@ -119,13 +129,13 @@ internal fun RestFurnitureEditor(art:RestHomeArtwork,cache:RestHomeRenderCache,r
                 }
                 for((k,slot) in art.catalog.furniture.getValue(current.assetId).colorSlots){
                     var c by remember(current.id,k,current.colors[k]){mutableStateOf(current.colors[k]?:slot.getValue("base"))}
-                    Row{OutlinedTextField(c,{c=it},label={Text(k)},singleLine=true,modifier=Modifier.weight(1f));TextButton(onClick={patch{it.copy(colors=it.colors+(k to c))}}){Text("应用")}}
+                    Row{OutlinedTextField(c,{c=it},label={Text(k)},singleLine=true,modifier=Modifier.weight(1f).testTag("rest_furniture_color_"+k));TextButton(modifier=Modifier.testTag("rest_furniture_apply_"+k),onClick={patch{it.copy(colors=it.colors+(k to c))}}){Text("应用")}}
                 }
                 if(current.colors.isNotEmpty())TextButton(onClick={patch{it.copy(colors=emptyMap())}}){Text("恢复原色")}
                 Text("家具功能关联")
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     FilterChip(selected=current.association==null,onClick={patch{it.copy(association=null,targetId=null)}},label={Text("不关联")})
-                    for((k,label) in RestFurniture.associations)FilterChip(selected=current.association==k,onClick={patch{it.copy(association=k,targetId=if(it.association==k)it.targetId else null)}},label={Text(label)})
+                    for((k,label) in RestFurniture.associations)FilterChip(modifier=Modifier.testTag("rest_furniture_association_"+k),selected=current.association==k,onClick={patch{it.copy(association=k,targetId=if(it.association==k)it.targetId else null)}},label={Text(label)})
                 }
                 if(current.association in setOf("library","vault")){
                     val kind=requireNotNull(current.association)

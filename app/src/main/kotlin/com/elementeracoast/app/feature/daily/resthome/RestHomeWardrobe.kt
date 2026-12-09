@@ -126,7 +126,7 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                     FilterChip(selected=panel==id,enabled=!saving,onClick={panel=id;colorSlot=null},
                         label={Text(title)},modifier=Modifier.weight(1f))
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("rest_wardrobe_options").semantics{contentDescription="衣帽间选项";testTagsAsResourceId=true;stateDescription="panel="+panel+";selected="+(if(doc.bindings[role]==selected)"bound" else "unbound")+";role="+role+";count="+doc.appearances.size+";first="+optionList.firstVisibleItemIndex+";offset="+optionList.firstVisibleItemScrollOffset+";last="+(optionList.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)+";total="+optionList.layoutInfo.totalItemsCount},state=optionList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("rest_wardrobe_options").semantics{contentDescription="衣帽间选项";testTagsAsResourceId=true;stateDescription="panel="+panel+";selected="+(if(doc.bindings[role]==selected)"bound" else "unbound")+";role="+role+";count="+doc.appearances.size+";first="+optionList.firstVisibleItemIndex+";offset="+optionList.firstVisibleItemScrollOffset+";last="+(optionList.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)+";total="+optionList.layoutInfo.totalItemsCount+";scrolling="+optionList.isScrollInProgress},state=optionList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
                 item(key="library-name"){
                     OutlinedTextField(value=nameDraft,onValueChange={
                         if(it.length<=120){nameDraft=it;if(it.isNotBlank())update(a.copy(name=it))}
@@ -262,6 +262,7 @@ private fun WardrobePreview(cache:RestHomeRenderCache,a:Home.Appearance,pose:Str
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun WardrobeChoice(title:String,options:List<Pair<String,String>>,selected:String,enabled:Boolean,tag:String?=null,onSelect:(String)->Unit){
     var expanded by remember{mutableStateOf(false)}
@@ -270,7 +271,7 @@ private fun WardrobeChoice(title:String,options:List<Pair<String,String>>,select
             Text(title+"："+(options.firstOrNull{it.first==selected}?.second?:selected))
         }
         DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
-            for((id,label) in options)DropdownMenuItem(text={Text(label)},onClick={expanded=false;onSelect(id)})
+            for((id,label) in options)DropdownMenuItem(text={Text(label)},modifier=if(tag==null)Modifier else Modifier.testTag(tag+"_choice_"+id).semantics{testTagsAsResourceId=true},onClick={expanded=false;onSelect(id)})
         }
     }
 }

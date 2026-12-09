@@ -221,7 +221,7 @@ private fun PortraitScreen(
             stateDescription="page="+(if(versionedCandidates)"self_portrait" else "user_portrait")+";load="+loadState+
                 ";revision="+document.revision+";history="+document.revisions.size+";evidence="+document.revisions.sumOf{it.evidenceNoteIds.size}+
                 ";first="+listState.firstVisibleItemIndex+";offset="+listState.firstVisibleItemScrollOffset+
-                ";last="+(listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)+";total="+listState.layoutInfo.totalItemsCount
+                ";last="+(listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)+";total="+listState.layoutInfo.totalItemsCount+";scrolling="+listState.isScrollInProgress
         },
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)

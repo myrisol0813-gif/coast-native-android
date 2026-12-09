@@ -11,7 +11,7 @@ jobs:
   journal:
     # R60/R62/R63 targeted device navigation, layout, measurement and master
     # metadata reuse. The earlier journal/archive suite is unchanged. Other pushes run it.
-    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' && github.event.before != 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0'
+    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' && github.event.before != 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -130,7 +130,7 @@ jobs:
           fi
           echo WARDROBE_MAIN_AND_ANDROIDTEST_KOTLIN_OK
       - name: Verify canonical master metadata reuse and rejection
-        if: github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0'
+        if: github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1'
         shell: bash
         run: |
           set -euo pipefail
@@ -167,7 +167,7 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: false
-          script: bash scripts/ci/run-rest-home-device.sh ${{ github.event.before == '8b39afa1dab54168f352a3979bef874f06b22ce0' && '--r64' || (github.event.before == 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && '--r63' || ((github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' || github.event.before == 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc') && '--r60' || '')) }}
+          script: bash scripts/ci/run-rest-home-device.sh ${{ github.event.before == 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' && '--r66' || (github.event.before == '8b39afa1dab54168f352a3979bef874f06b22ce0' && '--r64' || (github.event.before == 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && '--r63' || ((github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' || github.event.before == 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc') && '--r60' || ''))) }}
 
       - name: Remove runner-only binaries and logs
         if: always()
@@ -231,27 +231,7 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: false
-          script: |
-            set -eu
-            test "${GITHUB_ACTIONS:-}" = true
-            test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
-            adb shell svc wifi disable
-            adb shell svc data disable
-            adb shell wm size 720x1280
-            adb shell wm density 320
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            log="$RUNNER_TEMP/original-art-device.log"
-            rc=0
-            adb shell am instrument -w -r -e class com.elementeracoast.app.feature.daily.resthome.ProductRestHomeDeviceTest com.elementeracoast.app.resthomevalidation.test/androidx.test.runner.AndroidJUnitRunner >"$log" 2>&1 || rc=$?
-            grep -E '^PRODUCT_REST_HOME_(SAVED_LOCAL|ENTRY |ROUTE |ROUTE_LIFECYCLE_OK|RETURN |LAYER |FILTER |PERF |THREE_ROOMS_OK|TRACE |OBSERVE |NATIVE_PROBE )|^R65_NATIVE_ROOM_BACKGROUND_RESUME_OK|^INSTRUMENTATION_STATUS: coast_(checkpoint|scroll|navigation|ui_tree)=' "$log" | cut -c1-8100 | head -n 300 || true
-            if [ "$rc" != 0 ] || ! grep -Fq 'OK (1 test)' "$log" || grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$log"; then
-              grep -E 'AssertionError|state_missing:|control_missing:|Exception|FAILURES!!!|INSTRUMENTATION_FAILED' "$log" | head -n 30 || true
-              exit 1
-            fi
-            grep -F 'PRODUCT_REST_HOME_THREE_ROOMS_OK' "$log"
-            grep -F 'R65_NATIVE_ROOM_BACKGROUND_RESUME_OK' "$log"
-            grep -F 'PRODUCT_REST_HOME_ROUTE_LIFECYCLE_OK' "$log"
+          script: bash scripts/ci/run-rest-home-original-art.sh
       - name: Remove runner-only test files
         if: always()
         run: |
