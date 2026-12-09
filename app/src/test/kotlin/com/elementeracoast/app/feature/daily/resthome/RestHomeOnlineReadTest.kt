@@ -93,7 +93,7 @@ class RestHomeOnlineReadTest {
                     }
                     request.method=="POST"&&request.path=="/api/chat"->{
                         posts++;requests.add(raw)
-                        MockResponse().setHeader("Content-Type","text/event-stream").setBody("event: delta\\ndata: {\"content\":\"fixture reply\"}\\n\\nevent: done\\ndata: {\"finish_reason\":\"stop\"}\\n\\n")
+                        MockResponse().setHeader("Content-Type","text/event-stream").setBody("event: delta\ndata: {\"content\":\"fixture reply\"}\n\nevent: done\ndata: {\"finish_reason\":\"stop\"}\n\n")
                     }
                     else->MockResponse().setResponseCode(400)
                 }
