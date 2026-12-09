@@ -58,10 +58,10 @@ internal object NativeRaster {
         return Rendered(bitmap,"resvg-0.50.0",prior+Timings(serialize=t1-t0,jni=t2-t1,decode=t3-t2,
             validate=phases[0],fonts=phases[1],parse=phases[2],raster=phases[3],encode=phases[4]))
     }
-    fun drawDetailed(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Rendered{
+    fun drawDetailed(source:String,part:String,width:Int,height:Int,filters:Boolean=true,motionMillis:Int?=null):Rendered{
         val start=SystemClock.elapsedRealtimeNanos()
         val measure=PrepareMeasure()
-        val doc=checkedDocument(source,part,width,height,filters,measure)
+        val doc=if(motionMillis==null)checkedDocument(source,part,width,height,filters,measure)else prepareDocument(source,part,width,height,filters,measure,motionMillis)
         val prepared=SystemClock.elapsedRealtimeNanos()
         val primitive=StaticCircleScene.read(doc,width,height)
         return if(primitive!=null){
@@ -135,7 +135,7 @@ internal object NativeRaster {
     fun prepare(source:String,part:String,width:Int,height:Int,filters:Boolean=true):String =
         serializeSvg(prepareDocument(source,part,width,height,filters))
 
-    private fun prepareDocument(source:String,part:String,width:Int,height:Int,filters:Boolean,measure:PrepareMeasure=PrepareMeasure()):Document {
+    private fun prepareDocument(source:String,part:String,width:Int,height:Int,filters:Boolean,measure:PrepareMeasure=PrepareMeasure(),motionMillis:Int?=null):Document {
         val validationStart=SystemClock.elapsedRealtimeNanos()
         require(source.length<=512000&&width in 1..2048&&height in 1..2048)
         require(!Regex("<!DOCTYPE|<!ENTITY|@import",RegexOption.IGNORE_CASE).containsMatchIn(source))
@@ -172,7 +172,8 @@ internal object NativeRaster {
         val sheet=all.filter{it.localName=="style"}
         // Cascade order is independent of the matched element. Sort once,
         // then preserve the exact same ordered subset and DOM traversal.
-        val css=rules(sheet.joinToString("\n"){it.textContent}).sortedWith(cascadeOrder)
+        val masterCss=sheet.joinToString("\n"){it.textContent}
+        val css=rules(masterCss).sortedWith(cascadeOrder)
         measure.selectors=css.size.toLong()
         measure.selectorParts=css.sumOf{it.selector.partCount}.toLong()
         sheet.forEach{it.parentNode.removeChild(it)}
@@ -192,7 +193,8 @@ internal object NativeRaster {
             val applyStart=SystemClock.elapsedRealtimeNanos()
             static.putAll(declarations(e.getAttribute("style")).filterKeys{!it.startsWith("--")})
             for(i in 0 until e.attributes.length){val a=e.attributes.item(i);if("var(" in a.nodeValue)a.nodeValue=resolve(a.nodeValue)}
-            val motion=static["transform"]?.removeSuffix("!important")?.trim()
+            val baseTransform=static["transform"]?.removeSuffix("!important")?.trim()
+            val motion=if(motionMillis!=null&&e.getAttribute("id")=="pet")RestHomeMasterMotion.sample(masterCss,static["animation"],baseTransform,motionMillis)?:baseTransform else baseTransform
             if(motion!=null){
                 require(static["transform-box"]!="fill-box"){"active fill-box transform not supported"}
                 e.setAttribute("transform",transform(motion,static["transform-origin"].orEmpty()))

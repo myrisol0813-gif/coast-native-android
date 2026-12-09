@@ -42,15 +42,20 @@ internal object OfflineV2HtmlArchive {
             val manifest=ArchiveV2ZipReader.stage(source,stage)
             val objects=manifest.objects.associateBy { it.objectSha256 }
             val warnings=mutableListOf<String>()
-            val files=manifest.records.mapIndexed { i,r->
+            // A journal group has one readable root. Verify and reconstruct
+            // its exact ordered shards with the same reader as restoration.
+            val journal=ArchiveV2Journal.read(manifest,stage)
+            val files=manifest.records.mapIndexedNotNull { i,r->
+                if(r.module=="rest_journal"&&r.id!=ArchiveV2Journal.ID)return@mapIndexedNotNull null
                 val d=objects.getValue(r.recordObject)
                 val record=Json.parseToJsonElement(stage.verify(d,d.size).readText()).jsonObject
-                val data=record.getValue("data").jsonObject
+                val data=if(r.module=="rest_journal")requireNotNull(journal)else record.getValue("data").jsonObject
                 // Keep only indices and small metadata in memory; full text is read
                 // from staged records again when generating individual pages.
                 Item(r,record.getValue("kind").jsonPrimitive.content,JsonObject(data.filterKeys { it !in setOf("history","history_json","body","dream_tide") }),i+1)
             }
             fun full(item:Item):JsonObject {
+                if(item.row.module=="rest_journal")return requireNotNull(journal)
                 val d=objects.getValue(item.row.recordObject)
                 return Json.parseToJsonElement(stage.verify(d,d.size).readText()).jsonObject.getValue("data").jsonObject
             }

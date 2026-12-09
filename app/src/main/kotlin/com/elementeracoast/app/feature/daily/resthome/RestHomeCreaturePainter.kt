@@ -68,7 +68,7 @@ internal object RestHomeCreaturePainter {
         require(Regex("""scale\(\s*[0-9.]+\s*,\s*[0-9.]+\s*\)""").matches(transform)){"unsupported master sit keyframe"}
         pet.setAttribute("style",pet.getAttribute("style").trimEnd(';')+";transform:"+transform)
     }
-    fun paint(raw:String,body:JsonObject,def:JsonObject,accessories:JsonObject,a:RestHomeContract.Appearance,action:String,prop:JsonObject?=null,mount:JsonObject?=null,propSource:String?=null):String{
+    fun paint(raw:String,body:JsonObject,def:JsonObject,accessories:JsonObject,a:RestHomeContract.Appearance,action:String,prop:JsonObject?=null,mount:JsonObject?=null,propSource:String?=null,motionMillis:Int?=null):String{
         require(body.str("id")==a.bodyId&&action in setOf("idle","cling","cheer","sad","sit","sleep"))
         if(a.badge!="none")throw RestHomeBadgeUnavailable()
         val doc=parse(raw);val svg=doc.documentElement;require(svg.localName=="svg"&&svg.namespaceURI==NS)
@@ -98,7 +98,11 @@ internal object RestHomeCreaturePainter {
             if(!a.horn)byId("face")?.let{f->(0 until f.childNodes.length).mapNotNull{f.childNodes.item(it) as? Element}.firstOrNull()?.setAttribute("display","none")}
             byId("giftAnchor")?.setAttribute("display",if(action=="sleep")"none" else "inline")
             if(action!="sleep"){
-                val (x,y)=when(action){"cheer"->0.0 to -6.0;"sad"->4.0 to 17.0;"sit"->2.0 to 10.0;else->0.0 to 0.0}
+                val (baseX,baseY)=when(action){"cheer"->0.0 to -6.0;"sad"->4.0 to 17.0;"sit"->2.0 to 10.0;else->0.0 to 0.0}
+                // Same approved workshop tail phase/amplitudes as Web creature-paint.
+                val (ax,ay,speed)=when(action){"idle"->Triple(2.0,3.0,1.0);"cling"->Triple(5.0,7.0,2.0);"cheer"->Triple(4.0,5.0,5.0);"sad"->Triple(0.0,2.0,1.0);else->Triple(0.0,0.0,1.0)}
+                val wave=motionMillis?.let{kotlin.math.sin(it/1000.0*.055*60*speed)}?:0.0
+                val x=baseX+ax*wave;val y=baseY+ay*wave
                 byId("bodyShape")?.setAttribute("d","M160 43C106.75 43 89 78 89 113C89 139 103 151 123 154C114 171 115 194 136 210C161 229 207 220 230 196C${245+x} 181 ${251+x} ${161+y} ${244+x} ${157+y}Q${240+x} ${154+y} ${235+x*.65} ${165+y*.7}C${223+x*.45} ${190+y*.18} 188 188 197 154C217 151 231 139 231 113C231 78 213.25 43 160 43Z")
                 byId("bellyShape")?.setAttribute("d","M126 146Q160 153 188 146C178 177 186 198 213 197C${231+.3*x} ${196+.18*y} ${243.656+.48*x} ${181.576+.65*y} ${246.416+.6768*x} ${168.136+.896*y}C${244.76+.64*x} ${176.2+.64*y} ${239+.4*x} 187 230 196C207 220 161 229 136 210C115 194 114 171 123 154Z")
                 byId("giftAnchor")?.setAttribute("transform","translate(${244+x} ${157+y})")
@@ -157,7 +161,7 @@ internal object RestHomeCreaturePainter {
             val g=group(doc,parent,null,mapOf("data-audit-mount" to "prop","transform" to "translate(${xy[0]} ${xy[1]}) scale(${mount.num("scale")}) translate(${-grip[0]} ${-grip[1]})"))
             for(child in (0 until root.childNodes.length).mapNotNull{root.childNodes.item(it) as? Element})g.appendChild(doc.importNode(child,true))
         }
-        if(action=="sit")freezeSittingPose(svg,requireNotNull(byId("pet")))
+        if(action=="sit"&&motionMillis==null)freezeSittingPose(svg,requireNotNull(byId("pet")))
         // All other motion is frozen by NativeRaster; the sitting silhouette
         // retains the representative authored keyframe.
         return StringWriter().also{TransformerFactory.newInstance().newTransformer().transform(DOMSource(doc),StreamResult(it))}.toString()

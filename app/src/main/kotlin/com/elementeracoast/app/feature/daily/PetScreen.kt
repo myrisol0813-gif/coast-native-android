@@ -310,6 +310,8 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     var modelBehaviorPose by remember(current,behavior,foreground,editing){mutableStateOf<String?>(null)}
     var modelBehaviorProp by remember(current,behavior,foreground,editing){mutableStateOf<String?>(null)}
     var behaviorIssue by remember(current,behavior,foreground,editing){mutableStateOf(false)}
+    var shortMotion by remember(current,behavior,foreground,editing){mutableStateOf("none")}
+    var motionFrame by remember(current,behavior,foreground,editing){mutableIntStateOf(0)}
     // Short presentation is consumed only from a freshly completed, matching
     // room send. Reopening, switching rooms or recovering archives starts at
     // the confirmed persistent state, never at the short action.
@@ -324,11 +326,27 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             modelBehaviorBitmap=persistent;modelBehaviorPose=pose;modelBehaviorProp=prop
             if(short!=null&&freshBehaviorTurn!=null&&freshBehaviorTurn==behavior["source_turn_id"]?.jsonPrimitive?.contentOrNull&&consumedBehaviorId!=behavior["id"]?.jsonPrimitive?.contentOrNull){
                 consumedBehaviorId=behavior["id"]?.jsonPrimitive?.contentOrNull
-                val transient=active.cache.preview(modelActor.appearance,short,base.width,base.height,prop)
-                modelBehaviorBitmap=transient;modelBehaviorPose=short
-                delay(3000)
-                modelBehaviorBitmap=persistent;modelBehaviorPose=pose
-                freshBehaviorTurn=null
+                val reduced=!android.animation.ValueAnimator.areAnimatorsEnabled()
+                val transient=active.cache.preview(modelActor.appearance,short,base.width,base.height,prop,if(reduced)null else 0)
+                modelBehaviorBitmap=transient;modelBehaviorPose=short;shortMotion=if(reduced)"reduced" else "master";motionFrame=1
+                try{
+                    if(reduced)delay(3000)else{
+                        val start=SystemClock.elapsedRealtime()
+                        var sample=0
+                        while(SystemClock.elapsedRealtime()-start<3000){
+                            val next=(((SystemClock.elapsedRealtime()-start)/125+1)*125).toInt()
+                            if(next>=3000)break
+                            delay((start+next-SystemClock.elapsedRealtime()).coerceAtLeast(1))
+                            if(!android.animation.ValueAnimator.areAnimatorsEnabled())break
+                            if(next>sample){
+                                val frame=active.cache.preview(modelActor.appearance,short,base.width,base.height,prop,next)
+                                if(SystemClock.elapsedRealtime()-start>=3000)break
+                                modelBehaviorBitmap=frame;motionFrame++;sample=next
+                            }
+                        }
+                        delay((start+3000-SystemClock.elapsedRealtime()).coerceAtLeast(0))
+                    }
+                }finally{modelBehaviorBitmap=persistent;modelBehaviorPose=pose;shortMotion="none";motionFrame=0;freshBehaviorTurn=null}
             }
         }catch(e:CancellationException){throw e}catch(_:Exception){behaviorIssue=true;freshBehaviorTurn=null}
     }
@@ -420,7 +438,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                         ";primitiveUs="+current.timings.primitive/1000+";serializeUs="+current.timings.serialize/1000+
                         ";jniUs="+current.timings.jni/1000+";decodeUs="+current.timings.decode/1000+
                         ";nativeParseUs="+current.timings.parse/1000+";nativeRasterUs="+current.timings.raster/1000+
-                        ";nativeEncodeUs="+current.timings.encode/1000+";heldFlower="+(if(heldFlower!=null)"flower" else "none")+";behaviorPose="+(modelBehaviorPose?:"none")+";behaviorProp="+(modelBehaviorProp?:"none")+
+                        ";nativeEncodeUs="+current.timings.encode/1000+";heldFlower="+(if(heldFlower!=null)"flower" else "none")+";behaviorPose="+(modelBehaviorPose?:"none")+";behaviorProp="+(modelBehaviorProp?:"none")+";shortMotion="+shortMotion+";motionFrame="+motionFrame+
                         current.layers.mapNotNull{layer->layer.plan.actor?.let{actor->";"+actor.role+"="+layer.plan.instanceId+"/"+actor.anchorId}}.joinToString("")
                 }){
                     val sx=size.width/current.plan.width;val sy=size.height/current.plan.height
@@ -607,7 +625,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     }
                         .testTag("rest_home_composer").semantics{testTagsAsResourceId=true})
                 Text("沿来源窗口正常模型调用；召回不会由人直接关闭周期。",style=MaterialTheme.typography.labelSmall)
-                Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit"){acceptedTurn->freshBehaviorTurn=acceptedTurn}}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
+                Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit"){acceptedTurn->freshBehaviorTurn=acceptedTurn}},modifier=Modifier.testTag("rest_home_send").semantics{testTagsAsResourceId=true}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
                 if(busy)Text("正在沿来源窗口正常聊天；完成后显示已保存的回复。",style=MaterialTheme.typography.labelSmall)
                 if(foreground&&!journalFailed&&active!=null&&current?.layers?.any{it.plan.actor?.role=="model"}==true&&sourceId.isNotBlank()&&selectedModel.isNotBlank())
                     RestInteractionPanel(journalRepo,active.cache,sourceId,selectedModel,cid,room,busy,canHoldFlower=canHoldFlower,onHeldFlower={flowerIssue=null;flowerReceipt=it}){feedback=it}

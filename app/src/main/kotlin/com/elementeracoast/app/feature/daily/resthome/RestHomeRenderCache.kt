@@ -19,7 +19,7 @@ import kotlinx.coroutines.CancellationException
  * its result or any subsequent layer from being published to a departed page. */
 internal class RestHomeRenderCache(private val art:RestHomeArtwork){
     private data class Key(val path:String,val part:String,val w:Int,val h:Int,
-        val appearance:RestHomeContract.Appearance?,val pose:String?,val colors:Map<String,String> = emptyMap(),val propId:String?=null)
+        val appearance:RestHomeContract.Appearance?,val pose:String?,val colors:Map<String,String> = emptyMap(),val propId:String?=null,val motionMillis:Int?=null)
     private val cache=object:LruCache<Key,Bitmap>(48*1024*1024){
         override fun sizeOf(key:Key,value:Bitmap)=value.allocationByteCount
     }
@@ -84,14 +84,15 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
     }
     /** Actual pixel-density wardrobe and thumbnail rendering, sharing the
      * same original renderer and bounded page cache as the room. */
-    suspend fun preview(a:RestHomeContract.Appearance,pose:String,width:Int,height:Int,propId:String?=null):Bitmap=withContext(Dispatchers.Default){
+    suspend fun preview(a:RestHomeContract.Appearance,pose:String,width:Int,height:Int,propId:String?=null,motionMillis:Int?=null):Bitmap=withContext(Dispatchers.Default){
+        require(motionMillis==null||motionMillis in 0..3000&&motionMillis%125==0)
         require(width in 1..2048&&height in 1..2048)
         val visual=a.copy(id="preview",name="preview")
-        val key=Key(art.bodies.getValue(a.bodyId).str("file"),"whole",width,height,visual,pose,propId=propId)
+        val key=Key(art.bodies.getValue(a.bodyId).str("file"),"whole",width,height,visual,pose,propId=propId,motionMillis=motionMillis)
         renderer.withLock{
             synchronized(lock){check(!closed);cache.get(key)}?.let{return@withLock it}
             currentCoroutineContext().ensureActive()
-            val bitmap=NativeRaster.drawDetailed(art.paintAppearance(visual,pose,propId),"whole",width,height).bitmap
+            val bitmap=NativeRaster.drawDetailed(art.paintAppearance(visual,pose,propId,motionMillis),"whole",width,height,motionMillis=motionMillis).bitmap
             try{
                 currentCoroutineContext().ensureActive()
                 synchronized(lock){

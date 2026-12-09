@@ -35,6 +35,8 @@ elif [[ "${1:-}" == --r76 ]]; then
   methods=(actualAllCreatureRasterMatrix actualRoomWardrobeThemeGeometry actualHeldFlower)
 elif [[ "${1:-}" == --r77 ]]; then
   methods=(actualRemainingRoomWardrobeThemeGeometry actualHeldFlower)
+elif [[ "${1:-}" == --r80 ]]; then
+  methods=(actualOrdinaryModelBehaviorMotion actualRemainingRoomWardrobeThemeGeometry)
 elif [[ "${1:-}" == --r78 ]]; then
   methods=(actualRemainingRoomWardrobeThemeGeometry)
 fi
@@ -44,7 +46,7 @@ for method in "${methods[@]}"; do
   log="$RUNNER_TEMP/wardrobe-device.log"
   rc=0
   adb shell am instrument -w -r -e class "com.elementeracoast.app.feature.daily.resthome.RestHomeWardrobeDeviceTest#$method" com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$log" 2>&1 || rc=$?
-  grep -E '^INSTRUMENTATION_STATUS: coast_checkpoint=R(5[456789]|60|64|66|67|68|69|70|71|72|74|75|76|77|78)_NATIVE_[A-Z_]+_OK$' "$log" || true
+  grep -E '^INSTRUMENTATION_STATUS: coast_checkpoint=R(5[456789]|60|64|66|67|68|69|70|71|72|74|75|76|77|78|80)_NATIVE_[A-Z_]+_OK$' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_blocker=R58_NATIVE_[A-Z_]+' "$log" | head -n 40 || true
   grep -E '^INSTRUMENTATION_STATUS: coast_(scroll|navigation)=' "$log" | head -n 40 || true
   grep -E '^INSTRUMENTATION_STATUS: coast_(extra_raster|matrix|creature_matrix|theme_geometry)=' "$log" || true
@@ -63,7 +65,7 @@ done
 test "$failed" = 0
 echo REST_HOME_SELECTED_DEVICE_CASES_OK "${methods[*]}"
 # Never present the prior branded boundary as a new visual acceptance.
-if [[ "${1:-}" == --r60 || "${1:-}" == --r63 || "${1:-}" == --r64 || "${1:-}" == --r66 || "${1:-}" == --r68 || "${1:-}" == --r70 || "${1:-}" == --r71 || "${1:-}" == --r72 || "${1:-}" == --r73 || "${1:-}" == --r74 || "${1:-}" == --r76 || "${1:-}" == --r77 || "${1:-}" == --r78 ]]; then
+if [[ "${1:-}" == --r60 || "${1:-}" == --r63 || "${1:-}" == --r64 || "${1:-}" == --r66 || "${1:-}" == --r68 || "${1:-}" == --r70 || "${1:-}" == --r71 || "${1:-}" == --r72 || "${1:-}" == --r73 || "${1:-}" == --r74 || "${1:-}" == --r76 || "${1:-}" == --r77 || "${1:-}" == --r78 || "${1:-}" == --r80 ]]; then
   echo R60_PRIOR_BRANDED_VISUAL_GATE_UNCHANGED_NOT_RUN
 else
   echo R59_NATIVE_BRANDED_RENDER_NOT_ACCEPTED

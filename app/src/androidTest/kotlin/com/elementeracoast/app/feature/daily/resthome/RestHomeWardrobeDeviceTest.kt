@@ -13,9 +13,7 @@ import com.elementeracoast.app.core.model.RestHomeContract
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlin.math.roundToInt
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -1495,6 +1493,168 @@ class RestHomeWardrobeDeviceTest {
                 assertEquals(saved,runBlocking{store.read()})
                 checkpoint("R76_NATIVE_HELD_FLOWER_OK")
             }finally{original.recycle()}
+        }
+    }
+    @Test fun actualOrdinaryModelBehaviorMotion(){
+        with(Fixture()){
+            assertFresh()
+            val saved=seedHousehold()
+            val persistence=NativeWorkspace.persistence(context)
+            val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
+            val cid="r80-motion-source";val model="local:fixture/model"
+            val providers=com.elementeracoast.app.core.local.LocalProviderStore(context)
+            assertTrue(providers.load().isEmpty())
+            providers.upsert(com.elementeracoast.app.core.local.LocalProviderConfig("fixture","Synthetic model","https://example.com/v1","offline-fixture-only",listOf("model")))
+            cache.putProfile(com.elementeracoast.app.core.remote.RemoteProfile(currentChatModel=model))
+            assertNotNull(providers.resolve(model))
+            cache.putConversations(listOf(com.elementeracoast.app.core.remote.RemoteConversation(cid,"Synthetic motion source")))
+            val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
+            val entry=com.elementeracoast.app.core.remote.RemoteTurn("r80-entry",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r80-entry-user","Synthetic entry"))))
+            val initial=com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid,contextSettings=cfg,turns=listOf(entry))
+            cache.putHistory(cid,initial)
+            val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
+            journal.saveSettings(0,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true))
+            val session=requireNotNull(com.elementeracoast.app.core.local.LocalToolSession.open(persistence,cid,entry.id,com.elementeracoast.app.core.remote.RemoteCrossWindowRequest("off"),com.elementeracoast.app.core.remote.RemoteDeskSlip(contextBudget=com.elementeracoast.app.core.remote.RemoteDeskContextBudget(comfortCeiling=16000)),model))
+            val entered=session.execute("r80-enter","rest_home_write_note","""{"kind":"enter","body":"Synthetic entry","reason":"fixture","emotion":"calm","energy":"low"}""")
+            assertTrue(entered.output,entered.ok)
+            val cycle=journal.settings().getValue("active_cycle").jsonObject.getValue("id").jsonPrimitive.content
+            val done=initial.copy(turns=listOf(entry.copy(assistant=com.elementeracoast.app.core.remote.RemoteAssistantBranches(variantsByUserVariant=mapOf("0" to listOf(com.elementeracoast.app.core.remote.RemoteVariant("r80-entry-reply","Synthetic reply",modelId=model,finishReason="stop",generationSource="chat")))))))
+            cache.putHistory(cid,done);journal.observe(cid,done)
+            com.elementeracoast.app.core.local.LocalSoilStore(persistence).patch(cid,buildJsonObject{put("auto_refresh_enabled",false)})
+            val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+            val priorScale=device.executeShellCommand("settings get global animator_duration_scale").trim()
+            device.executeShellCommand("settings put global animator_duration_scale 1")
+            val calls=java.util.concurrent.atomic.AtomicInteger()
+            val gate=java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CountDownLatch?>()
+            val fixtureError=java.util.concurrent.atomic.AtomicReference<Throwable?>()
+            fun tool(id:String,args:JsonObject):String{
+                val chunk=buildJsonObject{put("choices",buildJsonArray{add(buildJsonObject{put("delta",buildJsonObject{put("tool_calls",buildJsonArray{add(buildJsonObject{put("index",0);put("id",id);put("function",buildJsonObject{put("name","rest_home_behavior");put("arguments",args.toString())})})})});put("finish_reason","tool_calls")})})}
+                return "data: "+chunk+"\n\ndata: [DONE]\n\n"
+            }
+            // Test APK only: replace the existing repository's injected client at
+            // the provider boundary. The actual MainActivity, VM, source picker,
+            // ordinary send/history, tool grant, and room renderer remain intact.
+            val http=okhttp3.OkHttpClient.Builder().addInterceptor{chain->
+                try{
+                    val req=chain.request();assertEquals("example.com",req.url.host)
+                    val response=if(req.url.encodedPath.endsWith("/models"))200 to """{"data":[{"id":"model","context_length":65536,"architecture":{"input_modalities":["text"]},"supported_parameters":["tools"]}]}"""
+                    else{
+                        assertTrue(req.url.encodedPath.endsWith("/chat/completions"))
+                        val buf=okio.Buffer();req.body!!.writeTo(buf);val payload=Json.parseToJsonElement(buf.readUtf8()).jsonObject
+                        val call=calls.incrementAndGet();val step=(call-1)%3;val round=(call-1)/3
+                        when(step){
+                            0->{
+                                assertTrue(payload.getValue("tools").toString().contains("rest_home_behavior"))
+                                val source=requireNotNull(cache.history(cid)).turns.last()
+                                assertEquals(cycle,source.user.variants[source.user.active].restHomeIntent?.cycleId)
+                                200 to tool("r80-read-"+round,buildJsonObject{put("action","read");put("room","living")})
+                            }
+                            1->{
+                                val read=Json.parseToJsonElement(payload.getValue("messages").jsonArray.last().jsonObject.getValue("content").jsonPrimitive.content).jsonObject
+                                assertEquals(JsonPrimitive(true),read["ok"])
+                                200 to tool("r80-use-"+round,buildJsonObject{put("action","use");put("room","living");for(k in listOf("appearance_revision","base_event_id","anchor_event_id","layout_revision"))put(k,read.getValue(k));put("pose",if(round==0||round==2)"sit" else "idle");put("prop",if(round==0||round==2)"book" else "none");put("short",if(round==0||round==2)"cheer" else "sad")})
+                            }
+                            else->{
+                                val result=Json.parseToJsonElement(payload.getValue("messages").jsonArray.last().jsonObject.getValue("content").jsonPrimitive.content).jsonObject
+                                assertEquals(JsonPrimitive(true),result["created"])
+                                assertEquals(if(round==0)JsonNull else JsonPrimitive("sit"),(journal.settings(cid,model,"living")["model_behavior"] as? JsonObject)?.get("pose")?:JsonNull)
+                                assertTrue("fixture final gated",requireNotNull(gate.get()).await(45,java.util.concurrent.TimeUnit.SECONDS))
+                                if(round==1)503 to """{"error":{"message":"Synthetic provider failure"}}"""
+                                else 200 to "data: {\"choices\":[{\"delta\":{\"content\":\"Synthetic motion reply\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+                            }
+                        }
+                    }
+                    okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1).code(response.first).message("fixture").body(okhttp3.ResponseBody.create(null,response.second)).build()
+                }catch(t:Throwable){fixtureError.compareAndSet(null,t);throw java.io.IOException("synthetic provider assertion",t)}
+            }.build()
+            try{
+                context.startActivity(Intent(launch).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                await("打开侧边栏",true)
+                val activity=requireNotNull(resumedCoastActivity(inst))
+                inst.runOnMainSync{
+                    val vm=androidx.lifecycle.ViewModelProvider(activity)[com.elementeracoast.app.feature.shell.CoastShellViewModel::class.java]
+                    val backend=com.elementeracoast.app.feature.shell.CoastShellViewModel::class.java.getDeclaredField("backend").apply{isAccessible=true}.get(vm) as com.elementeracoast.app.feature.shell.CoastBackendGraph
+                    val repo=backend.chat
+                    assertEquals("LocalDirectChatRepository",repo.javaClass.simpleName)
+                    val field=repo.javaClass.getDeclaredField("client").apply{isAccessible=true}
+                    val fixture=com.elementeracoast.app.core.local.LocalProviderClient(http)
+                    field.set(repo,fixture);assertSame(fixture,field.get(repo))
+                }
+                await("打开侧边栏",true).click();await("Synthetic motion source").click()
+                await("打开侧边栏",true).click();await("海岸日报").click();enterHome()
+                val label="休憩箱画面 living";state(label,"actors=2")
+                val page="rest_home_page"
+                fun scroll(forward:Boolean,until:()->Boolean){
+                    val seen=mutableSetOf<Int>()
+                    while(!until()){
+                        awaitCondition("motion_scroll_settled"){findNode(page)?.stateDescription?.toString()?.contains(";moving=false")==true}
+                        val node=requireNotNull(findNode(page));val fields=node.stateDescription.toString().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                        val before=requireNotNull(fields["scroll"]?.toIntOrNull());assertTrue("scroll must make progress",seen.add(before))
+                        val action=if(forward)android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                        assertTrue("actual scroll action advertised",node.actionList.any{it.id==action});assertTrue(node.performAction(action))
+                        awaitCondition("motion_scroll_progress"){val s=findNode(page)?.stateDescription?.toString().orEmpty();s.contains(";moving=false")&&s.substringAfter(";scroll=").substringBefore(";").toIntOrNull()?.let{it!=before}==true}
+                    }
+                }
+                fun top(){scroll(false){findNode(page)?.stateDescription?.toString()?.contains(";scroll=0;")==true}}
+                fun send(round:Int){
+                    gate.set(java.util.concurrent.CountDownLatch(1))
+                    scroll(true){visibleTagged("rest_home_composer",page)!=null}
+                    requireNotNull(visibleTagged("rest_home_composer",page)).setText("Synthetic motion "+round)
+                    // Dismiss the real IME if shown; do not navigate away.
+                    if(findNode("rest_home_composer")?.isFocused==true)device.pressBack()
+                    scroll(true){visibleTagged("rest_home_send",page)!=null}
+                    actualTaggedClick("rest_home_send",page)
+                    awaitCondition("actual_provider_round_"+round,45){fixtureError.get()!=null||calls.get()>=(round+1)*3}
+                    fixtureError.get()?.let{throw AssertionError("synthetic provider assertion",it)}
+                    top()
+                }
+                fun shot():String{
+                    val b=android.graphics.Rect(await(label,true).visibleBounds)
+                    val screen=requireNotNull(inst.uiAutomation.takeScreenshot())
+                    val pixels=IntArray(b.width()*b.height())
+                    try{screen.getPixels(pixels,0,b.width(),b.left,b.top,b.width(),b.height())}finally{screen.recycle()}
+                    val buf=java.nio.ByteBuffer.allocate(pixels.size*4);buf.asIntBuffer().put(pixels)
+                    return java.security.MessageDigest.getInstance("SHA-256").digest(buf.array()).joinToString(""){"%02x".format(it)}
+                }
+                fun settled(round:Int){awaitCondition("ordinary_reply_settled_"+round,60){
+                    fixtureError.get()?.let{throw AssertionError("synthetic provider assertion",it)}
+                    val rows=journal.archive()?.get("events")?.jsonArray.orEmpty().filter{it.jsonObject["kind"]==JsonPrimitive("behavior")}
+                    rows.size==round+1&&requireNotNull(cache.history(cid)).turns.last().assistant.variantsByUserVariant["0"]?.lastOrNull()?.finishReason in setOf("stop","error")
+                }}
+                send(0);gate.get()!!.countDown()
+                state(label,"shortMotion=master")
+                val frames=linkedSetOf<String>()
+                repeat(5){frames.add(shot());SystemClock.sleep(125)}
+                assertTrue("actual composed room distinct motion frames",frames.size>=3)
+                state(label,"behaviorPose=sit;behaviorProp=book;shortMotion=none")
+                val persistent=shot();settled(0)
+                assertEquals("stop",cache.history(cid)!!.turns.last().assistant.variantsByUserVariant["0"]!!.last().finishReason)
+                checkpoint("R80_NATIVE_ORDINARY_MOTION_OK")
+                SystemClock.sleep(300)
+                send(1);gate.get()!!.countDown();settled(1)
+                state(label,"behaviorPose=sit;behaviorProp=book;shortMotion=none");assertEquals(persistent,shot())
+                SystemClock.sleep(3100)
+                device.executeShellCommand("settings put global animator_duration_scale 0")
+                awaitCondition("actual_reduced_motion_setting"){!android.animation.ValueAnimator.areAnimatorsEnabled()}
+                send(2);gate.get()!!.countDown()
+                state(label,"shortMotion=reduced")
+                val reduced=shot();SystemClock.sleep(250);assertEquals(reduced,shot())
+                device.pressHome()
+                SystemClock.sleep(500)
+                context.startActivity(Intent(launch).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                state(label,"behaviorPose=sit;behaviorProp=book;shortMotion=none");assertEquals(persistent,shot());settled(2)
+                checkpoint("R80_NATIVE_REDUCED_BACKGROUND_OK")
+                device.executeShellCommand("settings put global animator_duration_scale 1")
+                SystemClock.sleep(3100)
+                send(3);actualTaggedClick("rest_home_room_study");gate.get()!!.countDown();settled(3)
+                state("休憩箱画面 study","shortMotion=none")
+                actualTaggedClick("rest_home_room_living");state(label,"behaviorPose=idle;behaviorProp=none;shortMotion=none")
+                assertEquals(12,calls.get());assertNull(fixtureError.get());assertEquals(saved,runBlocking{store.read()})
+                checkpoint("R80_NATIVE_ROOM_SWITCH_NO_REPLAY_OK")
+            }finally{
+                gate.get()?.countDown()
+                if(priorScale=="null")device.executeShellCommand("settings delete global animator_duration_scale")else device.executeShellCommand("settings put global animator_duration_scale "+priorScale)
+            }
         }
     }
     @Test fun actualRoomWardrobeThemeGeometry()=checkRoomWardrobeThemeGeometry(false)

@@ -77,12 +77,12 @@ internal class RestHomeArtwork(context:Context){
         return RestHomeContract.validate(catalog,RestHomeContract.Appearance(id,name,bodyId,catalog.version,
             def.str("defaultPalette"),def["defaultVariant"]?.jsonPrimitive?.contentOrNull))
     }
-    fun paintAppearance(a:RestHomeContract.Appearance,pose:String,propId:String?=null):String{
+    fun paintAppearance(a:RestHomeContract.Appearance,pose:String,propId:String?=null,motionMillis:Int?=null):String{
         val body=bodies.getValue(a.bodyId)
         val prop=propId?.let{id->propCatalog.getValue("props").jsonArray.map{it.jsonObject}.single{it.str("id")==id}}
         val mount=if(prop==null)null else propCatalog.getValue("mounts").jsonObject.getValue(a.bodyId) as? JsonObject
         return RestHomeCreaturePainter.paint(source(body.str("file")),body,definitions.getValue(a.bodyId).jsonObject,accessories,
-            RestHomeContract.validate(catalog,a),pose,prop,mount,prop?.let{source(it.str("file"))})
+            RestHomeContract.validate(catalog,a),pose,prop,mount,prop?.let{source(it.str("file"))},motionMillis)
     }
 }
 internal fun JsonObject.str(key:String)=getValue(key).jsonPrimitive.content
