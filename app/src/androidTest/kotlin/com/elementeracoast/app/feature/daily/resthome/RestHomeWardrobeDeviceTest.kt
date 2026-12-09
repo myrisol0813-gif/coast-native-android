@@ -988,7 +988,7 @@ class RestHomeWardrobeDeviceTest {
                 val page=find(root,"rest_home_page")?:return@awaitCondition false
                 val focused=find(root,"rest_home_composer")?:return@awaitCondition false
                 val input=bounds(focused)
-                geometry="ime="+key.flattenToString()+";inset="+reserved.flattenToString()+";input="+input.flattenToString()+";page="+bounds(page).flattenToString()
+                geometry="ime="+key.flattenToString()+";inset="+reserved.flattenToString()+";input="+input.flattenToString()+";page="+bounds(page).flattenToString()+";"+page.stateDescription
                 val settled=page.stateDescription?.toString()?.contains(";moving=false")==true
                 settled&&focused.isEditable&&focused.isFocused&&focused.isVisibleToUser&&input.width()>0&&input.height()>0&&
                     !android.graphics.Rect.intersects(input,key)&&!android.graphics.Rect.intersects(input,reserved)
@@ -1009,13 +1009,128 @@ class RestHomeWardrobeDeviceTest {
             assertTrue(device.pressBack())
             awaitCondition("room_actual_ime_closed"){actualIme()==null&&inset()==null}
             awaitCondition("room_ime_original_density_restored",90){readyWidth()==initial}
+            // The restored taller scene can move the editor below the fold.
+            // Inspect the unchanged text through actual page scrolling.
+            val restoredOffsets=mutableSetOf<Int>()
+            while(find(appRoot(),"rest_home_composer")?.isVisibleToUser!=true){
+                val page=requireNotNull(find(appRoot(),"rest_home_page"))
+                val f=page.stateDescription?.toString().orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                if(f["moving"]!="false"){awaitCondition("room_restored_scroll_settled"){fields()["moving"]=="false"};continue}
+                val before=requireNotNull(f["scroll"]?.toIntOrNull())
+                val max=requireNotNull(f["max"]?.toIntOrNull())
+                val action=android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                assertTrue("restored page scroll progress",before<max&&restoredOffsets.add(before)&&page.actionList.any{it.id==action})
+                assertTrue(page.performAction(action))
+                awaitCondition("room_restored_composer_visible"){val next=fields();next["moving"]=="false"&&next["scroll"]?.toIntOrNull()?.let{it!=before}==true}
+            }
             assertEquals("a",find(appRoot(),"rest_home_composer")?.text?.toString()?.lowercase())
+            assertNull(actualIme());assertNull(inset())
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_ime_geometry","reason=room_composer_restored;"+fields().entries.joinToString(";"){it.key+"="+it.value})})
             val prefs=context.getSharedPreferences("coast_rest_home_view_local_v1",android.content.Context.MODE_PRIVATE)
             assertEquals("default",prefs.getString("scene_size","default"))
             assertEquals(saved,runBlocking{store.read()})
             assertEquals(history.turns,requireNotNull(cache.history(cid)).turns)
             assertEquals(beforeJournal,journal.archive())
             checkpoint("R68_NATIVE_ROOM_REAL_IME_RESTORE_OK")
+        }
+    }
+
+    @Test fun actualJournalFourSwitchMatrix(){
+        with(Fixture()){
+            assertFresh()
+            val persistence=NativeWorkspace.persistence(context)
+            val repo=RestJournalRepository.production(context)
+            val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
+            val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
+            val cid="r72-matrix";val model="local:fixture/model"
+            cache.putConversations(listOf(com.elementeracoast.app.core.remote.RemoteConversation(cid,"Synthetic journal matrix")))
+            val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
+            var history=com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid,contextSettings=cfg)
+            cache.putHistory(cid,history)
+            fun readSettings()=runBlocking{repo.state()}
+            fun save(v:com.elementeracoast.app.core.local.LocalRestJournal.Settings){
+                val previous=readSettings()
+                val rev=previous.getValue("revision").jsonPrimitive.content.toInt()
+                val result=runBlocking{repo.save(rev,v)}
+                assertEquals(rev+1,result.getValue("revision").jsonPrimitive.content.toInt())
+                assertEquals(result,readSettings())
+                assertEquals(v,com.elementeracoast.app.core.local.LocalRestJournal.json.decodeFromJsonElement(com.elementeracoast.app.core.local.LocalRestJournal.Settings.serializer(),result.getValue("settings")))
+                assertTrue(runCatching{runBlocking{repo.save(rev,v)}}.isFailure)
+                assertEquals(result,readSettings())
+            }
+            fun begin(id:String):com.elementeracoast.app.core.local.LocalToolSession{
+                val t=com.elementeracoast.app.core.remote.RemoteTurn(id,user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("u-"+id,"Synthetic "+id))))
+                history=history.copy(turns=history.turns+t);cache.putHistory(cid,history)
+                return requireNotNull(com.elementeracoast.app.core.local.LocalToolSession.open(persistence,cid,id,com.elementeracoast.app.core.remote.RemoteCrossWindowRequest("off"),com.elementeracoast.app.core.remote.RemoteDeskSlip(contextBudget=com.elementeracoast.app.core.remote.RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=art.loaded))
+            }
+            fun finish(id:String){
+                history=history.copy(turns=history.turns.map{t->if(t.id==id)t.copy(assistant=com.elementeracoast.app.core.remote.RemoteAssistantBranches(variantsByUserVariant=mapOf("0" to listOf(com.elementeracoast.app.core.remote.RemoteVariant("a-"+id,"Synthetic reply",modelId=model,finishReason="stop",generationSource="chat")))))else t})
+                cache.putHistory(cid,history);persistence.readConsistent{com.elementeracoast.app.core.local.LocalRestJournal(it,art.loaded).observe(cid,history)}
+            }
+            fun write(s:com.elementeracoast.app.core.local.LocalToolSession,id:String,body:String)=s.execute(id,"rest_home_write_note",body)
+            fun notes(query:String)=journal.notes(kotlinx.serialization.json.buildJsonObject{
+                put("query",kotlinx.serialization.json.JsonPrimitive(query));put("limit",kotlinx.serialization.json.JsonPrimitive(20))
+            }).getValue("items").jsonArray.map{it.jsonObject}
+            fun bodies(rows:List<kotlinx.serialization.json.JsonObject>)=rows.map{it.getValue("body").jsonPrimitive.content}.toSet()
+            val all=com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true,excerpt_enabled=true,excerpt_min=1)
+            save(all)
+            begin("warm");finish("warm")
+            val o=write(begin("seed-ordinary"),"seed-o","""{"kind":"ordinary","body":"r72-seed ordinary"}""");assertTrue(o.output,o.ok);finish("seed-ordinary")
+            begin("gap");finish("gap")
+            val e=write(begin("seed-enter"),"seed-e","""{"kind":"enter","body":"r72-seed dual","ordinary":true,"reason":"fixture","emotion":"calm","energy":"low"}""");assertTrue(e.output,e.ok);finish("seed-enter")
+            val x=write(begin("seed-extra"),"seed-x","""{"kind":"extra","body":"r72-seed rest"}""");assertTrue(x.output,x.ok);finish("seed-extra")
+            val active=readSettings().getValue("active_cycle")
+            val seedRows=notes("r72-seed")
+            assertEquals(3,seedRows.size)
+            val allBodies=setOf("r72-seed ordinary","r72-seed dual","r72-seed rest")
+            assertEquals(allBodies,bodies(seedRows))
+            for(mask in 0..15){
+                val v=all.copy(rest_enabled=mask and 1!=0,excerpt_enabled=mask and 2!=0,rest_history=mask and 4!=0,excerpt_history=mask and 8!=0)
+                save(v)
+                assertEquals(active,readSettings().getValue("active_cycle"))
+                val readRest=v.rest_enabled||v.rest_history;val readOrdinary=v.excerpt_enabled||v.excerpt_history
+                val warm="m-"+mask+"-warm";begin(warm);finish(warm)
+                val id="m-"+mask;val session=begin(id)
+                val specs=session.tools.toString()
+                assertEquals(v.rest_enabled||v.excerpt_enabled,specs.contains("rest_home_write_note"))
+                assertEquals(readRest||readOrdinary,specs.contains("rest_home_read_notes"))
+                val read=session.execute("read-"+mask,"rest_home_read_notes","""{"query":"r72-seed","limit":20}""")
+                assertEquals(readRest||readOrdinary,read.ok)
+                val expected=seedRows.filter{(readOrdinary||it.getValue("ordinary").jsonPrimitive.content=="0")&&(readRest||it.getValue("kind").jsonPrimitive.content=="ordinary")}
+                if(read.ok){
+                    val result=kotlinx.serialization.json.Json.parseToJsonElement(read.output).jsonObject.getValue("items").jsonArray.map{it.jsonObject}
+                    assertEquals(bodies(expected),bodies(result))
+                    assertEquals(expected.map{it.getValue("id")}.toSet(),result.map{it.getValue("id")}.toSet())
+                }
+                val oldCount=notes("r72-probe").size
+                val ordinaryWrite=write(session,"ordinary-"+mask,"""{"kind":"ordinary","body":"r72-probe ordinary $mask"}""")
+                val extraWrite=write(session,"extra-"+mask,"""{"kind":"extra","body":"r72-probe extra $mask"}""")
+                assertEquals(ordinaryWrite.output,v.excerpt_enabled,ordinaryWrite.ok)
+                assertEquals(extraWrite.output,v.rest_enabled,extraWrite.ok)
+                assertEquals(oldCount+(if(v.excerpt_enabled)1 else 0)+(if(v.rest_enabled)1 else 0),notes("r72-probe").size)
+                finish(id)
+                val ledger=requireNotNull(journal.archive()).getValue("turns").jsonArray.map{it.jsonObject}.singleOrNull{it.getValue("turn_id").jsonPrimitive.content==id}
+                if(!v.rest_enabled&&!v.excerpt_enabled)assertNull(ledger)else{
+                    val row=requireNotNull(ledger)
+                    assertEquals(if(v.rest_enabled)"1"else"0",row.getValue("rest").jsonPrimitive.content)
+                    assertEquals(if(v.excerpt_enabled)"1"else"0",row.getValue("ordinary").jsonPrimitive.content)
+                }
+                assertEquals(active,readSettings().getValue("active_cycle"))
+                assertEquals(allBodies,bodies(notes("r72-seed")))
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_matrix","mask="+mask+";read="+expected.size+";ordinary="+ordinaryWrite.ok+";rest="+extraWrite.ok)})
+            }
+            val stale=begin("stale")
+            val before=journal.archive()!!.getValue("notes")
+            save(all.copy(rest_enabled=false,excerpt_enabled=false,rest_history=false,excerpt_history=false))
+            assertFalse(stale.execute("stale-read","rest_home_read_notes","{}").ok)
+            assertFalse(write(stale,"stale-write","""{"kind":"extra","body":"stale"}""").ok)
+            assertEquals(before,journal.archive()!!.getValue("notes"))
+            assertEquals(active,readSettings().getValue("active_cycle"))
+            save(all)
+            val resumed=begin("resume")
+            assertTrue(resumed.execute("resumed-read","rest_home_read_notes","""{"query":"r72-seed","limit":20}""").ok)
+            assertEquals(active,readSettings().getValue("active_cycle"))
+            checkpoint("R72_NATIVE_JOURNAL_SWITCH_MATRIX_OK")
         }
     }
 
