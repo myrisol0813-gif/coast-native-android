@@ -492,6 +492,7 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
         if(!turn.turnType.isNullOrEmpty()||u==null||u.id!=c.uid||u.hidden||reply==null||reply.hidden||reply.id !in c.replyIds||reply.modelId!=model||reply.finishReason !in setOf("stop","length"))return null
         val body=behaviorBody(e.body)
         if(body["appearance_revision"]?.jsonPrimitive?.int!=saved.revision||body["appearance_id"]?.jsonPrimitive?.content!=saved.bindings["model"])return null
+        if(body["anchor_event_id"]?.jsonPrimitive?.contentOrNull!=anchor?.id.orEmpty()||body["layout_revision"]?.jsonPrimitive?.intOrNull!=anchorOptions(room).first)return null
         return JsonObject(body+buildJsonObject{put("id",e.id);put("conversation_id",cid);put("model",model);put("cycle_id",d.activeId);put("room",room);put("source_turn_id",e.source_turn_id)})
     }
     fun useBehavior(source:Source,callId:String,input:JsonObject):JsonObject{
@@ -510,29 +511,36 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
         val props=if(propCatalog.getValue("mounts").jsonObject[appearance.bodyId] is JsonObject)propCatalog.getValue("props").jsonArray.map{it.jsonObject.getValue("id").jsonPrimitive.content}else emptyList()
         val latest=d.events.lastOrNull{it.kind=="behavior"&&it.actor=="model"&&it.cycle_id==source.activeId&&it.conversation_id==source.cid&&it.model==source.model&&it.room==room}
         val current=currentBehavior(d,source.cid,source.model,room)
+        val layoutRevision=anchorOptions(room).first
+        val shortPrior=d.events.lastOrNull{it.actor=="model"&&it.kind=="behavior"&&it.id !in d.frozenDeliveryIds&&it.cycle_id==source.activeId&&it.conversation_id==source.cid&&it.model==source.model&&behaviorBody(it.body)["short"]!=JsonNull}
+        val cooldown=3000L
         if(action=="read"){
             require(input.keys==setOf("action","room"))
-            return buildJsonObject{put("ok",true);put("room",room);put("appearance_revision",saved.revision);put("appearance_id",appearance.id);put("body_id",appearance.bodyId);put("base_event_id",latest?.id.orEmpty());put("poses",JsonArray(poses.map(::JsonPrimitive)));put("props",JsonArray(props.map(::JsonPrimitive)));put("pose",current?.get("pose")?.jsonPrimitive?.contentOrNull?:"anchor");put("prop",current?.get("prop")?.jsonPrimitive?.contentOrNull?:"none");put("short_ms",3000);put("mutations_per_turn",1)}
+            return buildJsonObject{put("ok",true);put("room",room);put("appearance_revision",saved.revision);put("appearance_id",appearance.id);put("body_id",appearance.bodyId);put("base_event_id",latest?.id.orEmpty());put("anchor_event_id",anchor?.id.orEmpty());put("layout_revision",layoutRevision);put("short_cooldown_ms",if(shortPrior==null)0L else (cooldown-(System.currentTimeMillis()-shortPrior.created_at)).coerceIn(0L,cooldown));put("poses",JsonArray(poses.map(::JsonPrimitive)));put("props",JsonArray(props.map(::JsonPrimitive)));put("pose",current?.get("pose")?.jsonPrimitive?.contentOrNull?:"anchor");put("prop",current?.get("prop")?.jsonPrimitive?.contentOrNull?:"none");put("short_ms",3000);put("mutations_per_turn",1)}
         }
-        require(action=="use"&&input.keys.all{it in setOf("action","room","appearance_revision","base_event_id","pose","prop","short")}&&listOf("pose","prop","short").any{it in input})
+        require(action=="use"&&input.keys.all{it in setOf("action","room","appearance_revision","base_event_id","anchor_event_id","layout_revision","pose","prop","short")}&&listOf("pose","prop","short").any{it in input})
         val revision=input.getValue("appearance_revision").jsonPrimitive.let{require(!it.isString);it.int}
         val base=str("base_event_id");require(base.isEmpty()||safeId.matches(base))
+        val anchorId=str("anchor_event_id");require(anchorId.isEmpty()||safeId.matches(anchorId))
+        val layout=input.getValue("layout_revision").jsonPrimitive.let{require(!it.isString);it.int.also{n->require(n>=0)}}
         if(revision!=saved.revision)fail("rest_behavior_changed","形象库已变化；重新读取。")
-        val request=buildJsonObject{put("action",action);put("room",room);put("appearance_revision",revision);put("base_event_id",base);for(k in listOf("pose","prop","short"))if(k in input)put(k,str(k))}
+        val request=buildJsonObject{put("action",action);put("room",room);put("appearance_revision",revision);put("base_event_id",base);put("anchor_event_id",anchorId);put("layout_revision",layout);for(k in listOf("pose","prop","short"))if(k in input)put(k,str(k))}
         fun digest(v:JsonElement)=MessageDigest.getInstance("SHA-256").digest(v.toString().toByteArray()).joinToString(""){"%02x".format(it)}
         val requestDigest=digest(request);val key="behavior:"+digest(JsonArray(listOf(source.cid,source.tid,source.uid,source.model,callId).map(::JsonPrimitive)))
         d.events.singleOrNull{it.id==key}?.let{prior->
             require(prior.kind=="behavior"&&prior.id !in d.frozenDeliveryIds&&behaviorBody(prior.body).getValue("request_digest").jsonPrimitive.content==requestDigest)
             return JsonObject(eventReceipt(prior)+("created" to JsonPrimitive(false)))
         }
-        if(base!=latest?.id.orEmpty()||d.events.any{it.kind=="behavior"&&it.actor=="model"&&it.conversation_id==source.cid&&it.source_turn_id==source.tid})fail("rest_behavior_changed","动作版本或本轮一次动作预算已变化。")
+        if(base!=latest?.id.orEmpty()||anchorId!=anchor?.id.orEmpty()||layout!=layoutRevision||d.events.any{it.kind=="behavior"&&it.actor=="model"&&it.conversation_id==source.cid&&it.source_turn_id==source.tid})fail("rest_behavior_changed","动作版本或本轮一次动作预算已变化。")
         val pose=if("pose" in input)str("pose").takeUnless{it=="anchor"}else current?.get("pose")?.jsonPrimitive?.contentOrNull
         val prop=if("prop" in input)str("prop").takeUnless{it=="none"}else current?.get("prop")?.jsonPrimitive?.contentOrNull
         val short=if("short" in input)str("short")else null
+        val now=System.currentTimeMillis()
+        if(short!=null&&shortPrior!=null&&now-shortPrior.created_at<cooldown)fail("rest_behavior_cooldown","短动作冷却尚未结束；可保持持续姿势或持物。")
         require((pose==null||pose in poses)&&(short==null||short in poses)&&(prop==null||prop in props&&pose!=null&&pose!="sleep"&&short!="sleep"))
-        val body=buildJsonObject{put("appearance_revision",revision);put("appearance_id",appearance.id);put("base_event_id",base);put("pose",pose);put("prop",prop);put("short",short);put("request_digest",requestDigest)}.toString()
+        val body=buildJsonObject{put("appearance_revision",revision);put("appearance_id",appearance.id);put("base_event_id",base);put("anchor_event_id",anchorId);put("layout_revision",layout);put("pose",pose);put("prop",prop);put("short",short);put("request_digest",requestDigest)}.toString()
         behaviorBody(body)
-        val event=Event((d.events.lastOrNull()?.seq?:0)+1,key,source.cid,source.activeId,source.model,"model","behavior","state",body,room,System.currentTimeMillis(),source.tid,source.uid)
+        val event=Event((d.events.lastOrNull()?.seq?:0)+1,key,source.cid,source.activeId,source.model,"model","behavior","state",body,room,now,source.tid,source.uid)
         save(d.copy(events=d.events+event))
         return JsonObject(eventReceipt(event)+("created" to JsonPrimitive(true)))
     }
@@ -555,12 +563,14 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
         internal fun behaviorBody(raw:String):JsonObject{
             require(raw.toByteArray().size<=1000)
             val v=Json.parseToJsonElement(raw).jsonObject
-            require(v.keys==setOf("appearance_revision","appearance_id","base_event_id","pose","prop","short","request_digest"))
+            val original=setOf("appearance_revision","appearance_id","base_event_id","pose","prop","short","request_digest")
+            require(v.keys==original||v.keys==original+setOf("anchor_event_id","layout_revision"))
             fun str(k:String)=v.getValue(k).jsonPrimitive.let{require(it.isString);it.content}
             fun optional(k:String)=if(v[k]==JsonNull)null else str(k)
             val revision=v.getValue("appearance_revision").jsonPrimitive
             require(!revision.isString&&revision.int>0&&safeId.matches(str("appearance_id")))
             val base=str("base_event_id");require(base.isEmpty()||safeId.matches(base))
+            if("anchor_event_id" in v){val anchor=str("anchor_event_id");require(anchor.isEmpty()||safeId.matches(anchor));val layout=v.getValue("layout_revision").jsonPrimitive;require(!layout.isString&&layout.int in 0 until Int.MAX_VALUE)}
             val pose=optional("pose");val prop=optional("prop");val short=optional("short")
             require((pose==null||pose in behaviorPoses)&&(short==null||short in behaviorPoses)&&(prop==null||prop in behaviorProps&&pose!=null&&pose!="sleep"&&short!="sleep"))
             require(str("request_digest").matches(Regex("[a-f0-9]{64}")))

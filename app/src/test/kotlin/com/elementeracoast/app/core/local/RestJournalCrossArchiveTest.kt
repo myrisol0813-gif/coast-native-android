@@ -54,6 +54,9 @@ class RestJournalCrossArchiveTest {
             val stage=ArchiveV2Stage(dir,"stage");val manifest=ArchiveV2ZipReader.stage(zip,stage)
             assertEquals("backend",manifest.workspace)
             val expected=requireNotNull(ArchiveV2Journal.read(manifest,stage))
+            val reading=java.io.ByteArrayOutputStream();com.elementeracoast.app.feature.wolf.OfflineV2HtmlArchive.write(zip,reading)
+            val pages=mutableListOf<String>();java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(reading.toByteArray())).use{z->while(true){val entry=z.nextEntry?:break;if(entry.name.endsWith(".html"))pages.add(z.readBytes().decodeToString())}}
+            assertTrue(pages.any{it.contains("模型动作记录，不重放")&&it.contains("cheer")&&it.contains("book")&&!it.contains("<script")})
             val e=expected.getValue("events").jsonArray.single().jsonObject
             assertEquals(JsonPrimitive("behavior"),e["kind"])
             val body=LocalRestJournal.behaviorBody(e.getValue("body").jsonPrimitive.content)

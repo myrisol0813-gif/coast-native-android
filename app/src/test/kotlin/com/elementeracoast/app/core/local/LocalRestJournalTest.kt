@@ -3,6 +3,7 @@ package com.elementeracoast.app.core.local
 import com.elementeracoast.app.core.model.ConversationContextSettings
 import com.elementeracoast.app.core.remote.*
 import kotlinx.serialization.json.*
+import kotlinx.coroutines.flow.collect
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -404,10 +405,11 @@ class LocalRestJournalTest{
             return Json.parseToJsonElement(r.output).jsonObject
         }
         fun state()=j.settings("a",model,"living")["model_behavior"] as? JsonObject
-        fun base(v:JsonObject)=buildJsonObject{put("action","use");put("room","living");put("appearance_revision",v.getValue("appearance_revision"));put("base_event_id",v.getValue("base_event_id"))}
+        fun base(v:JsonObject)=buildJsonObject{put("action","use");put("room","living");put("appearance_revision",v.getValue("appearance_revision"));put("base_event_id",v.getValue("base_event_id"));put("anchor_event_id",v.getValue("anchor_event_id"));put("layout_revision",v.getValue("layout_revision"))}
         begin("a","behavior-first",RemoteRestHomeIntent(cycle,"visit"))
         val s=session("behavior-first")
         val choices=read(s,"read")
+        assertEquals(JsonPrimitive(""),choices["anchor_event_id"]);assertEquals(JsonPrimitive(0),choices["layout_revision"])
         assertTrue(choices.getValue("props").jsonArray.contains(JsonPrimitive("book")))
         val input=JsonObject(base(choices)+mapOf("pose" to JsonPrimitive("sit"),"prop" to JsonPrimitive("book"),"short" to JsonPrimitive("cheer")))
         val first=call(s,"use",input);assertTrue(first.output,first.ok)
@@ -424,7 +426,9 @@ class LocalRestJournalTest{
         assertEquals(JsonNull,j.settings("b",model,"living")["model_behavior"])
         assertEquals(JsonNull,j.settings("a",model,"study")["model_behavior"])
         begin("a","behavior-failed")
-        val f=session("behavior-failed");val fbase=base(read(f,"read"))
+        val f=session("behavior-failed");val fchoices=read(f,"read");val fbase=base(fchoices)
+        assertTrue(fchoices.getValue("short_cooldown_ms").jsonPrimitive.long>0L)
+        assertFalse(call(f,"cooldown",JsonObject(fbase+("short" to JsonPrimitive("sad")))).ok)
         assertFalse(call(f,"invalid",JsonObject(fbase+mapOf("pose" to JsonPrimitive("sleep"),"prop" to JsonPrimitive("book")))).ok)
         val failed=call(session("behavior-failed"),"use",JsonObject(fbase+mapOf("pose" to JsonPrimitive("idle"),"prop" to JsonPrimitive("none"))))
         assertTrue(failed.output,failed.ok)
@@ -442,6 +446,12 @@ class LocalRestJournalTest{
             ArchiveV2Local.restore(manifest,stage,setOf("chat","rest_journal","appearance"),"com.elementeracoast.app",target,true,restCatalog=catalog)
             assertEquals(j.archive()!!.getValue("events"),restored.archive()!!.getValue("events"))
             assertEquals(household,contract.decode(catalog,target.get(key)))
+            val html=java.io.ByteArrayOutputStream()
+            com.elementeracoast.app.feature.wolf.OfflineV2HtmlArchive.write(zip,html)
+            val pages=mutableListOf<String>();java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(html.toByteArray())).use{z->while(true){val e=z.nextEntry?:break;if(e.name.endsWith(".html"))pages.add(z.readBytes().decodeToString())}}
+            val actionPage=pages.single{it.contains("模型动作记录，不重放")}
+            assertTrue(actionPage.contains("anchor_event_id")&&actionPage.contains("layout_revision")&&actionPage.contains("cheer"))
+            assertFalse(actionPage.contains("<script"))
             restored.saveSettings(1,LocalRestJournal.Settings(rest_enabled=true))
             assertEquals(JsonNull,restored.settings("a",model,"living")["model_behavior"])
             assertTrue(restored.events("a",cycle,model).getValue("items").jsonArray.all{it.jsonObject["action_frozen"]==JsonPrimitive(true)})
@@ -452,6 +462,63 @@ class LocalRestJournalTest{
         val hidden=error.copy(turns=error.turns.map{if(it.id=="behavior-first")it.copy(user=it.user.copy(variants=it.user.variants.map{u->u.copy(hidden=true)}))else it})
         cache.putHistory("a",hidden)
         assertNull(state())
+        assertTrue(LocalToolAudit(store).read().any{it["tool_key"]==JsonPrimitive("rest_home.behavior")&&it["status"]==JsonPrimitive("success")})
+    }
+    @Test fun behaviorProviderWireUsesCanonicalCompletedTurn()=kotlinx.coroutines.runBlocking{
+        val master=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->requireNotNull(javaClass.getResourceAsStream("/rest-home/masters/"+path)).bufferedReader().use{it.readText()}}
+        val c=master.catalog;val contract=com.elementeracoast.app.core.model.RestHomeContract
+        val wolf=com.elementeracoast.app.core.model.RestHomeContract.Appearance("wire-wolf","Synthetic wolf","wolf",c.version,c.bodies.getValue("wolf").palettes.first())
+        val cat=com.elementeracoast.app.core.model.RestHomeContract.Appearance("wire-cat","Synthetic cat","cat",c.version,c.bodies.getValue("cat").palettes.first())
+        store.put(com.elementeracoast.app.feature.daily.resthome.RestHomeHouseholds.KEY,contract.encode(c,contract.initial(c,wolf,cat)))
+        val j=LocalRestJournal(store,master);j.saveSettings(0,LocalRestJournal.Settings(rest_enabled=true))
+        assertTrue(write(begin("a","wire-enter"),"enter","""{"kind":"enter","body":"wire entry","reason":"fixture","emotion":"calm","energy":"low"}""").ok)
+        finish("a","wire-enter")
+        begin("a","wire")
+        val session=requireNotNull(LocalToolSession.open(store,"a","wire",RemoteCrossWindowRequest("off"),RemoteDeskSlip(contextBudget=RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=master))
+        var requests=0
+        fun tool(id:String,args:JsonObject):String{
+            val chunk=buildJsonObject{put("choices",buildJsonArray{add(buildJsonObject{put("delta",buildJsonObject{put("tool_calls",buildJsonArray{add(buildJsonObject{put("index",0);put("id",id);put("function",buildJsonObject{put("name","rest_home_behavior");put("arguments",args.toString())})})})});put("finish_reason","tool_calls")})})}
+            return "data: "+chunk+"\n\ndata: [DONE]\n\n"
+        }
+        val http=okhttp3.OkHttpClient.Builder().addInterceptor{chain->
+            val request=chain.request();assertEquals("provider.example",request.url.host)
+            val buffer=okio.Buffer();request.body!!.writeTo(buffer)
+            val payload=Json.parseToJsonElement(buffer.readUtf8()).jsonObject
+            val reply=when(++requests){
+                1->{assertTrue(payload.getValue("tools").toString().contains("rest_home_behavior"));tool("read",buildJsonObject{put("action","read");put("room","living")})}
+                2->{val receipt=Json.parseToJsonElement(payload.getValue("messages").jsonArray.last().jsonObject.getValue("content").jsonPrimitive.content).jsonObject
+                    assertEquals(JsonPrimitive(true),receipt["ok"])
+                    tool("use",buildJsonObject{put("action","use");put("room","living");for(k in listOf("appearance_revision","base_event_id","anchor_event_id","layout_revision"))put(k,receipt.getValue(k));put("pose","sit");put("prop","book");put("short","cheer")})}
+                3->{val receipt=Json.parseToJsonElement(payload.getValue("messages").jsonArray.last().jsonObject.getValue("content").jsonPrimitive.content).jsonObject
+                    assertEquals(JsonPrimitive(true),receipt["created"])
+                    assertEquals(JsonNull,j.settings("a",model,"living")["model_behavior"])
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Synthetic reply\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"}
+                else->error("unexpected request")
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("fixture").body(okhttp3.ResponseBody.create(null,reply)).build()
+        }.build()
+        val client=LocalProviderClient(http)
+        val provider=LocalProviderConfig("fixture","Synthetic","https://provider.example/v1","fixture-only",listOf("model"))
+        val events=mutableListOf<LocalProviderEvent>()
+        client.streamWithTools(provider,"model",listOf(RemoteChatMessage("user","wire")),128,emptyList(),session).collect{events.add(it)}
+        assertEquals(3,requests);assertEquals("stop",(events.last() as LocalProviderEvent.Done).reason)
+        assertEquals(2,events.filterIsInstance<LocalProviderEvent.Tool>().size)
+        assertTrue(events.filterIsInstance<LocalProviderEvent.Tool>().all{it.result.ok})
+        assertEquals(JsonNull,j.settings("a",model,"living")["model_behavior"])
+        finish("a","wire")
+        val state=j.settings("a",model,"living").getValue("model_behavior").jsonObject
+        assertEquals(JsonPrimitive("sit"),state["pose"]);assertEquals(JsonPrimitive("book"),state["prop"]);assertEquals(JsonPrimitive("cheer"),state["short"])
+        begin("a","wire-layout")
+        val second=requireNotNull(LocalToolSession.open(store,"a","wire-layout",RemoteCrossWindowRequest("off"),RemoteDeskSlip(contextBudget=RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=master))
+        val read=second.execute("read","rest_home_behavior","""{"action":"read","room":"living"}""")
+        assertTrue(read.output,read.ok);val r=Json.parseToJsonElement(read.output).jsonObject
+        val layout=com.elementeracoast.app.core.model.RestFurniture.Layout("living",1,master.layouts.getValue("living"))
+        val repository=com.elementeracoast.app.feature.daily.resthome.RestFurnitureRepository(c,store,null)
+        repository.save(0,layout)
+        assertEquals(JsonNull,j.settings("a",model,"living")["model_behavior"])
+        val stale=buildJsonObject{put("action","use");put("room","living");for(k in listOf("appearance_revision","base_event_id","anchor_event_id","layout_revision"))put(k,r.getValue(k));put("pose","idle")}
+        assertFalse(second.execute("stale","rest_home_behavior",stale.toString()).ok)
+        assertEquals(1,j.archive()!!.getValue("events").jsonArray.count{it.jsonObject["kind"]==JsonPrimitive("behavior")})
     }
     @Test fun modelAnchorUsesAuthorizedRealInstanceAndFrozenArchive()=kotlinx.coroutines.runBlocking{
         val master=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->requireNotNull(javaClass.getResourceAsStream("/rest-home/masters/"+path)).bufferedReader().use{it.readText()}}
