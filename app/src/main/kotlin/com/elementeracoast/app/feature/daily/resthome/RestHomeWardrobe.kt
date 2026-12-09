@@ -95,11 +95,22 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=12.dp)){
         val previewHeight=(maxHeight*.30f).coerceIn(80.dp,200.dp)
-        Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        Column(Modifier.fillMaxSize().semantics{testTagsAsResourceId=true},verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 for(r in Home.roles)FilterChip(selected=role==r,onClick={if(!saving){role=r;select(doc.bindings.getValue(r))}},enabled=!saving,label={Text(labels.getValue(r))})
                 Spacer(Modifier.weight(1f))
                 TextButton(enabled=!saving,onClick={mutate(Home.Edit.HumanEnabled(!doc.humanEnabled))}){Text(if(doc.humanEnabled)"隐藏我" else "显示我")}
+            }
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                Box(Modifier.weight(1f)){
+                    WardrobeChoice("共享形象库",doc.appearances.map{it.id to it.name},selected,!saving,::select)
+                }
+                // Binding is a single stable role operation, not an item
+                // hidden behind the narrow options viewport.
+                TextButton(modifier=Modifier.testTag("rest_wardrobe_bind"),enabled=!saving&&doc.bindings[role]!=a.id,
+                    onClick={mutate(Home.Edit.Bind(role,a.id))}){
+                    Text(if(doc.bindings[role]==a.id)"当前已绑定" else "绑定到"+labels.getValue(role))
+                }
             }
             Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.38f)){
                 Box(Modifier.fillMaxWidth().height(previewHeight),contentAlignment=Alignment.Center){
@@ -115,10 +126,7 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                     FilterChip(selected=panel==id,enabled=!saving,onClick={panel=id;colorSlot=null},
                         label={Text(title)},modifier=Modifier.weight(1f))
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("rest_wardrobe_options").semantics{contentDescription="衣帽间选项";testTagsAsResourceId=true;stateDescription="panel="+panel+";selected="+(if(doc.bindings[role]==selected)"bound" else "unbound")+";role="+role+";count="+doc.appearances.size},state=optionList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
-                item(key="library-picker"){
-                    WardrobeChoice("共享形象库",doc.appearances.map{it.id to it.name},selected,!saving,::select)
-                }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("rest_wardrobe_options").semantics{contentDescription="衣帽间选项";testTagsAsResourceId=true;stateDescription="panel="+panel+";selected="+(if(doc.bindings[role]==selected)"bound" else "unbound")+";role="+role+";count="+doc.appearances.size+";first="+optionList.firstVisibleItemIndex+";offset="+optionList.firstVisibleItemScrollOffset+";last="+(optionList.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)+";total="+optionList.layoutInfo.totalItemsCount},state=optionList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
                 item(key="library-name"){
                     OutlinedTextField(value=nameDraft,onValueChange={
                         if(it.length<=120){nameDraft=it;if(it.isNotBlank())update(a.copy(name=it))}
@@ -141,11 +149,8 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                         }){Text("复制")}
                     }
                 }
-                item(key="library-bind"){
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                        TextButton(modifier=Modifier.weight(2f).testTag("rest_wardrobe_bind"),enabled=!saving&&doc.bindings[role]!=a.id,onClick={mutate(Home.Edit.Bind(role,a.id))}){Text(if(doc.bindings[role]==a.id)"当前已绑定" else "绑定到"+labels.getValue(role))}
-                        TextButton(modifier=Modifier.weight(1f),enabled=!saving&&a.id !in doc.bindings.values,onClick={deleteId=a.id}){Text("删除")}
-                    }
+                item(key="library-delete"){
+                    TextButton(enabled=!saving&&a.id !in doc.bindings.values,onClick={deleteId=a.id}){Text("删除")}
                 }
                 item(key="library-hint"){
                     Text("已绑定形象须先换绑再删除；共享形象编辑影响所有绑定。",style=MaterialTheme.typography.labelSmall)
@@ -174,24 +179,27 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                         }
                     }
                     "palette"->{
-                        item{
+                        item(key="palette-preset"){
                             WardrobeChoice("预设配色",body.palettes.map{it to (labels[it]?:it)},a.palette,!saving){p->update(a.copy(palette=p,colors=emptyMap()));colorSlot=null}
-                            if(body.variants.isNotEmpty())WardrobeChoice("花纹",body.variants.map{it to (labels[it]?:it)},a.variant.orEmpty(),!saving){update(a.copy(variant=it))}
-                            val slots=def.getValue("slots").jsonObject
-                            val palette=def.getValue("palettes").jsonObject.getValue(a.palette).jsonObject
-                            for((slot,meta) in slots){
-                                if(meta.jsonObject["hidden"]?.jsonPrimitive?.booleanOrNull==true)continue
+                        }
+                        if(body.variants.isNotEmpty())item(key="palette-variant"){WardrobeChoice("花纹",body.variants.map{it to (labels[it]?:it)},a.variant.orEmpty(),!saving){update(a.copy(variant=it))}}
+                        val slots=def.getValue("slots").jsonObject
+                        val palette=def.getValue("palettes").jsonObject.getValue(a.palette).jsonObject
+                        for((slot,meta) in slots){
+                            if(meta.jsonObject["hidden"]?.jsonPrimitive?.booleanOrNull==true)continue
+                            item(key="palette-slot:"+slot){
                                 val value=a.colors[slot]?:palette[slot]?.jsonPrimitive?.content?:meta.jsonObject.str("base")
                                 WardrobeColorRow(labels[slot]?:slot,value,colorSlot==slot,!saving,
                                     onOpen={colorSlot=if(colorSlot==slot)null else slot},
                                     onColor={update(a.copy(colors=a.colors+(slot to it)))})
                             }
-                            TextButton(enabled=!saving&&a.colors.isNotEmpty(),onClick={update(a.copy(colors=emptyMap()))}){Text("恢复预设颜色")}
                         }
+                        item(key="palette-reset"){TextButton(enabled=!saving&&a.colors.isNotEmpty(),onClick={update(a.copy(colors=emptyMap()))}){Text("恢复预设颜色")}}
                     }
-                    else->item{
-                        WardrobeChoice("眼镜",listOf("none","round","square","sun","mono").map{it to labels.getValue(it)},a.glasses,!saving){update(a.copy(glasses=it))}
-                        if(body.neck)WardrobeChoice("颈饰",listOf("none","tie","bow","scarf").map{it to labels.getValue(it)},a.neck,!saving){update(a.copy(neck=it))}
+                    else->{
+                        item(key="accessory-glasses"){WardrobeChoice("眼镜",listOf("none","round","square","sun","mono").map{it to labels.getValue(it)},a.glasses,!saving){update(a.copy(glasses=it))}}
+                        if(body.neck)item(key="accessory-neck"){WardrobeChoice("颈饰",listOf("none","tie","bow","scarf").map{it to labels.getValue(it)},a.neck,!saving){update(a.copy(neck=it))}}
+                        item(key="accessory-colors"){
                         WardrobeColorRow("眼镜颜色",a.glassesColor,colorSlot=="glasses",!saving,{colorSlot=if(colorSlot=="glasses")null else "glasses"}){update(a.copy(glassesColor=it))}
                         if(body.neck)WardrobeColorRow("颈饰颜色",a.neckColor,colorSlot=="neck",!saving,{colorSlot=if(colorSlot=="neck")null else "neck"}){update(a.copy(neckColor=it))}
                         if(def["horn"]?.jsonPrimitive?.booleanOrNull==true)WardrobeToggle("角",a.horn,!saving){update(a.copy(horn=it))}
@@ -200,6 +208,7 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                         if(a.bodyId=="lion")WardrobeToggle("鬃毛挑染",a.maneStreaks,!saving){update(a.copy(maneStreaks=it))}
                         Text("第三方徽章尚未获得公开发行核准；未自动改动既有徽章。眼镜和颈饰沿用母版锚点。",style=MaterialTheme.typography.labelSmall)
                         if(a.badge!="none")TextButton(enabled=!saving,onClick={update(a.copy(badge="none"))}){Text("移除当前徽章")}
+                        }
                     }
                 }
             }

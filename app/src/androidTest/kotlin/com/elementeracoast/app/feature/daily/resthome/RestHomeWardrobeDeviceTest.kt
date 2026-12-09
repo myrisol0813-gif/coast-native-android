@@ -20,15 +20,16 @@ import org.junit.runner.RunWith
  * validation activity, preseeded household, test edition, or real account. */
 @RunWith(AndroidJUnit4::class)
 class RestHomeWardrobeDeviceTest {
-    @Test fun actualWardrobeSaveReopenCancel(){
+    private class Fixture{
         val inst=InstrumentationRegistry.getInstrumentation()
         val context=inst.targetContext
-        assertEquals("com.elementeracoast.app",context.packageName)
-        assertTrue(NativeWorkspace.select(context,true))
-        NativeWorkspace.initialize(context)
+        init{
+            assertEquals("com.elementeracoast.app",context.packageName)
+            assertTrue(NativeWorkspace.select(context,true))
+            NativeWorkspace.initialize(context)
+        }
         val art=RestHomeArtwork(context)
         val store=RestHomeHouseholds.production(context,art.catalog)
-        runBlocking{assertNull("fresh synthetic workspace required; never clear existing data",store.read())}
         val device=UiDevice.getInstance(inst)
         fun await(label:String,description:Boolean=false,seconds:Long=90):UiObject2{
             val end=SystemClock.elapsedRealtime()+seconds*1000
@@ -37,6 +38,7 @@ class RestHomeWardrobeDeviceTest {
                 if(found!=null&&found.visibleBounds.width()>0&&found.visibleBounds.height()>0)return found
                 SystemClock.sleep(200)
             }
+            diagnostic("missing_control")
             error("control_missing: "+label)
         }
         fun stateOf(label:String,node:android.view.accessibility.AccessibilityNodeInfo?):String?{
@@ -51,7 +53,8 @@ class RestHomeWardrobeDeviceTest {
                 if(stateOf(label,inst.uiAutomation.rootInActiveWindow)?.contains(expected)==true)return
                 SystemClock.sleep(200)
             }
-            error("state_missing: "+label+" "+expected)
+            diagnostic("missing_state")
+            error("state_missing: "+label+" "+expected+" actual="+stateOf(label,inst.uiAutomation.rootInActiveWindow))
         }
         fun openHome(){
             val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
@@ -88,289 +91,297 @@ class RestHomeWardrobeDeviceTest {
                 " tagged="+device.findObjects(By.res("daily_rest_home_entry")).size+
                 " clickable="+device.findObjects(cardSelector).size+" swipes="+swipes)
         }
-        // Panel changes reset to the first keyed row. Scroll forward through
-        // the actual lazy list rather than oscillating raw screen gestures.
-        fun option(label:String,tag:String?=null){
-            val selector=if(tag==null)By.text(label)else By.res(tag).enabled(true).clickable(true)
-            repeat(12){
-                val panel=await("衣帽间选项",true,5)
-                val b=panel.visibleBounds
-                val target=device.findObjects(selector).singleOrNull{node->
-                    val r=node.visibleBounds;r.width()>0&&r.height()>0&&b.contains(r.centerX(),r.centerY())
-                }
-                if(target!=null){target.click();return}
-                if(!panel.isScrollable||!panel.scroll(androidx.test.uiautomator.Direction.DOWN,.65f)) {
-                    // scroll returning false may have revealed the last item
-                    val final=device.findObjects(selector).singleOrNull{node->
-                        val r=node.visibleBounds;r.width()>0&&r.height()>0&&b.contains(r.centerX(),r.centerY())
-                    }
-                    if(final!=null){final.click();return}
-                    error("wardrobe_option_missing: "+label+" state="+stateOf("衣帽间选项",inst.uiAutomation.rootInActiveWindow)+" text="+device.findObjects(By.text(label)).size+" tag="+(tag?.let{device.findObjects(By.res(it)).size}?:0))
-                }
-                device.waitForIdle()
-            }
-            error("wardrobe_option_missing: "+label+" exceeded keyed list traversal")
-        }
-        openHome()
-        state("休憩箱状态","household=empty")
-        await("动物形象").click()
-        state("衣帽间预览","ready:wolf:idle")
-        option("复制","rest_wardrobe_copy")
-        state("衣帽间选项","panel=body;selected=unbound;role=model;count=3")
-        option("绑定到模型形象","rest_wardrobe_bind")
-        state("衣帽间选项","selected=bound;role=model;count=3")
-        await("配色").click()
-        option("预设配色：原色")
-        await("金色").click()
-        state("衣帽间预览","palette=gold")
-        await("配饰").click()
-        option("眼镜：无")
-        await("圆框").click()
-        state("衣帽间预览","glasses=round")
-        await("保存形象库").click()
-        state("休憩箱状态","household=saved")
-        state("休憩箱画面 living","actors=0")
-        val saved=runBlocking{requireNotNull(store.read())}
-        assertEquals(1,saved.revision)
-        assertEquals(3,saved.appearances.size)
-        val current=saved.appearances.single{it.id==saved.bindings.getValue("model")}
-        assertEquals("gold",current.palette)
-        assertEquals("round",current.glasses)
-        assertTrue(current.name.endsWith(" 副本"))
-        assertNotEquals(saved.bindings.getValue("human"),saved.bindings.getValue("model"))
-        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_WARDROBE_BOUND_SAVED_OK")})
-        // Recreate the activity and construct a fresh disk store, then read
-        // via the actual page. No fabricated successful save or UI fixture.
-        openHome()
-        state("休憩箱状态","household=saved")
-        state("休憩箱画面 living","actors=0")
-        val fresh=FileLocalPersistence(File(context.noBackupFilesDir,"coast-local-v1"))
-        assertEquals(saved,RestHomeContract.decode(art.catalog,fresh.get(RestHomeHouseholds.KEY)))
-        await("动物形象").click()
-        state("衣帽间预览","palette=gold")
-        state("衣帽间预览","glasses=round")
-        option("新建","rest_wardrobe_new")
-        await("取消试装").click()
-        state("休憩箱状态","household=saved")
-        assertEquals(saved,runBlocking{store.read()})
-        assertEquals(saved,RestHomeContract.decode(art.catalog,fresh.get(RestHomeHouseholds.KEY)))
-        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_WARDROBE_REOPEN_CANCEL_OK")})
 
-        // Continue on this same fresh synthetic workspace. Enable the human
-        // role through the real wardrobe, then use the normal authorized
-        // tool session to create an actual model event (no network/provider).
-        await("动物形象").click()
-        await("显示我").click()
-        await("保存形象库").click()
-        state("休憩箱状态","household=saved")
-        val persistence=NativeWorkspace.persistence(context)
-        val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
-        val cid="r50-synthetic-source";val model="local:fixture/model"
-        assertTrue(cache.conversations().none{it.id==cid})
-        cache.putConversations(cache.conversations()+com.elementeracoast.app.core.remote.RemoteConversation(cid,"R50 Synthetic source"))
-        val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
-        val entry=com.elementeracoast.app.core.remote.RemoteTurn("r50-entry",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r50-user-entry","R50 exact original message"),com.elementeracoast.app.core.remote.RemoteVariant("r50-user-other","R50 alternate message"))))
-        val base=com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid,contextSettings=cfg,turns=listOf(entry))
-        cache.putHistory(cid,base)
-        val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
-        assertNull(journal.archive())
-        journal.saveSettings(0,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true))
-        fun session(tid:String)=requireNotNull(com.elementeracoast.app.core.local.LocalToolSession.open(persistence,cid,tid,com.elementeracoast.app.core.remote.RemoteCrossWindowRequest("off"),com.elementeracoast.app.core.remote.RemoteDeskSlip(contextBudget=com.elementeracoast.app.core.remote.RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=art.loaded))
-        val entered=session(entry.id).execute("r50-enter","rest_home_write_note","""{"kind":"enter","body":"R50 exact source note","reason":"fixture","emotion":"calm","energy":"low"}""")
-        assertTrue(entered.output,entered.ok)
-        val turn=com.elementeracoast.app.core.remote.RemoteTurn("r50-action",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r50-action-user","R50 fixture action"))))
-        val history=base.copy(turns=listOf(entry.copy(user=entry.user.copy(active=1)),turn))
-        cache.putHistory(cid,history)
-        val action=session(turn.id).execute("r50-anchor","rest_home_anchor","""{"action":"use","room":"bedroom","layout_revision":0,"instance_id":"bedroom:bedroom-bed","anchor_id":"sleep-right"}""")
-        assertTrue(action.output,action.ok)
-        openHome()
-        state("休憩箱画面 living","actors=1")
-        state("休憩箱画面 living","human=")
-        await("书房").click()
-        state("休憩箱画面 study","actors=1")
-        state("休憩箱画面 study","human=")
-        await("卧室").click()
-        state("休憩箱画面 bedroom","actors=2")
-        state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-right")
-        state("休憩箱画面 bedroom","human=bedroom:bedroom-bed/sleep-left")
-        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_LIVE_ANCHOR_THREE_ROOMS_OK")})
-        await("札记与设置").click()
-        await("R50 exact source note")
-        await("回到原消息").click()
-        await("R50 exact original message")
-        // Preview must not change canonical active variant or create a reply.
-        val canonical=requireNotNull(cache.history(cid))
-        assertEquals("r50-user-other",canonical.turns.first{it.id==entry.id}.user.variants[canonical.turns.first{it.id==entry.id}.user.active].id)
-        assertEquals(history.turns,canonical.turns)
-        await("结束原文预览").click()
-        await("R50 alternate message")
-        assertEquals(history.turns,requireNotNull(cache.history(cid)).turns)
-        openHome()
-        state("休憩箱状态","household=saved")
-        await("卧室").click()
-        state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-right")
-        assertEquals(history.turns,requireNotNull(cache.history(cid)).turns)
+        fun checkpoint(name:String){
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint",name)})
+        }
+        // Bounded structural accessibility dump. No message body, editable
+        // field content, account data, or screenshot ever goes to CI logs.
+        fun diagnostic(reason:String){
+            val structural=setOf("衣帽间选项","衣帽间预览","绑定到模型形象","绑定到我的形象","当前已绑定","复制","新建","保存形象库","轨迹记忆","自我画像","自我画像内容","用户画像内容","自我画像 · 你如何认识自己","返回","札记证据 1","结束原文预览","回到原消息")
+            val lines=mutableListOf<String>();var visited=0
+            fun visit(node:android.view.accessibility.AccessibilityNodeInfo?,depth:Int){
+                if(node==null||visited++>=160||depth>14||lines.size>=70)return
+                val desc=node.contentDescription?.toString().orEmpty();val label=node.text?.toString().orEmpty()
+                val tag=node.viewIdResourceName.orEmpty().substringAfterLast('/')
+                val known=tag.startsWith("rest_wardrobe_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
+                if(known||node.isScrollable){
+                    val r=android.graphics.Rect();node.getBoundsInScreen(r)
+                    val state=node.stateDescription?.toString().orEmpty()
+                    val safeState=state.takeIf{it.matches(Regex("[a-zA-Z0-9_=;:./-]{0,260}"))}.orEmpty()
+                    lines.add("d="+depth+" id="+tag.take(64)+" cls="+node.className.toString().substringAfterLast('.').take(40)+" label="+(if(label in structural)label else if(label.matches(Regex("修改记录 · [0-9]+")))label else "len:"+label.length)+" desc="+(if(desc in structural)desc else "len:"+desc.length)+" bounds="+r.flattenToString()+" visible="+node.isVisibleToUser+" click="+node.isClickable+" enabled="+node.isEnabled+" scroll="+node.isScrollable+" actions="+node.actionList.joinToString(","){it.id.toString()}+" state="+safeState)
+                }
+                for(i in 0 until node.childCount)visit(node.getChild(i),depth+1)
+            }
+            visit(inst.uiAutomation.rootInActiveWindow,0)
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_ui_tree",(reason+" nodes="+visited+" "+lines.joinToString(" | ")).take(8000))})
+        }
+        private fun findNode(tag:String,node:android.view.accessibility.AccessibilityNodeInfo?=inst.uiAutomation.rootInActiveWindow):android.view.accessibility.AccessibilityNodeInfo?{
+            if(node==null)return null
+            if(node.viewIdResourceName?.substringAfterLast('/')==tag)return node
+            for(i in 0 until node.childCount)findNode(tag,node.getChild(i))?.let{return it}
+            return null
+        }
+        fun tagged(tag:String,enabled:Boolean=true):UiObject2{
+            val end=SystemClock.elapsedRealtime()+10_000
+            while(SystemClock.elapsedRealtime()<end){
+                val query=By.res(tag).clickable(true)
+                val node=device.findObjects(if(enabled)query.enabled(true)else query).singleOrNull()
+                if(node!=null&&node.visibleBounds.width()>0&&node.visibleBounds.height()>0)return node
+                SystemClock.sleep(200)
+            }
+            diagnostic("missing_tag_"+tag);error("control_missing: "+tag)
+        }
+        // Use the real Compose lazy collection's accessibility scroll-to-index
+        // action, when exposed. Click the actual visible node afterwards.
+        // If not exposed, bounded forward/back accessibility scrolling must
+        // produce a new measured range; never spin on an unchanged viewport.
+        fun listControl(listTag:String,desc:String,index:Int,selector:androidx.test.uiautomator.BySelector,label:String):UiObject2{
+            fun visible():UiObject2?{
+                val area=device.findObjects(By.res(listTag)).singleOrNull()?.visibleBounds?:return null
+                return device.findObjects(selector).singleOrNull{val r=it.visibleBounds;r.width()>0&&r.height()>0&&area.contains(r.centerX(),r.centerY())}
+            }
+            visible()?.let{return it}
+            val node=findNode(listTag)
+            val action=android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_TO_POSITION.id
+            if(node?.actionList?.any{it.id==action}==true){
+                val args=android.os.Bundle().apply{
+                    putInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_ROW_INT,index)
+                    putInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_COLUMN_INT,0)
+                }
+                node.performAction(action,args)
+                device.waitForIdle();SystemClock.sleep(350)
+                visible()?.let{return it}
+            }
+            fun field(s:String?,name:String)=s?.substringAfter(";$name=","")?.substringBefore(';')?.toIntOrNull()
+            val seen=mutableSetOf<String>()
+            repeat(10){
+                visible()?.let{return it}
+                val before=stateOf(desc,inst.uiAutomation.rootInActiveWindow).orEmpty()
+                if(!seen.add(before))return@repeat
+                val list=device.findObjects(By.res(listTag)).singleOrNull()?:run{diagnostic("list_absent");error("control_missing: "+listTag)}
+                val direction=if(index<(field(before,"first")?:0))androidx.test.uiautomator.Direction.UP else androidx.test.uiautomator.Direction.DOWN
+                list.scroll(direction,.65f);device.waitForIdle();SystemClock.sleep(300)
+                visible()?.let{return it}
+                val after=stateOf(desc,inst.uiAutomation.rootInActiveWindow).orEmpty()
+                if(before==after){diagnostic("unchanged_range_"+listTag);error("control_missing: "+label+" state="+after)}
+            }
+            diagnostic("target_absent_"+listTag);error("control_missing: "+label+" state="+stateOf(desc,inst.uiAutomation.rootInActiveWindow))
+        }
+        fun option(label:String,index:Int,tag:String?=null){
+            val selector=if(tag==null)By.text(label)else By.res(tag).enabled(true).clickable(true)
+            listControl("rest_wardrobe_options","衣帽间选项",index,selector,label).click()
+        }
+        fun assertFresh(){
+            assertNull("fresh synthetic workspace required; never clear existing data",runBlocking{store.read()})
+            assertTrue(com.elementeracoast.app.core.remote.RemoteCacheStore(NativeWorkspace.persistence(context),strictReads=true).conversations().isEmpty())
+            assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
+        }
+        fun seedHousehold():RestHomeContract.Household=runBlocking{
+            store.saveLocal(0,RestHomeContract.initial(art.catalog,art.namedAppearance("wolf","r55-model","Synthetic model"),art.namedAppearance("cat","r55-human","Synthetic human")).copy(humanEnabled=true))
+        }
+    }
+
+    @Test fun actualWardrobeSaveReopenCancel(){
+        with(Fixture()){
+            assertFresh()
+            openHome()
+            state("休憩箱状态","household=empty")
+            await("动物形象").click()
+            state("衣帽间预览","ready:wolf:idle")
+            option("复制",1,"rest_wardrobe_copy")
+            state("衣帽间选项","panel=body;selected=unbound;role=model;count=3")
+            diagnostic("after_copy_before_fixed_bind")
+            tagged("rest_wardrobe_bind").click()
+            state("衣帽间选项","selected=bound;role=model;count=3")
+            await("配色").click()
+            option("预设配色：原色",4)
+            await("金色").click()
+            state("衣帽间预览","palette=gold")
+            await("配饰").click()
+            option("眼镜：无",4)
+            await("圆框").click()
+            state("衣帽间预览","glasses=round")
+            await("保存形象库").click()
+            state("休憩箱状态","household=saved")
+            state("休憩箱画面 living","actors=0")
+            val saved=runBlocking{requireNotNull(store.read())}
+            assertEquals(1,saved.revision)
+            assertEquals(3,saved.appearances.size)
+            assertEquals(1,saved.appearances.count{it.name.endsWith(" 副本")})
+            val current=saved.appearances.single{it.id==saved.bindings.getValue("model")}
+            assertEquals("gold",current.palette)
+            assertEquals("round",current.glasses)
+            assertTrue(current.name.endsWith(" 副本"))
+            assertNotEquals(saved.bindings.getValue("human"),saved.bindings.getValue("model"))
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_WARDROBE_BOUND_SAVED_OK")})
+            // Recreate the activity and construct a fresh disk store, then read
+            // via the actual page. No fabricated successful save or UI fixture.
+            openHome()
+            state("休憩箱状态","household=saved")
+            state("休憩箱画面 living","actors=0")
+            val fresh=FileLocalPersistence(File(context.noBackupFilesDir,"coast-local-v1"))
+            assertEquals(saved,RestHomeContract.decode(art.catalog,fresh.get(RestHomeHouseholds.KEY)))
+            await("动物形象").click()
+            state("衣帽间预览","palette=gold")
+            state("衣帽间预览","glasses=round")
+            option("新建",1,"rest_wardrobe_new")
+            await("取消试装").click()
+            state("休憩箱状态","household=saved")
+            assertEquals(saved,runBlocking{store.read()})
+            assertEquals(saved,RestHomeContract.decode(art.catalog,fresh.get(RestHomeHouseholds.KEY)))
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_WARDROBE_REOPEN_CANCEL_OK")})
+        }
+    }
+    @Test fun actualIndependentReopenCancel(){
+        with(Fixture()){
+            assertFresh()
+            val saved=seedHousehold()
+            openHome()
+            state("休憩箱状态","household=saved")
+            await("动物形象").click()
+            state("衣帽间预览","ready:wolf:idle")
+            option("新建",1,"rest_wardrobe_new")
+            state("衣帽间选项","selected=unbound;role=model;count=3")
+            await("取消试装").click()
+            state("休憩箱状态","household=saved")
+            openHome()
+            state("休憩箱状态","household=saved")
+            assertEquals(saved,runBlocking{store.read()})
+            val fresh=FileLocalPersistence(File(context.noBackupFilesDir,"coast-local-v1"))
+            assertEquals(saved,RestHomeContract.decode(art.catalog,fresh.get(RestHomeHouseholds.KEY)))
+            checkpoint("R55_NATIVE_INDEPENDENT_REOPEN_CANCEL_OK")
+        }
+    }
+    @Test fun actualIndependentLiveAnchorThreeRooms(){
+        with(Fixture()){
+            assertFresh()
+            seedHousehold()
+            val persistence=NativeWorkspace.persistence(context)
+            val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
+            val cid="r50-synthetic-source";val model="local:fixture/model"
+            assertTrue(cache.conversations().none{it.id==cid})
+            cache.putConversations(cache.conversations()+com.elementeracoast.app.core.remote.RemoteConversation(cid,"R50 Synthetic source"))
+            val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
+            val entry=com.elementeracoast.app.core.remote.RemoteTurn("r50-entry",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r50-user-entry","R50 exact original message"),com.elementeracoast.app.core.remote.RemoteVariant("r50-user-other","R50 alternate message"))))
+            val base=com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid,contextSettings=cfg,turns=listOf(entry))
+            cache.putHistory(cid,base)
+            val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
+            assertNull(journal.archive())
+            journal.saveSettings(0,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true))
+            fun session(tid:String)=requireNotNull(com.elementeracoast.app.core.local.LocalToolSession.open(persistence,cid,tid,com.elementeracoast.app.core.remote.RemoteCrossWindowRequest("off"),com.elementeracoast.app.core.remote.RemoteDeskSlip(contextBudget=com.elementeracoast.app.core.remote.RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=art.loaded))
+            val entered=session(entry.id).execute("r50-enter","rest_home_write_note","""{"kind":"enter","body":"R50 exact source note","reason":"fixture","emotion":"calm","energy":"low"}""")
+            assertTrue(entered.output,entered.ok)
+            val turn=com.elementeracoast.app.core.remote.RemoteTurn("r50-action",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r50-action-user","R50 fixture action"))))
+            val history=base.copy(turns=listOf(entry.copy(user=entry.user.copy(active=1)),turn))
+            cache.putHistory(cid,history)
+            val action=session(turn.id).execute("r50-anchor","rest_home_anchor","""{"action":"use","room":"bedroom","layout_revision":0,"instance_id":"bedroom:bedroom-bed","anchor_id":"sleep-right"}""")
+            assertTrue(action.output,action.ok)
+            openHome()
+            state("休憩箱画面 living","actors=1")
+            state("休憩箱画面 living","human=")
+            await("书房").click()
+            state("休憩箱画面 study","actors=1")
+            state("休憩箱画面 study","human=")
+            await("卧室").click()
+            state("休憩箱画面 bedroom","actors=2")
+            state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-right")
+            state("休憩箱画面 bedroom","human=bedroom:bedroom-bed/sleep-left")
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_LIVE_ANCHOR_THREE_ROOMS_OK")})
+        }
     }
     @Test fun actualIndependentFrozenAnchorAndExcerptPreview(){
-        val inst=InstrumentationRegistry.getInstrumentation()
-        val context=inst.targetContext
-        assertEquals("com.elementeracoast.app",context.packageName)
-        assertTrue(NativeWorkspace.select(context,true))
-        NativeWorkspace.initialize(context)
-        val art=RestHomeArtwork(context)
-        val store=RestHomeHouseholds.production(context,art.catalog)
-        val device=UiDevice.getInstance(inst)
-        fun await(label:String,description:Boolean=false,seconds:Long=90):UiObject2{
-            val end=SystemClock.elapsedRealtime()+seconds*1000
-            while(SystemClock.elapsedRealtime()<end){
-                val found=device.findObject(if(description)By.desc(label)else By.text(label))
-                if(found!=null&&found.visibleBounds.width()>0&&found.visibleBounds.height()>0)return found
-                SystemClock.sleep(200)
-            }
-            error("control_missing: "+label)
-        }
-        fun stateOf(label:String,node:android.view.accessibility.AccessibilityNodeInfo?):String?{
-            if(node==null)return null
-            if(node.contentDescription?.toString()==label)return node.stateDescription?.toString()
-            for(i in 0 until node.childCount)stateOf(label,node.getChild(i))?.let{return it}
-            return null
-        }
-        fun state(label:String,expected:String){
-            val end=SystemClock.elapsedRealtime()+90_000
-            while(SystemClock.elapsedRealtime()<end){
-                if(stateOf(label,inst.uiAutomation.rootInActiveWindow)?.contains(expected)==true)return
-                SystemClock.sleep(200)
-            }
-            error("state_missing: "+label+" "+expected)
-        }
-        fun openHome(){
-            val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
-            context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        with(Fixture()){
+            // Only synthetic fixture data, created through the real canonical
+            // stores. This test does NOT stand in for actual wardrobe clicks.
+            val persistence=NativeWorkspace.persistence(context)
+            val existing=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
+            assertTrue("fresh independent synthetic emulator required",existing.conversations().isEmpty())
+            assertNull(runBlocking{store.read()})
+            assertNull(com.elementeracoast.app.core.local.LocalRestJournal(persistence).archive())
+            val source=com.elementeracoast.app.core.local.MemoryLocalPersistence()
+            val catalog=art.catalog
+            val wardrobe=RestHomeHouseholds(catalog,source,null)
+            val household=runBlocking{wardrobe.saveLocal(0,RestHomeContract.initial(catalog,
+                art.namedAppearance("wolf","r54-model","Synthetic model"),
+                art.namedAppearance("cat","r54-human","Synthetic human")).copy(humanEnabled=true))}
+            val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(source,strictReads=true)
+            val cid="r50-synthetic-source";val model="local:fixture/model"
+            assertTrue(cache.conversations().none{it.id==cid})
+            cache.putConversations(cache.conversations()+com.elementeracoast.app.core.remote.RemoteConversation(cid,"R50 Synthetic source"))
+            val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
+            val entry=com.elementeracoast.app.core.remote.RemoteTurn("r50-entry",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r50-user-entry","R50 exact original message"),com.elementeracoast.app.core.remote.RemoteVariant("r50-user-other","R50 alternate message"))))
+            val base=com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid,contextSettings=cfg,turns=listOf(entry))
+            cache.putHistory(cid,base)
+            val journal=com.elementeracoast.app.core.local.LocalRestJournal(source,art.loaded)
+            assertNull(journal.archive())
+            journal.saveSettings(0,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true,excerpt_enabled=true,excerpt_min=1))
+            fun session(tid:String)=requireNotNull(com.elementeracoast.app.core.local.LocalToolSession.open(source,cid,tid,com.elementeracoast.app.core.remote.RemoteCrossWindowRequest("off"),com.elementeracoast.app.core.remote.RemoteDeskSlip(contextBudget=com.elementeracoast.app.core.remote.RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=art.loaded))
+            val entered=session(entry.id).execute("r50-enter","rest_home_write_note","""{"kind":"enter","body":"R50 exact source note","reason":"fixture","emotion":"calm","energy":"low"}""")
+            assertTrue(entered.output,entered.ok)
+            val turn=com.elementeracoast.app.core.remote.RemoteTurn("r50-action",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r50-action-user","R50 fixture action"))))
+            val history=base.copy(turns=listOf(entry.copy(user=entry.user.copy(active=1)),turn))
+            cache.putHistory(cid,history)
+            val action=session(turn.id).execute("r50-anchor","rest_home_anchor","""{"action":"use","room":"bedroom","layout_revision":0,"instance_id":"bedroom:bedroom-bed","anchor_id":"sleep-right"}""")
+            assertTrue(action.output,action.ok)
+    
+            val evidence=journal.archive()!!.getValue("notes").let{(it as kotlinx.serialization.json.JsonArray).first() as kotlinx.serialization.json.JsonObject}.getValue("id").let{(it as kotlinx.serialization.json.JsonPrimitive).content}
+            val grant=requireNotNull(journal.prepare(cid,turn.id,model,true,true))
+            val portrait=com.elementeracoast.app.core.local.LocalPortraitStore(source)
+            val candidate=portrait.submitSelf("R54 synthetic portrait","rewrite","fixture",cid,turn.id,model,1,"candidate",com.elementeracoast.app.core.local.LocalPortraitStore.grant(null),evidenceNoteIds=journal.validateEvidence(listOf(evidence),grant))
+            assertEquals("pending",candidate.status)
+            portrait.confirm("self_portrait",candidate.id,com.elementeracoast.app.core.remote.RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
+            val dir=java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(),"r54-device-archive").toFile()
+            try{
+                val app=context.packageName;val zip=File(dir,"fixture.zip")
+                val manifest=com.elementeracoast.app.core.local.ArchiveV2Local.export(source,app,zip,restCatalog=catalog)
+                val stage=com.elementeracoast.app.core.local.ArchiveV2Stage(dir,"stage")
+                assertEquals(manifest,com.elementeracoast.app.core.local.ArchiveV2ZipReader.stage(zip,stage))
+                val selection=setOf("chat","appearance","rest_journal","self_portrait")
+                com.elementeracoast.app.core.local.ArchiveV2Local.restore(manifest,stage,selection,app,persistence,false,restCatalog=catalog)
+                assertNull(runBlocking{store.read()});assertTrue(existing.conversations().isEmpty())
+                com.elementeracoast.app.core.local.ArchiveV2Local.restore(manifest,stage,selection,app,persistence,true,restCatalog=catalog)
+                assertEquals(household,runBlocking{store.read()})
+                val restoredPortrait=requireNotNull(com.elementeracoast.app.core.local.LocalPortraitStore(persistence).read("self_portrait"))
+                assertEquals("R54 synthetic portrait",(restoredPortrait.root.getValue("body") as kotlinx.serialization.json.JsonPrimitive).content)
+                assertEquals(1,restoredPortrait.revisions.size)
+                val restoredEvidence=kotlinx.serialization.json.Json.parseToJsonElement((restoredPortrait.revisions.single().getValue("evidence_note_ids_json") as kotlinx.serialization.json.JsonPrimitive).content)
+                assertEquals(kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive(evidence))),restoredEvidence)
+            }finally{dir.deleteRecursively()}
+            val restored=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
+            assertEquals(kotlinx.serialization.json.JsonNull,restored.settings()["model_anchor"])
+            val restoredRevision=(restored.settings().getValue("revision") as kotlinx.serialization.json.JsonPrimitive).content.toInt()
+            restored.saveSettings(restoredRevision,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true))
+            assertEquals(kotlinx.serialization.json.JsonNull,restored.settings()["model_anchor"])
+            openHome()
+            state("休憩箱画面 living","actors=2")
+            await("书房").click();state("休憩箱画面 study","actors=2")
+            await("卧室").click()
+            state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-left")
+            state("休憩箱画面 bedroom","human=bedroom:bedroom-bed/sleep-right")
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_FROZEN_ANCHOR_UI_OK")})
+            await("返回海岸日报",true).click()
+            await("返回",true).click()
             await("打开侧边栏",true).click()
-            await("海岸日报").click()
-            val listSelector=By.res("daily_home_list")
-            val cardSelector=By.res("daily_rest_home_entry").clickable(true).enabled(true)
-            val end=SystemClock.elapsedRealtime()+90_000
-            var swipes=0
-            while(SystemClock.elapsedRealtime()<end){
-                val list=device.findObjects(listSelector).singleOrNull()
-                if(list!=null&&list.visibleBounds.width()>0&&list.visibleBounds.height()>0){
-                    val bounds=list.visibleBounds
-                    val cards=device.findObjects(cardSelector).filter{card->
-                        val r=card.visibleBounds
-                        r.width()>0&&r.height()>0&&bounds.contains(r.centerX(),r.centerY())
-                    }
-                    if(cards.size==1){
-                        cards.single().click()
-                        await("返回海岸日报",true)
-                        await("休憩箱状态",true)
-                        return
-                    }
-                    if(list.isScrollable&&swipes<8){
-                        device.swipe(bounds.centerX(),bounds.top+bounds.height()*4/5,bounds.centerX(),bounds.top+bounds.height()/3,20)
-                        swipes++
-                    }
-                }
-                SystemClock.sleep(300)
-            }
-            // Fixed structural diagnostics only; never dump a personal screen or text.
-            error("rest_home_entry_missing home="+device.findObjects(listSelector).size+
-                " tagged="+device.findObjects(By.res("daily_rest_home_entry")).size+
-                " clickable="+device.findObjects(cardSelector).size+" swipes="+swipes)
+            await("轨迹 / 记忆").click()
+            await("自我画像").click()
+            await("自我画像 · 你如何认识自己")
+            state("自我画像内容","page=self_portrait;load=ready;revision=2;history=1;evidence=1")
+            checkpoint("R55_NATIVE_EXCERPT_LOADED_OK")
+            diagnostic("portrait_loaded")
+            // No candidates in this confirmed fixture; revision history is
+            // the fourth actual lazy collection item. All clicks are visible UI.
+            listControl("portrait_list","自我画像内容",3,By.res("portrait_history").clickable(true),"修改记录").click()
+            listControl("portrait_list","自我画像内容",3,By.res("portrait_revision_2").clickable(true),"revision 2").click()
+            listControl("portrait_list","自我画像内容",3,By.res("portrait_evidence_2_1").clickable(true),"札记证据 1").click()
+            await("R50 exact source note")
+            await("回到原消息").click()
+            await("R50 exact original message")
+            assertEquals(history.turns,requireNotNull(existing.history(cid)).turns)
+            await("结束原文预览").click()
+            await("R50 alternate message")
+            assertEquals(history.turns,requireNotNull(existing.history(cid)).turns)
+            checkpoint("R55_NATIVE_EXCERPT_PREVIEW_UI_OK")
         }
-
-        // Only synthetic fixture data, created through the real canonical
-        // stores. This test does NOT stand in for actual wardrobe clicks.
-        val persistence=NativeWorkspace.persistence(context)
-        val existing=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
-        assertTrue("fresh independent synthetic emulator required",existing.conversations().isEmpty())
-        assertNull(runBlocking{store.read()})
-        assertNull(com.elementeracoast.app.core.local.LocalRestJournal(persistence).archive())
-        val source=com.elementeracoast.app.core.local.MemoryLocalPersistence()
-        val catalog=art.catalog
-        val wardrobe=RestHomeHouseholds(catalog,source,null)
-        val household=runBlocking{wardrobe.saveLocal(0,RestHomeContract.initial(catalog,
-            art.namedAppearance("wolf","r54-model","Synthetic model"),
-            art.namedAppearance("cat","r54-human","Synthetic human")).copy(humanEnabled=true))}
-        val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(source,strictReads=true)
-        val cid="r50-synthetic-source";val model="local:fixture/model"
-        assertTrue(cache.conversations().none{it.id==cid})
-        cache.putConversations(cache.conversations()+com.elementeracoast.app.core.remote.RemoteConversation(cid,"R50 Synthetic source"))
-        val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
-        val entry=com.elementeracoast.app.core.remote.RemoteTurn("r50-entry",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r50-user-entry","R50 exact original message"),com.elementeracoast.app.core.remote.RemoteVariant("r50-user-other","R50 alternate message"))))
-        val base=com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid,contextSettings=cfg,turns=listOf(entry))
-        cache.putHistory(cid,base)
-        val journal=com.elementeracoast.app.core.local.LocalRestJournal(source,art.loaded)
-        assertNull(journal.archive())
-        journal.saveSettings(0,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true,excerpt_enabled=true,excerpt_min=1))
-        fun session(tid:String)=requireNotNull(com.elementeracoast.app.core.local.LocalToolSession.open(source,cid,tid,com.elementeracoast.app.core.remote.RemoteCrossWindowRequest("off"),com.elementeracoast.app.core.remote.RemoteDeskSlip(contextBudget=com.elementeracoast.app.core.remote.RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=art.loaded))
-        val entered=session(entry.id).execute("r50-enter","rest_home_write_note","""{"kind":"enter","body":"R50 exact source note","reason":"fixture","emotion":"calm","energy":"low"}""")
-        assertTrue(entered.output,entered.ok)
-        val turn=com.elementeracoast.app.core.remote.RemoteTurn("r50-action",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r50-action-user","R50 fixture action"))))
-        val history=base.copy(turns=listOf(entry.copy(user=entry.user.copy(active=1)),turn))
-        cache.putHistory(cid,history)
-        val action=session(turn.id).execute("r50-anchor","rest_home_anchor","""{"action":"use","room":"bedroom","layout_revision":0,"instance_id":"bedroom:bedroom-bed","anchor_id":"sleep-right"}""")
-        assertTrue(action.output,action.ok)
-
-        val evidence=journal.archive()!!.getValue("notes").let{(it as kotlinx.serialization.json.JsonArray).first() as kotlinx.serialization.json.JsonObject}.getValue("id").let{(it as kotlinx.serialization.json.JsonPrimitive).content}
-        val grant=requireNotNull(journal.prepare(cid,turn.id,model,true,true))
-        val portrait=com.elementeracoast.app.core.local.LocalPortraitStore(source)
-        val candidate=portrait.submitSelf("R54 synthetic portrait","rewrite","fixture",cid,turn.id,model,1,"candidate",com.elementeracoast.app.core.local.LocalPortraitStore.grant(null),evidenceNoteIds=journal.validateEvidence(listOf(evidence),grant))
-        assertEquals("pending",candidate.status)
-        portrait.confirm("self_portrait",candidate.id,com.elementeracoast.app.core.remote.RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
-        val dir=java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(),"r54-device-archive").toFile()
-        try{
-            val app=context.packageName;val zip=File(dir,"fixture.zip")
-            val manifest=com.elementeracoast.app.core.local.ArchiveV2Local.export(source,app,zip,restCatalog=catalog)
-            val stage=com.elementeracoast.app.core.local.ArchiveV2Stage(dir,"stage")
-            assertEquals(manifest,com.elementeracoast.app.core.local.ArchiveV2ZipReader.stage(zip,stage))
-            val selection=setOf("chat","appearance","rest_journal","self_portrait")
-            com.elementeracoast.app.core.local.ArchiveV2Local.restore(manifest,stage,selection,app,persistence,false,restCatalog=catalog)
-            assertNull(runBlocking{store.read()});assertTrue(existing.conversations().isEmpty())
-            com.elementeracoast.app.core.local.ArchiveV2Local.restore(manifest,stage,selection,app,persistence,true,restCatalog=catalog)
-            assertEquals(household,runBlocking{store.read()})
-        }finally{dir.deleteRecursively()}
-        val restored=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
-        assertEquals(kotlinx.serialization.json.JsonNull,restored.settings()["model_anchor"])
-        val restoredRevision=(restored.settings().getValue("revision") as kotlinx.serialization.json.JsonPrimitive).content.toInt()
-        restored.saveSettings(restoredRevision,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true))
-        assertEquals(kotlinx.serialization.json.JsonNull,restored.settings()["model_anchor"])
-        openHome()
-        state("休憩箱画面 living","actors=2")
-        await("书房").click();state("休憩箱画面 study","actors=2")
-        await("卧室").click()
-        state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-left")
-        state("休憩箱画面 bedroom","human=bedroom:bedroom-bed/sleep-right")
-        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_FROZEN_ANCHOR_UI_OK")})
-        await("返回海岸日报",true).click()
-        await("返回",true).click()
-        await("打开侧边栏",true).click()
-        await("轨迹 / 记忆").click()
-        await("自我画像").click()
-        // The portrait uses a vertical scroll surface and a nested revision
-        // disclosure. Navigate those exact controls, not a source shortcut.
-        fun scrollText(selector:androidx.test.uiautomator.BySelector):UiObject2{
-            repeat(10){
-                device.findObject(selector)?.takeIf{it.visibleBounds.width()>0&&it.visibleBounds.height()>0}?.let{return it}
-                val scroll=device.findObjects(By.scrollable(true)).maxByOrNull{it.visibleBounds.height()}?:error("control_missing: portrait scroll")
-                if(!scroll.scroll(androidx.test.uiautomator.Direction.DOWN,.7f)){
-                    device.findObject(selector)?.let{return it}
-                    error("control_missing: portrait disclosure")
-                }
-            }
-            error("control_missing: portrait disclosure bounded traversal")
-        }
-        scrollText(By.textStartsWith("修改记录 ·")).click()
-        scrollText(By.textStartsWith("revision ")).click()
-        scrollText(By.text("札记证据 1")).click()
-        await("R50 exact source note")
-        await("回到原消息").click()
-        await("R50 exact original message")
-        assertEquals(history.turns,requireNotNull(existing.history(cid)).turns)
-        await("结束原文预览").click()
-        await("R50 alternate message")
-        assertEquals(history.turns,requireNotNull(existing.history(cid)).turns)
-        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R54_NATIVE_EXCERPT_PREVIEW_UI_OK")})
     }
-
 }

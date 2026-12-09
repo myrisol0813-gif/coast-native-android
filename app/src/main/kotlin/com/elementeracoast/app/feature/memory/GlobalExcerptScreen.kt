@@ -17,6 +17,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -128,6 +136,7 @@ fun GlobalExcerptScreen(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun PortraitScreen(
     document: GlobalExcerpt,
@@ -155,9 +164,13 @@ private fun PortraitScreen(
     var autonomousConfirmation by remember(title){mutableStateOf(false)}
     var restoreRequest by remember(title){mutableStateOf<Pair<Int,Int>?>(null)}
 
+    val listState=rememberLazyListState()
+    var loadState by remember(title){mutableStateOf("loading")}
     LaunchedEffect(title) {
-        runCatching { refresh() }
-            .onFailure { onSnackbar("$title 读取失败：${it.message ?: "未知错误"}") }
+        loadState="loading"
+        try{refresh();loadState="ready"}
+        catch(e:CancellationException){throw e}
+        catch(e:Exception){loadState="error";onSnackbar("$title 读取失败：${e.message ?: "未知错误"}")}
     }
 
     fun runAction(id: String = "portrait", success: String, block: suspend () -> Unit) {
@@ -201,7 +214,15 @@ private fun PortraitScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state=listState,
+        modifier = Modifier.fillMaxSize().testTag("portrait_list").semantics{
+            testTagsAsResourceId=true
+            contentDescription=title+"内容"
+            stateDescription="page="+(if(versionedCandidates)"self_portrait" else "user_portrait")+";load="+loadState+
+                ";revision="+document.revision+";history="+document.revisions.size+";evidence="+document.revisions.sumOf{it.evidenceNoteIds.size}+
+                ";first="+listState.firstVisibleItemIndex+";offset="+listState.firstVisibleItemScrollOffset+
+                ";last="+(listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)+";total="+listState.layoutInfo.totalItemsCount
+        },
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -408,7 +429,7 @@ private fun PortraitScreen(
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 15.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().clickable { historyOpen = !historyOpen },
+                        Modifier.fillMaxWidth().testTag("portrait_history").clickable { historyOpen = !historyOpen }.semantics{stateDescription=if(historyOpen)"expanded" else "collapsed"},
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -427,13 +448,13 @@ private fun PortraitScreen(
                                 Column(
                                     Modifier
                                         .fillMaxWidth()
-                                        .clickable {
-                                            expandedRevisionIds = if (open) expandedRevisionIds - revision.id else expandedRevisionIds + revision.id
-                                        }
                                         .padding(vertical = 8.dp)
                                 ) {
                                     Text(
                                         "revision ${revision.revision} · ${revision.createdAt.orEmpty().replace('T', ' ').take(16)}",
+                                        modifier=Modifier.fillMaxWidth().testTag("portrait_revision_"+revision.revision).clickable{
+                                            expandedRevisionIds=if(open)expandedRevisionIds-revision.id else expandedRevisionIds+revision.id
+                                        }.semantics{stateDescription=if(open)"expanded" else "collapsed"},
                                         fontWeight = FontWeight.SemiBold,
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -449,7 +470,7 @@ private fun PortraitScreen(
                                     )
                                     if (open) {
                                         if(onOpenSource!=null)revision.sourceTarget?.let{target->TextButton(onClick={onOpenSource(target)}){Text(if(target.kind=="message")"查看来源轮次 / 消息" else "打开来源窗口")}}
-                        if(onOpenEvidence!=null)revision.evidenceNoteIds.forEachIndexed{i,id->TextButton(onClick={onOpenEvidence(revision.id,id)}){Text("札记证据 "+(i+1))}}
+                        if(onOpenEvidence!=null)revision.evidenceNoteIds.forEachIndexed{i,id->TextButton(modifier=Modifier.testTag("portrait_evidence_"+revision.revision+"_"+(i+1)),onClick={onOpenEvidence(revision.id,id)}){Text("札记证据 "+(i+1))}}
                                         if (revision.modelReason.isNotBlank()) {
                                             Spacer(Modifier.height(5.dp))
                                             Text("模型理由：${revision.modelReason}", style = MaterialTheme.typography.bodySmall)
