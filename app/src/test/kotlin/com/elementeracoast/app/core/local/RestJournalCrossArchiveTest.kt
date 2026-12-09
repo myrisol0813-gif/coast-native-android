@@ -48,7 +48,7 @@ class RestJournalCrossArchiveTest {
             val root=m.records.single{it.module=="rest_journal"&&it.id=="rest-home-owner"}
             assertTrue(root.dependencies.size>16)
             val revisions=ArchiveV2Knowledge.read(m,stage,setOf("self_portrait"),app).filter{it.kind=="self_portrait_revisions"}
-            val evidence=revisions.single().data.getValue("evidence_note_ids").jsonArray.single().jsonPrimitive.content
+            val evidence=Json.parseToJsonElement(revisions.single().data.getValue("evidence_note_ids_json").jsonPrimitive.content).jsonArray.single().jsonPrimitive.content
             val source=expected.getValue("notes").jsonArray.map{it.jsonObject}.single{it.getValue("id").jsonPrimitive.content==evidence}
             assertEquals("fixture entry",source.getValue("body").jsonPrimitive.content)
             val target=MemoryLocalPersistence()

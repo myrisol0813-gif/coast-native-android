@@ -272,7 +272,7 @@ class LocalRestJournalTest{
             assertEquals(JsonPrimitive(true),frozen["delivery_frozen"])
             assertEquals(JsonNull,frozen["delivered_at"])
             val revision=LocalPortraitStore(full).read("self_portrait")!!.revisions.single()
-            assertEquals(listOf(evidence),revision.getValue("evidence_note_ids").jsonArray.map{it.jsonPrimitive.content})
+            assertEquals(listOf(evidence),Json.parseToJsonElement(revision.getValue("evidence_note_ids_json").jsonPrimitive.content).jsonArray.map{it.jsonPrimitive.content})
             val exact=LocalRestJournal(full).notes(buildJsonObject{put("note_id",evidence)}).getValue("items").jsonArray.single().jsonObject
             assertEquals("seed",exact.getValue("body").jsonPrimitive.content)
             assertEquals("u-large-seed",exact.getValue("source_target").jsonObject.getValue("message_id").jsonPrimitive.content)
