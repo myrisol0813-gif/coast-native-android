@@ -1546,7 +1546,7 @@ class RestHomeWardrobeDeviceTest {
                             0->{
                                 assertTrue(payload.getValue("tools").toString().contains("rest_home_behavior"))
                                 val source=requireNotNull(cache.history(cid)).turns.last()
-                                assertEquals(cycle,source.user.variants[source.user.active].restHomeIntent?.cycleId)
+                                assertEquals(cycle,source.user.variants[source.user.active].restHomeIntent?.cycle_id)
                                 200 to tool("r80-read-"+round,buildJsonObject{put("action","read");put("room","living")})
                             }
                             1->{
@@ -1570,9 +1570,9 @@ class RestHomeWardrobeDeviceTest {
             try{
                 context.startActivity(Intent(launch).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 await("打开侧边栏",true)
-                val activity=requireNotNull(resumedCoastActivity(inst))
+                val activity=requireNotNull(resumedCoastActivity(inst)) as com.elementeracoast.app.MainActivity
                 inst.runOnMainSync{
-                    val vm=androidx.lifecycle.ViewModelProvider(activity)[com.elementeracoast.app.feature.shell.CoastShellViewModel::class.java]
+                    val vm=androidx.lifecycle.ViewModelProvider(activity,com.elementeracoast.app.feature.shell.CoastShellViewModel.factory(activity.applicationContext))[com.elementeracoast.app.feature.shell.CoastShellViewModel::class.java]
                     val backend=com.elementeracoast.app.feature.shell.CoastShellViewModel::class.java.getDeclaredField("backend").apply{isAccessible=true}.get(vm) as com.elementeracoast.app.feature.shell.CoastBackendGraph
                     val repo=backend.chat
                     assertEquals("LocalDirectChatRepository",repo.javaClass.simpleName)
