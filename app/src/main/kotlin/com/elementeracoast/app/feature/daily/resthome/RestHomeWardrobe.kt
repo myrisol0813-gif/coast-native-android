@@ -25,6 +25,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.elementeracoast.app.core.model.RestHomeContract as Home
@@ -111,26 +113,30 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                     FilterChip(selected=panel==id,enabled=!saving,onClick={panel=id;colorSlot=null},
                         label={Text(title)},modifier=Modifier.weight(1f))
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().semantics{contentDescription="衣帽间选项"},state=optionList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("rest_wardrobe_options").semantics{contentDescription="衣帽间选项";testTagsAsResourceId=true;stateDescription="panel="+panel+";selected="+(if(doc.bindings[role]==selected)"bound" else "unbound")+";role="+role+";count="+doc.appearances.size},state=optionList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
                 item{
                     WardrobeChoice("共享形象库",doc.appearances.map{it.id to it.name},selected,!saving,::select)
                     OutlinedTextField(value=nameDraft,onValueChange={
                         if(it.length<=120){nameDraft=it;if(it.isNotBlank())update(a.copy(name=it))}
                     },modifier=Modifier.fillMaxWidth(),label={Text("名称")},singleLine=true,enabled=!saving,
                         isError=nameDraft.isBlank()||nameDraft!=a.name)
-                    Row(Modifier.horizontalScroll(rememberScrollState())){
-                        TextButton(enabled=!saving,onClick={
+                    // Two short rows: the binding action must remain reachable
+                    // on narrow screens without a nested horizontal gesture.
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        TextButton(modifier=Modifier.weight(1f).testTag("rest_wardrobe_new"),enabled=!saving,onClick={
                             val id=UUID.randomUUID().toString()
                             mutate(Home.Edit.Put(art.namedAppearance(a.bodyId,id,(a.name+" 新形象").take(120))))
                             if(doc.appearances.any{it.id==id})select(id)
                         }){Text("新建")}
-                        TextButton(enabled=!saving,onClick={
+                        TextButton(modifier=Modifier.weight(1f).testTag("rest_wardrobe_copy"),enabled=!saving,onClick={
                             val id=UUID.randomUUID().toString()
                             mutate(Home.Edit.Copy(a.id,id,(a.name+" 副本").take(120)))
                             if(doc.appearances.any{it.id==id})select(id)
                         }){Text("复制")}
-                        TextButton(enabled=!saving&&doc.bindings[role]!=a.id,onClick={mutate(Home.Edit.Bind(role,a.id))}){Text(if(doc.bindings[role]==a.id)"当前已绑定" else "绑定到"+labels.getValue(role))}
-                        TextButton(enabled=!saving&&a.id !in doc.bindings.values,onClick={deleteId=a.id}){Text("删除")}
+                    }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        TextButton(modifier=Modifier.weight(2f).testTag("rest_wardrobe_bind"),enabled=!saving&&doc.bindings[role]!=a.id,onClick={mutate(Home.Edit.Bind(role,a.id))}){Text(if(doc.bindings[role]==a.id)"当前已绑定" else "绑定到"+labels.getValue(role))}
+                        TextButton(modifier=Modifier.weight(1f),enabled=!saving&&a.id !in doc.bindings.values,onClick={deleteId=a.id}){Text("删除")}
                     }
                     Text("已绑定形象须先换绑再删除；共享形象编辑影响所有绑定。",style=MaterialTheme.typography.labelSmall)
                 }

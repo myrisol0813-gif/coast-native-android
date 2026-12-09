@@ -59,6 +59,12 @@ jobs:
           }
           found=[key for key,pattern in classes.items() if re.search(pattern,raw,re.M)]
           print("GRADLE_FAILURE_CLASS",",".join(found) or "unclassified")
+          # Print only the JUnit method signature, not arbitrary test output.
+          import subprocess
+          for p in pathlib.Path("app/build").rglob("LocalRestJournalTest.class"):
+              sig=subprocess.run(["javap",str(p)],capture_output=True,text=True).stdout
+              for line in sig.splitlines():
+                  if "largeJournalZipGroupRestoresWholeAndRejectsMissingShard(" in line: print("JVM_TEST_SIGNATURE",line.strip())
           # Only emit Maven coordinates and numeric HTTP status, never repository
           # URLs, credentials, query strings, raw Gradle logs or environment.
           coords=set(re.findall(r"Could not (?:resolve|find) ([A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+)",raw))
@@ -98,6 +104,12 @@ jobs:
                   assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
           assert seen=={"ExcerptModesTest":3,"LocalToolSessionTest":9,"LocalRestJournalTest":10,"DesktopPetModeTest":4,"RestHomeOnlineReadTest":7,"RestJournalCrossArchiveTest":3}, seen
           print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=10 desktop=4 online=7 cross=3")
+          import subprocess
+          classes=list(pathlib.Path("app/build").rglob("LocalRestJournalTest.class"))
+          assert classes
+          signature=subprocess.run(["javap",str(classes[0])],check=True,capture_output=True,text=True).stdout
+          assert "public final void largeJournalZipGroupRestoresWholeAndRejectsMissingShard();" in signature
+          print("JVM_TEST_SIGNATURE public final void largeJournalZipGroupRestoresWholeAndRejectsMissingShard();")
           PY
           python3 - <<'PY'
           import pathlib, os, hashlib, gzip, base64, io, zipfile, json
@@ -112,6 +124,9 @@ jobs:
               assert len(hashes)>1 and group_bytes>1800000, "journal group not large"
               assert any(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist()), "expected Native writer compression"
               print("R49_NATIVE_ZIP_SIZE",len(raw),"journal_uncompressed",group_bytes,"objects",len(hashes))
+              appearance=[r for r in m["records"] if r["module"]=="appearance" and r["id"]=="rest-home-owner"]
+              assert len(appearance)==1, "real wardrobe record missing"
+              print("R52_NATIVE_APPEARANCE_RECORD_OK",appearance[0]["record_object"])
           encoded=base64.b64encode(gzip.compress(raw,compresslevel=9,mtime=0)).decode()
           chunks=[encoded[i:i+1000] for i in range(0,len(encoded),1000)]
           print("R48_EXPORT_META native-large",len(raw),hashlib.sha256(raw).hexdigest(),len(chunks))

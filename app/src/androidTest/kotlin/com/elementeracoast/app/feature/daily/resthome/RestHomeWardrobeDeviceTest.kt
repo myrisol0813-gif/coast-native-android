@@ -88,26 +88,35 @@ class RestHomeWardrobeDeviceTest {
                 " tagged="+device.findObjects(By.res("daily_rest_home_entry")).size+
                 " clickable="+device.findObjects(cardSelector).size+" swipes="+swipes)
         }
-        fun option(label:String){
-            val end=SystemClock.elapsedRealtime()+30_000
+        fun option(label:String,tag:String?=null){
+            val end=SystemClock.elapsedRealtime()+45_000
+            var swipes=0
             while(SystemClock.elapsedRealtime()<end){
                 val panel=await("衣帽间选项",true,5)
                 val b=panel.visibleBounds
-                val target=device.findObject(By.text(label))
-                if(target!=null&&b.contains(target.visibleBounds.centerX(),target.visibleBounds.centerY())){
-                    target.click();return
-                }
-                device.swipe(b.centerX(),b.top+b.height()*4/5,b.centerX(),b.top+b.height()/5,20)
-                SystemClock.sleep(250)
+                val matches=device.findObjects(if(tag==null)By.text(label)else By.res(tag).enabled(true).clickable(true))
+                val target=matches.singleOrNull{val r=it.visibleBounds;r.width()>0&&r.height()>0&&b.contains(r.centerX(),r.centerY())}
+                if(target!=null){target.click();return}
+                // Search both directions, starting towards the header after
+                // copy/select. Never swipe across a horizontal control row.
+                val down=swipes%12<6
+                val upper=b.top+b.height()/5;val lower=b.top+b.height()*4/5
+                device.swipe(b.centerX(),if(down)upper else lower,b.centerX(),if(down)lower else upper,20)
+                swipes++;SystemClock.sleep(300)
             }
-            error("wardrobe_option_missing: "+label)
+            val panel=await("衣帽间选项",true,5)
+            error("wardrobe_option_missing: "+label+" state="+stateOf("衣帽间选项",inst.uiAutomation.rootInActiveWindow)+
+                " text="+device.findObjects(By.text(label)).size+" tag="+(tag?.let{device.findObjects(By.res(it)).size}?:0)+
+                " panelHeight="+panel.visibleBounds.height()+" swipes="+swipes)
         }
         openHome()
         state("休憩箱状态","household=empty")
         await("动物形象").click()
         state("衣帽间预览","ready:wolf:idle")
-        option("复制")
-        option("绑定到模型形象")
+        option("复制","rest_wardrobe_copy")
+        state("衣帽间选项","selected=unbound;role=model;count=3")
+        option("绑定到模型形象","rest_wardrobe_bind")
+        state("衣帽间选项","selected=bound;role=model;count=3")
         await("配色").click()
         option("预设配色：原色")
         await("金色").click()
@@ -125,6 +134,9 @@ class RestHomeWardrobeDeviceTest {
         val current=saved.appearances.single{it.id==saved.bindings.getValue("model")}
         assertEquals("gold",current.palette)
         assertEquals("round",current.glasses)
+        assertTrue(current.name.endsWith(" 副本"))
+        assertNotEquals(saved.bindings.getValue("human"),saved.bindings.getValue("model"))
+        println("R52_NATIVE_WARDROBE_SAVED_OK actual copied model binding and saved palette/accessory")
         // Recreate the activity and construct a fresh disk store, then read
         // via the actual page. No fabricated successful save or UI fixture.
         openHome()
@@ -135,7 +147,7 @@ class RestHomeWardrobeDeviceTest {
         await("动物形象").click()
         state("衣帽间预览","palette=gold")
         state("衣帽间预览","glasses=round")
-        option("新建")
+        option("新建","rest_wardrobe_new")
         await("取消试装").click()
         state("休憩箱状态","household=saved")
         assertEquals(saved,runBlocking{store.read()})

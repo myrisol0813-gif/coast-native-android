@@ -220,7 +220,7 @@ class LocalRestJournalTest{
         }finally{dir.deleteRecursively()}
 
     }
-    @Test fun largeJournalZipGroupRestoresWholeAndRejectsMissingShard()=kotlinx.coroutines.runBlocking{
+    @Test fun largeJournalZipGroupRestoresWholeAndRejectsMissingShard():Unit=kotlinx.coroutines.runBlocking{
         journal.saveSettings(0,LocalRestJournal.Settings(excerpt_enabled=true,excerpt_min=1))
         begin("a","large-prior");finish("a","large-prior")
         val grant=begin("a","large-seed")
