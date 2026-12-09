@@ -3,6 +3,7 @@ import android.content.Context
 import com.elementeracoast.app.core.auth.AndroidKeystoreAuthStore
 import com.elementeracoast.app.core.local.LocalPersistence
 import com.elementeracoast.app.core.local.NativeWorkspace
+import com.elementeracoast.app.core.local.LocalSideRecords
 import com.elementeracoast.app.core.model.RestFurniture
 import com.elementeracoast.app.core.model.RestHomeContract
 import com.elementeracoast.app.core.network.*
@@ -28,6 +29,10 @@ internal class RestFurnitureRepository(private val catalog:RestHomeContract.Cata
         if(local!=null)local.atomic{p->
             val key=RestFurniture.key(v.id);val prior=p.get(key).takeIf{it.isNotEmpty()}?.let{RestFurniture.decode(catalog,it)}
             require((prior?.revision?:0)==expected){"房间已更新；未覆盖。"}
+            for(i in next.instances){val target=i.targetId?:continue;if(prior?.instances?.any{it.id==i.id&&it.association==i.association&&it.targetId==target}==true)continue
+                val side=LocalSideRecords(p);val valid=if(i.association=="library")side.books().any{it.jsonObject["id"]?.jsonPrimitive?.contentOrNull==target} else side.treasureRows("all","","","",0,target).getValue("items").jsonArray.any{it.jsonObject["id"]?.jsonPrimitive?.contentOrNull==target}
+                require(valid){"新关联资料不存在或不可访问。"}
+            }
             p.put(key,RestFurniture.encode(catalog,next));next
         }else{
             val result=receipt(v.id,requireNotNull(api).putRestFurniture(v.id,expected,Json.parseToJsonElement(RestFurniture.encode(catalog,next)).jsonObject))

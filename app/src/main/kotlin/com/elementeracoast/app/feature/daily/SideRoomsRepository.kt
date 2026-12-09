@@ -245,11 +245,11 @@ class SideRoomsRepository(private val config: CoastApiConfig, private val client
 
     suspend fun vaultTreasures(
         kind: String = "all", query: String = "", cursor: String = "",
-        conversationId: String = "", turnId: String = ""
+        conversationId: String = "", turnId: String = "", treasureId:String=""
     ): JsonObject = request(
         "/api/coast-vault/treasures?kind=" + encode(kind) + "&q=" + encode(query) +
             "&cursor=" + encode(cursor) + "&conversation_id=" + encode(conversationId) +
-            "&turn_id=" + encode(turnId)
+            "&turn_id=" + encode(turnId)+(if(treasureId.isNotBlank())"&treasure_id="+encode(treasureId)else "")
     )
 
     suspend fun vaultSave(

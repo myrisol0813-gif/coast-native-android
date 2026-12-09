@@ -103,7 +103,7 @@ internal object RestHomeContract {
         return validate(catalog,next.copy(revision=current.revision+1))
     }
     @Serializable data class Instance(val id:String,val assetId:String,val assetVersion:String,val x:Double,val y:Double,
-        val scale:Double=1.0,val mirror:Boolean=false,val visible:Boolean=true,val colors:Map<String,String> = emptyMap(),val association:String?=null)
+        val scale:Double=1.0,val mirror:Boolean=false,val visible:Boolean=true,val colors:Map<String,String> = emptyMap(),val association:String?=null,val targetId:String?=null)
     data class WorldAnchor(val id:String,val x:Double,val y:Double,val action:String="idle",val scale:Double=1.0)
     data class Actor(val role:String,val appearance:Appearance,val anchorId:String,val pose:String,val x:Double,val y:Double) {
         val id:String get()="actor:$role"

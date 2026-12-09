@@ -115,9 +115,10 @@ internal fun vaultVisibleRows(rows: List<JsonObject>, mode: String, kind: String
 /** Read-only gallery index over canonical Coast media; no duplicate data store. */
 @Composable
 fun CoastVaultScreen(repository: SideRoomsRepository, onSnackbar: (String) -> Unit,
-    onOpenSource: (ChatSearchHit) -> Unit) {
+    onOpenSource: (ChatSearchHit) -> Unit,initialTreasureId:String?=null) {
     val scope = rememberCoroutineScope()
-    var mode by remember { mutableStateOf("basic") }
+    var mode by remember { mutableStateOf(if(initialTreasureId.isNullOrBlank())"basic" else "treasures") }
+    var target by remember{mutableStateOf(initialTreasureId.orEmpty())}
     var kind by remember { mutableStateOf("all") }
     var query by remember { mutableStateOf("") }
     var submittedQuery by remember { mutableStateOf("") }
@@ -136,10 +137,11 @@ fun CoastVaultScreen(repository: SideRoomsRepository, onSnackbar: (String) -> Un
             val remoteKind = if (kind == "writing" || kind == "other") "all" else kind
             val response = if (mode == "basic") {
                 repository.vaultMedia(remoteKind, submittedQuery, cursor)
-            } else repository.vaultTreasures(remoteKind, submittedQuery, cursor)
+            } else repository.vaultTreasures(remoteKind, submittedQuery, cursor,treasureId=target)
             val received = response.vaultItems("items")
             rows = if (cursor.isBlank()) received else rows + received
             nextCursor = response.vaultText("next_cursor")
+            if(target.isNotEmpty()&&rows.none{it.vaultText("id")==target})failure="关联珍藏不存在或不可访问；家具引用保留。"
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
@@ -150,7 +152,7 @@ fun CoastVaultScreen(repository: SideRoomsRepository, onSnackbar: (String) -> Un
         }
     }
 
-    LaunchedEffect(mode, kind, submittedQuery, revision) { load() }
+    LaunchedEffect(mode, kind, submittedQuery, revision,target) { load() }
     val labels = if (mode == "basic") basicKinds else treasureKinds
     val visibleRows = vaultVisibleRows(rows, mode, kind)
     val groupOrder = if (kind == "all") vaultSectionOrder(mode == "treasures")

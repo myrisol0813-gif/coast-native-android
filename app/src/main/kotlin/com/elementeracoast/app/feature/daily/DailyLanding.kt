@@ -52,9 +52,11 @@ import com.elementeracoast.app.ui.theme.SnowLetterSurface
 import com.elementeracoast.app.ui.theme.SnowLetterSurfaceRole
 import kotlinx.coroutines.launch
 import com.elementeracoast.app.feature.daily.resthome.RestHomeObservation
+import com.elementeracoast.app.feature.memory.MemoryRepository
+import com.elementeracoast.app.feature.memory.GlobalExcerptScreen
 
 internal data class DailyLandingItem(val title: String, val subtitle: String)
-internal enum class DailyPage { Home, Moments, MomentCompose, Diary, DiaryCompose, Calendar, Library, Vault, Pet }
+internal enum class DailyPage { Home, Moments, MomentCompose, Diary, DiaryCompose, Calendar, Library, Vault, Pet, Excerpt }
 
 @Composable
 fun DailyLanding(
@@ -70,9 +72,11 @@ fun DailyLanding(
     onSnackbar: (String) -> Unit,
     openRestHome:Boolean=false,
     onRestHomeOpened:()->Unit={},
-    onRestHomeVisible:(Boolean)->Unit={}
+    onRestHomeVisible:(Boolean)->Unit={},memoryRepository:MemoryRepository?=null
 ) {
     var page by remember { mutableStateOf(DailyPage.Home) }
+    var fromFurniture by remember{mutableStateOf(false)};var furnitureTarget by remember{mutableStateOf<String?>(null)};var petRoom by remember{mutableStateOf("living")}
+    fun backFromSource(){page=if(fromFurniture)DailyPage.Pet else DailyPage.Home;fromFurniture=false;furnitureTarget=null}
     LaunchedEffect(openRestHome){if(openRestHome){page=DailyPage.Pet;onRestHomeOpened()}}
     DisposableEffect(page){onRestHomeVisible(page==DailyPage.Pet);onDispose{onRestHomeVisible(false)}}
     // The list leaves composition in a child page; retain its scroll at this owner.
@@ -137,7 +141,7 @@ fun DailyLanding(
             DailyPage.Diary -> FeaturePageTopBar(
                 title = "日记",
                 subtitle = "海岸里的正式纸页",
-                onBack = { page = DailyPage.Home },
+                onBack = { backFromSource() },
                 actionLabel = "+ 日记",
                 onAction = { page = DailyPage.DiaryCompose },
                 secondaryActionLabel = "刷新",
@@ -151,7 +155,8 @@ fun DailyLanding(
                 compact = true
             )
             DailyPage.Calendar -> FeaturePageTopBar("海岸日历", "公历 · 日程与随记", { page = DailyPage.Home }, compact = true)
-            DailyPage.Vault -> FeaturePageTopBar("海岸文件库", "基本文件库与拾潮珍藏", { page = DailyPage.Home }, compact = true)
+            DailyPage.Vault -> FeaturePageTopBar("海岸文件库", "基本文件库与拾潮珍藏", { backFromSource() }, compact = true)
+            DailyPage.Excerpt -> FeaturePageTopBar("全局摘录","正式自我画像与修订",{backFromSource()},compact=true)
             DailyPage.Library -> Unit
             DailyPage.Pet -> FeaturePageTopBar(
                 "休憩箱",
@@ -183,14 +188,15 @@ fun DailyLanding(
                 DailyPage.Diary -> DiaryScreen(repository, onActionLogged, onSnackbar) { page = DailyPage.DiaryCompose }
                 DailyPage.DiaryCompose -> DiaryComposeScreen(repository, onActionLogged, onSnackbar) { page = DailyPage.Diary }
                 DailyPage.Calendar -> CalendarScreen(sideRooms, onSnackbar)
-                DailyPage.Vault -> CoastVaultScreen(sideRooms, onSnackbar, onOpenSource)
+                DailyPage.Vault -> CoastVaultScreen(sideRooms, onSnackbar, onOpenSource,initialTreasureId=furnitureTarget)
+                DailyPage.Excerpt -> memoryRepository?.let{GlobalExcerptScreen(it,onSnackbar,onOpenSource)}
                 DailyPage.Library -> TidalLibraryScreen(
                     sideRooms, onSnackbar,
                     importRequest = libraryImportRequest,
                     onShelfChanged = { libraryShelf = it },
-                    onReadingChromeChanged = { libraryChromeVisible = it }
+                    onReadingChromeChanged = { libraryChromeVisible = it },initialBookId=furnitureTarget
                 )
-                DailyPage.Pet -> PetScreen(onOpenSource,restSourceId,restSourceTitle,onRestHomeSend,restBusy,selectedModel,onFurnitureOpen={key->when(key){"library"->page=DailyPage.Library;"vault"->page=DailyPage.Vault;"diary"->page=DailyPage.Diary;"chat"->onBackToChat();else->onSnackbar("请从现有摘录入口打开全局摘录。")}})
+                DailyPage.Pet -> PetScreen(onOpenSource,restSourceId,restSourceTitle,onRestHomeSend,restBusy,selectedModel,onFurnitureOpen={key,id->fromFurniture=true;furnitureTarget=id;when(key){"library"->page=DailyPage.Library;"vault"->page=DailyPage.Vault;"diary"->page=DailyPage.Diary;"chat"->{fromFurniture=false;onBackToChat()};"excerpt"->if(memoryRepository!=null)page=DailyPage.Excerpt else onSnackbar("全局摘录不可用")}},initialRoom=petRoom,onRoomChanged={petRoom=it})
             }
         }
       }
@@ -199,7 +205,7 @@ fun DailyLanding(
               FeaturePageTopBar(
                   title="潮中书房",
                   subtitle="小狗和小蛇一起翻书",
-                  onBack={page=DailyPage.Home},
+                  onBack={backFromSource()},
                   actionLabel=if(libraryShelf)"＋" else null,
                   onAction={libraryImportRequest++},
                   compact=true

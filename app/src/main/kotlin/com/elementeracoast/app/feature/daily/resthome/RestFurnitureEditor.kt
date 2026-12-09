@@ -14,6 +14,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import com.elementeracoast.app.feature.daily.SideRoomsRepository
+import kotlinx.serialization.json.*
+import kotlin.math.roundToInt
 import com.elementeracoast.app.core.model.RestFurniture
 import com.elementeracoast.app.core.model.RestHomeContract
 import kotlinx.coroutines.launch
@@ -62,6 +67,7 @@ internal fun RestFurnitureEditor(art:RestHomeArtwork,cache:RestHomeRenderCache,r
     var confirm by remember{mutableStateOf<String?>(null)}
     var library by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
+    val context=LocalContext.current.applicationContext;val side=remember(context){SideRoomsRepository.production(context)}
     fun change(rows:List<RestHomeContract.Instance>){if(busy)return;try{val next=RestFurniture.validate(art.catalog,value.copy(instances=rows));undo=(undo+value).takeLast(64);value=next}catch(e:Exception){message=e.message?:"布置无效"}}
     val current=value.instances.firstOrNull{it.id==selected}
     fun patch(fn:(RestHomeContract.Instance)->RestHomeContract.Instance){change(value.instances.map{if(it.id==selected)fn(it)else it})}
@@ -82,7 +88,19 @@ internal fun RestFurnitureEditor(art:RestHomeArtwork,cache:RestHomeRenderCache,r
                 })}
             }
             Text("图层（前景在前）")
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){for(i in value.instances.asReversed())FilterChip(selected=selected==i.id,onClick={selected=i.id},label={Text(art.catalog.furniture.getValue(i.assetId).name+(if(i.visible)"" else " · 隐藏"))})}
+            val density=LocalDensity.current
+            Column(Modifier.fillMaxWidth().heightIn(max=160.dp).verticalScroll(rememberScrollState())){
+                for(i in value.instances.asReversed())key(i.id){
+                    var dy by remember{mutableFloatStateOf(0f)}
+                    Row(Modifier.fillMaxWidth().height(40.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                        FilterChip(selected=selected==i.id,onClick={selected=i.id},label={Text(art.catalog.furniture.getValue(i.assetId).name+(if(i.visible)"" else " · 隐藏"))},modifier=Modifier.weight(1f))
+                        Box(Modifier.size(40.dp).pointerInput(value.instances,i.id){detectDragGesturesAfterLongPress(onDragStart={dy=0f;selected=i.id},onDrag={c,a->c.consume();dy+=a.y},onDragEnd={
+                            val list=value.instances.toMutableList();val old=list.indexOfFirst{it.id==i.id};val delta=(dy/with(density){40.dp.toPx()}).roundToInt()
+                            if(old>=0&&delta!=0){val row=list.removeAt(old);list.add((old-delta).coerceIn(0,list.size),row);change(list)};dy=0f
+                        },onDragCancel={dy=0f})},contentAlignment=androidx.compose.ui.Alignment.Center){Text("↕")}
+                    }
+                }
+            }
             if(current!=null){
                 key(current.id){
                     var x by remember(current.x){mutableStateOf(current.x.toString())};var y by remember(current.y){mutableStateOf(current.y.toString())};var scale by remember(current.scale){mutableStateOf(current.scale.toString())}
@@ -106,11 +124,40 @@ internal fun RestFurnitureEditor(art:RestHomeArtwork,cache:RestHomeRenderCache,r
                 if(current.colors.isNotEmpty())TextButton(onClick={patch{it.copy(colors=emptyMap())}}){Text("恢复原色")}
                 Text("家具功能关联")
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    FilterChip(selected=current.association==null,onClick={patch{it.copy(association=null)}},label={Text("不关联")})
-                    for((k,label) in RestFurniture.associations)FilterChip(selected=current.association==k,onClick={patch{it.copy(association=k)}},label={Text(label)})
+                    FilterChip(selected=current.association==null,onClick={patch{it.copy(association=null,targetId=null)}},label={Text("不关联")})
+                    for((k,label) in RestFurniture.associations)FilterChip(selected=current.association==k,onClick={patch{it.copy(association=k,targetId=if(it.association==k)it.targetId else null)}},label={Text(label)})
+                }
+                if(current.association in setOf("library","vault")){
+                    val kind=requireNotNull(current.association)
+                    var picker by remember(current.id,kind){mutableStateOf(false)}
+                    Text(current.targetId?.let{"已关联 ID · "+it}?:"未选具体资料",style=MaterialTheme.typography.labelSmall)
+                    TextButton(onClick={picker=true}){Text("选择具体资料")}
+                    if(current.targetId!=null)TextButton(onClick={patch{it.copy(targetId=null)}}){Text("只打开页面")}
+                    if(picker)FurnitureTargetPicker(side,kind,current.targetId,{picker=false}){id->patch{it.copy(targetId=id)};picker=false}
                 }
             }
         }
     }
     if(confirm!=null)AlertDialog(onDismissRequest={confirm=null},title={Text(if(confirm=="reset")"恢复本房间默认布置？" else "删除此家具？")},text={Text("只修改本房间草稿，不删除关联原文。")},confirmButton={TextButton(onClick={if(confirm=="reset")change(art.loaded.layouts.getValue(room))else{change(value.instances.filter{it.id!=selected});selected=null};confirm=null}){Text("确认")}},dismissButton={TextButton(onClick={confirm=null}){Text("取消")}})
+}
+
+@Composable private fun FurnitureTargetPicker(side:SideRoomsRepository,kind:String,existing:String?,onDismiss:()->Unit,onSelect:(String)->Unit){
+    var query by remember{mutableStateOf("")};var submitted by remember{mutableStateOf("")};var rows by remember{mutableStateOf<List<JsonObject>>(emptyList())};var next by remember{mutableStateOf("")};var status by remember{mutableStateOf("读取实际资料…")};val scope=rememberCoroutineScope()
+    fun field(v:JsonObject,k:String)=v[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+    suspend fun load(cursor:String=""){
+        try{
+            val result=if(kind=="library")side.books()else side.vaultTreasures(query=submitted,cursor=cursor)
+            val items=(result[if(kind=="library")"books" else "items"] as? JsonArray).orEmpty().map{it.jsonObject}.filter{kind!="library"||field(it,"title").contains(submitted,true)}
+            rows=if(cursor.isBlank())items else rows+items;next=field(result,"next_cursor");status=if(rows.isEmpty())"无可访问资料；不改已有引用。" else ""
+        }catch(e:CancellationException){throw e}catch(e:Exception){status="资料未确认；不修改已有引用。"}
+    }
+    LaunchedEffect(kind,submitted){load()}
+    AlertDialog(onDismissRequest=onDismiss,title={Text("选择具体资料")},text={
+        Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())){
+            OutlinedTextField(query,{query=it.take(100)},label={Text("搜索")},singleLine=true);TextButton(onClick={submitted=query}){Text("查找")}
+            if(status.isNotEmpty())Text(status)
+            for(v in rows){val id=field(v,"id");val title=if(kind=="library")field(v,"title")else listOf("display_name","notes","excerpt","kind").firstNotNullOfOrNull{k->field(v,k).takeIf{it.isNotBlank()}}.orEmpty();if(id.isNotBlank())TextButton(onClick={onSelect(id)}){Text((if(id==existing)"✓ " else "")+title.take(80))}}
+            if(next.isNotEmpty())TextButton(onClick={scope.launch{load(next)}}){Text("下一页")}
+        }
+    },confirmButton={TextButton(onClick=onDismiss){Text("关闭")}})
 }

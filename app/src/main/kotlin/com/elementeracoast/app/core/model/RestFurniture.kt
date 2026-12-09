@@ -16,6 +16,7 @@ internal object RestFurniture {
             val a=requireNotNull(catalog.furniture[i.assetId])
             require(i.id.matches(Regex("[A-Za-z0-9_.:-]{1,160}"))&&i.assetVersion==catalog.version&&i.x.isFinite()&&i.y.isFinite()&&kotlin.math.abs(i.x)<=10000&&kotlin.math.abs(i.y)<=10000&&i.scale in .1..5.0)
             require(i.colors.all{(k,c)->k in a.colorSlots&&c.matches(Regex("#[0-9a-fA-F]{6}"))}&&(i.association==null||i.association in associations))
+            require(i.targetId==null||i.association in setOf("library","vault")&&i.targetId.matches(Regex("[A-Za-z0-9_.:-]{1,160}"))){"家具回源标识无效"}
             i.copy(colors=i.colors.toSortedMap().mapValues{it.value.lowercase()})
         }
         RestHomeContract.scene(catalog,v.id,rows)

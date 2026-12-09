@@ -38,7 +38,7 @@ private data class WardrobeSession(val art:RestHomeArtwork,val store:RestHomeHou
 private data class HomeFrame(val frame:RestHomeRenderCache.Frame,val household:RestHomeContract.Household?,val modelPresent:Boolean)
 
 @Composable
-internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},sourceId:String="",sourceTitle:String="",onSend:(String,String,String,String)->Unit={_,_,_,_->},busy:Boolean=false,selectedModel:String="",onFurnitureOpen:(String)->Unit={}) {
+internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},sourceId:String="",sourceTitle:String="",onSend:(String,String,String,String)->Unit={_,_,_,_->},busy:Boolean=false,selectedModel:String="",onFurnitureOpen:(String,String?)->Unit={_,_->},initialRoom:String="living",onRoomChanged:(String)->Unit={}) {
     val context=LocalContext.current.applicationContext
     val pageId=remember{RestHomeObservation.page()}
     DisposableEffect(pageId){
@@ -52,14 +52,17 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         owner.lifecycle.addObserver(observer)
         onDispose{owner.lifecycle.removeObserver(observer)}
     }
-    var room by remember{mutableStateOf("living")}
+    var room by remember{mutableStateOf(initialRoom)}
     var wardrobe by remember{mutableStateOf<WardrobeSession?>(null)}
     var journal by remember{mutableStateOf(false)}
     val journalRepo=remember(context){RestJournalRepository.production(context)}
     var furnitureEditing by remember{mutableStateOf(false)}
     var furniture by remember(room){mutableStateOf<RestFurnitureRepository.Receipt?>(null)}
     var furnitureFailed by remember(room){mutableStateOf(false)}
-    var association by remember(room){mutableStateOf<String?>(null)}
+    var association by remember(room){mutableStateOf<RestHomeContract.Instance?>(null)}
+    var associationError by remember(room){mutableStateOf<String?>(null)}
+    val side=remember(context){SideRoomsRepository.production(context)}
+    val scope=rememberCoroutineScope()
     val editing=wardrobe!=null||journal||furnitureEditing
     var journalState by remember{mutableStateOf<JsonObject?>(null)}
     var journalFailed by remember{mutableStateOf(false)}
@@ -172,7 +175,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     val rooms=listOf("living" to "客厅","study" to "书房","bedroom" to "卧室")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            for((id,label) in rooms)FilterChip(selected=room==id,onClick={room=id},label={Text(label)})
+            for((id,label) in rooms)FilterChip(selected=room==id,onClick={room=id;onRoomChanged(id)},label={Text(label)})
             Spacer(Modifier.weight(1f))
             TextButton(onClick={reload++}){Text("刷新")}
         }
@@ -201,7 +204,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 Canvas(Modifier.fillMaxSize().pointerInput(current,furniture){detectTapGestures{tap->
                     val x=tap.x/size.width*current.plan.width;val y=tap.y/size.height*current.plan.height
                     val hit=current.layers.asReversed().map{it.plan}.firstOrNull{it.assetId!=null&&x>=it.x&&x<=it.x+it.width&&y>=it.y&&y<=it.y+it.height}
-                    association=furniture?.layout?.instances?.firstOrNull{it.id==hit?.id}?.association
+                    association=furniture?.layout?.instances?.firstOrNull{it.id==hit?.id&&it.association!=null};associationError=null
                 }}.semantics{
                     contentDescription="休憩箱画面 "+room
                     stateDescription="layers="+current.layers.size+";actors="+current.layers.count{it.plan.actor!=null}+
@@ -233,7 +236,12 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 }
             }else if(foreground){CircularProgressIndicator()}
         }
-        association?.let{k->Row{TextButton(onClick={association=null;onFurnitureOpen(k)}){Text("打开 "+RestFurniture.associations.getValue(k))};TextButton(onClick={association=null}){Text("取消")}}}
+        association?.let{item->val k=requireNotNull(item.association);Row{TextButton(onClick={scope.launch{
+            try{val id=item.targetId;if(id!=null){val exists=if(k=="library")side.book(id)["book"]?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull==id else side.vaultTreasures(treasureId=id)["items"]?.jsonArray?.any{it.jsonObject["id"]?.jsonPrimitive?.contentOrNull==id}==true;require(exists){"关联原文不存在或不可访问；家具引用保留。"}}
+                association=null;onFurnitureOpen(k,id)
+            }catch(e:CancellationException){throw e}catch(e:Exception){associationError="关联资料未确认；家具引用保留。"}
+        }}){Text("打开 "+RestFurniture.associations.getValue(k))};TextButton(onClick={association=null;associationError=null}){Text("取消")}}}
+        associationError?.let{Text(it,style=MaterialTheme.typography.labelSmall)}
         if(furnitureFailed)TextButton(onClick={reload++}){Text("家具布置未确认 · 重试")}
         val status=when{
             artError!=null->"error:catalog:"+artError

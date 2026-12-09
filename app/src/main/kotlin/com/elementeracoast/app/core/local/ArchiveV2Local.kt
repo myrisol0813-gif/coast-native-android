@@ -264,7 +264,7 @@ internal object ArchiveV2Local {
                 var fresh=0;var same=0
                 for((room,encoded) in furnitureRows){
                     val key=com.elementeracoast.app.core.model.RestFurniture.key(room);val prior=target.get(key).takeIf{it.isNotEmpty()}
-                    require(prior==null||Json.parseToJsonElement(prior)==Json.parseToJsonElement(encoded)){"目标房间已有不同布置；不覆盖。"}
+                    require(prior==null||com.elementeracoast.app.core.model.RestFurniture.decode(requireNotNull(restCatalog),prior)==com.elementeracoast.app.core.model.RestFurniture.decode(requireNotNull(restCatalog),encoded)){"目标房间已有不同布置；不覆盖。"}
                     if(prior==null){fresh++;if(write)target.put(key,encoded)}else same++
                 }
                 mapOf("rest_furniture" to LocalRestoreCount(fresh,same,0))

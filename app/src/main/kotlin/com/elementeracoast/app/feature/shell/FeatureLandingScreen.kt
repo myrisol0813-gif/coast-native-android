@@ -68,7 +68,7 @@ internal fun FeatureLandingScreen(
                 onRestHomeSend = onRestHomeSend,
                 openRestHome = openRestHome,
                 onRestHomeOpened = onRestHomeOpened,
-                onRestHomeVisible = onRestHomeVisible,
+                onRestHomeVisible = onRestHomeVisible,memoryRepository=memory,
                 restBusy = shellState.isStreaming||shellState.isFinalizing||shellState.backgroundGeneration||shellState.historyLoading,
                 onActionLogged = onLocalActionLogged,
                 onSnackbar = onPlaceholder
