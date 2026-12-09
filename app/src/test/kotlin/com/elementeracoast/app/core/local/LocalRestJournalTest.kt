@@ -347,7 +347,7 @@ class LocalRestJournalTest{
         assertEquals("",store.get(furniture.key("bedroom")))
         assertTrue(tool(session("a","anchor-action"),"use",input).ok)
         assertEquals(1,j.archive()!!.getValue("events").jsonArray.size)
-        val animals=catalog.bodies.entries.take(2).mapIndexed{index,(id,body)->contract.Appearance("fixture-"+index,"Fixture "+index,id,catalog.version,body.palettes.first(),body.variants.firstOrNull())}
+        val animals=catalog.bodies.entries.take(2).mapIndexed{index,(id,body)->com.elementeracoast.app.core.model.RestHomeContract.Appearance("fixture-"+index,"Fixture "+index,id,catalog.version,body.palettes.first(),body.variants.firstOrNull())}
         val household=contract.initial(catalog,animals[0],animals[1]).copy(humanEnabled=true)
         val scene=contract.scene(catalog,"bedroom",master.layouts.getValue("bedroom"),household,"bedroom:bedroom-bed" to "sleep-left","bedroom:bedroom-bed" to "sleep-right")
         val actors=scene.layers.filter{it.actor!=null}
@@ -373,7 +373,7 @@ class LocalRestJournalTest{
             assertEquals(event["id"],restored["id"]);assertEquals(JsonPrimitive(true),restored["action_frozen"])
         }finally{dir.deleteRecursively()}
         val repo=com.elementeracoast.app.feature.daily.resthome.RestFurnitureRepository(catalog,store,null)
-        val saved=repo.save(0,furniture.Layout("bedroom",1,master.layouts.getValue("bedroom")))
+        val saved=repo.save(0,com.elementeracoast.app.core.model.RestFurniture.Layout("bedroom",1,master.layouts.getValue("bedroom")))
         assertNull(state())
         assertFalse(tool(session("a","anchor-action"),"stale",input).ok)
         val current=JsonObject(input+("layout_revision" to JsonPrimitive(saved.revision)))

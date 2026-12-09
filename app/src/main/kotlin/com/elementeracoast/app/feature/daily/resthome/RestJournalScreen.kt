@@ -48,7 +48,7 @@ internal class RestJournalRepository(private val local:LocalPersistence?,private
     companion object{
         fun production(context:Context):RestJournalRepository{
             val app=context.applicationContext;val config=CoastApiConfig.production()
-            return if(config.localTransport!=null)RestJournalRepository(NativeWorkspace.persistence(app),null){NativeWorkspace.masterFor(NativeWorkspace.persistence(app))}
+            return if(config.localTransport!=null){val store=NativeWorkspace.persistence(app);RestJournalRepository(store,null){NativeWorkspace.masterFor(store)}}
                 else RestJournalRepository(null,CoastApiClient(config,CoastHttpClient(config,AndroidKeystoreAuthStore(app)).client))
         }
     }
