@@ -92,6 +92,21 @@ class RestHomeWardrobeDeviceTest {
                 " clickable="+device.findObjects(cardSelector).size+" swipes="+swipes)
         }
 
+        fun awaitCondition(name:String,seconds:Long=30,condition:()->Boolean){
+            val end=SystemClock.elapsedRealtime()+seconds*1000
+            while(SystemClock.elapsedRealtime()<end){if(condition())return;SystemClock.sleep(100)}
+            diagnostic(name);error("state_missing: "+name)
+        }
+        fun sceneResult(room:String):String{
+            val label="休憩箱场景 "+room
+            var result=""
+            awaitCondition("scene_terminal_"+room,90){
+                result=stateOf(label,inst.uiAutomation.rootInActiveWindow).orEmpty()
+                result.contains(";phase=error:")||result.contains(";phase=ready;household=saved")&&result.contains(";furniture=ready")&&result.contains(";modelPresent=true")
+            }
+            diagnostic("scene_terminal_"+room)
+            return result
+        }
         fun checkpoint(name:String){
             inst.sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint",name)})
         }
@@ -104,12 +119,14 @@ class RestHomeWardrobeDeviceTest {
                 if(node==null||visited++>=160||depth>14||lines.size>=70)return
                 val desc=node.contentDescription?.toString().orEmpty();val label=node.text?.toString().orEmpty()
                 val tag=node.viewIdResourceName.orEmpty().substringAfterLast('/')
-                val known=tag.startsWith("rest_wardrobe_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
+                val scene=desc in setOf("休憩箱状态","休憩箱场景 living","休憩箱场景 study","休憩箱场景 bedroom","休憩箱画面 living","休憩箱画面 study","休憩箱画面 bedroom","桌宠活动区","桌宠拖动区")
+                val roomControl=label in setOf("客厅","书房","卧室","原画载入失败","正在载入原画","当前版本尚未包含未核准的徽章素材；原形象没有被修改。","原画暂时无法绘制；没有省略图层或替换形象。")
+                val known=scene||roomControl||tag.startsWith("desktop_pet_")||tag.startsWith("rest_wardrobe_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
                 if(known||node.isScrollable){
                     val r=android.graphics.Rect();node.getBoundsInScreen(r)
                     val state=node.stateDescription?.toString().orEmpty()
                     val safeState=state.takeIf{it.matches(Regex("[a-zA-Z0-9_=;:./-]{0,260}"))}.orEmpty()
-                    lines.add("d="+depth+" id="+tag.take(64)+" cls="+node.className.toString().substringAfterLast('.').take(40)+" label="+(if(label in structural)label else if(label.matches(Regex("修改记录 · [0-9]+")))label else "len:"+label.length)+" desc="+(if(desc in structural)desc else "len:"+desc.length)+" bounds="+r.flattenToString()+" visible="+node.isVisibleToUser+" click="+node.isClickable+" enabled="+node.isEnabled+" scroll="+node.isScrollable+" actions="+node.actionList.joinToString(","){it.id.toString()}+" state="+safeState)
+                    lines.add("d="+depth+" id="+tag.take(64)+" cls="+node.className.toString().substringAfterLast('.').take(40)+" label="+(if(label in structural||roomControl)label else if(label.matches(Regex("修改记录 · [0-9]+")))label else "len:"+label.length)+" desc="+(if(desc in structural||scene)desc else "len:"+desc.length)+" bounds="+r.flattenToString()+" visible="+node.isVisibleToUser+" click="+node.isClickable+" enabled="+node.isEnabled+" scroll="+node.isScrollable+" actions="+node.actionList.joinToString(","){it.id.toString()}+" state="+safeState)
                 }
                 for(i in 0 until node.childCount)visit(node.getChild(i),depth+1)
             }
@@ -450,23 +467,56 @@ class RestHomeWardrobeDeviceTest {
                 val envelope=kotlinx.serialization.json.Json.parseToJsonElement(stage.verify(desc,1800000L).readText()) as kotlinx.serialization.json.JsonObject
                 expected=RestHomeContract.decode(art.catalog,(envelope.getValue("data") as kotlinx.serialization.json.JsonObject).getValue("household").toString())
                 assertTrue(expected.humanEnabled)
+                assertEquals(2,expected.appearances.size)
+                assertNotEquals(expected.bindings["model"],expected.bindings["human"])
+                val model=expected.appearances.single{it.id==expected.bindings["model"]}
+                val human=expected.appearances.single{it.id==expected.bindings["human"]}
+                assertEquals("penguin",model.bodyId);assertEquals("blue",model.palette);assertEquals("rockhopper",model.variant)
+                assertEquals("scarf",model.neck);assertEquals("#b53645",model.neckColor);assertEquals("gpt",model.badge);assertEquals(140.0,model.badgeSize,0.0)
+                assertEquals("cat",human.bodyId);assertEquals("human-default",human.id)
                 val selection=setOf("chat","appearance","rest_journal")
                 com.elementeracoast.app.core.local.ArchiveV2Local.restore(manifest,stage,selection,context.packageName,persistence,false,restCatalog=art.catalog)
                 assertNull(runBlocking{store.read()})
                 assertNull(com.elementeracoast.app.core.local.LocalRestJournal(persistence).archive())
                 com.elementeracoast.app.core.local.ArchiveV2Local.restore(manifest,stage,selection,context.packageName,persistence,true,restCatalog=art.catalog)
                 assertEquals(expected,runBlocking{store.read()})
+                checkpoint("R58_NATIVE_WEB_DUAL_IMPORT_OK")
             }finally{dir.deleteRecursively()}
             val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
             assertEquals(kotlinx.serialization.json.JsonNull,journal.settings()["model_anchor"])
             val revision=(journal.settings().getValue("revision") as kotlinx.serialization.json.JsonPrimitive).content.toInt()
             journal.saveSettings(revision,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true))
             assertEquals(kotlinx.serialization.json.JsonNull,journal.settings()["model_anchor"])
+            val archived=requireNotNull(journal.archive())
+            val events=archived.getValue("events") as kotlinx.serialization.json.JsonArray
+            val anchor=events.map{it as kotlinx.serialization.json.JsonObject}.single{it["kind"]==kotlinx.serialization.json.JsonPrimitive("anchor")}
+            fun field(k:String)=(anchor.getValue(k) as kotlinx.serialization.json.JsonPrimitive).content
+            val frozen=(journal.events(field("conversation_id"),field("cycle_id"),field("model")).getValue("items") as kotlinx.serialization.json.JsonArray).map{it as kotlinx.serialization.json.JsonObject}.single{it["id"]==anchor["id"]}
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(true),frozen["action_frozen"]);assertEquals(anchor["body"],frozen["body"])
+            val history=requireNotNull(com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true).history(field("conversation_id")))
+            assertEquals("fixture anchor",history.turns.single{it.id==field("source_turn_id")}.user.variants.single{it.id==field("source_user_id")&&!it.hidden}.content)
+            checkpoint("R58_NATIVE_WEB_DUAL_FROZEN_SOURCE_OK")
             openHome()
             await("卧室").click()
+            await("休憩箱场景 bedroom",true)
+            state("休憩箱场景 bedroom","room=bedroom")
+            checkpoint("R58_NATIVE_WEB_DUAL_ROOM_SELECTED_OK")
+            val result=sceneResult("bedroom")
+            if(result.contains("phase=error:render:BADGE_UNAVAILABLE")){
+                await("当前版本尚未包含未核准的徽章素材；原形象没有被修改。")
+                assertEquals(expected,runBlocking{store.read()})
+                assertEquals(kotlinx.serialization.json.JsonNull,journal.settings()["model_anchor"])
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_blocker","R58_NATIVE_WEB_DUAL_BADGE_UNAVAILABLE")})
+                // Preserve the original positive acceptance boundary; do not
+                // let a correct explicit failure count as a rendered pair.
+                error("state_missing: exact imported dual-animal render blocked by unapproved badge")
+            }
+            assertTrue(result,result.contains(";phase=ready;household=saved;humanEnabled=true;modelPresent=true;furniture=ready"))
+            checkpoint("R58_NATIVE_WEB_DUAL_FRAME_READY_OK")
             state("休憩箱画面 bedroom","actors=2")
             state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-left")
             state("休憩箱画面 bedroom","human=bedroom:bedroom-bed/sleep-right")
+            checkpoint("R58_NATIVE_WEB_DUAL_ACTORS_OK")
             await("动物形象").click()
             state("衣帽间预览","ready:penguin:idle")
             state("衣帽间预览","palette=blue")
@@ -480,6 +530,69 @@ class RestHomeWardrobeDeviceTest {
             state("休憩箱状态","household=saved")
             assertEquals(expected,runBlocking{store.read()})
             checkpoint("R57_NATIVE_WEB_DUAL_ARCHIVE_UI_OK")
+        }
+    }
+    @Test fun actualDesktopPetDragInputLifecycle(){
+        with(Fixture()){
+            assertFresh()
+            val saved=seedHousehold()
+            val prefs=context.getSharedPreferences("coast_desktop_pet_v1",android.content.Context.MODE_PRIVATE)
+            assertFalse(prefs.getBoolean("enabled",false));assertFalse(prefs.getBoolean("shareInputDuration",false))
+            openHome()
+            state("休憩箱状态","household=saved")
+            await("札记与设置").click()
+            await("设置").click()
+            tagged("desktop_pet_enable").click()
+            awaitCondition("desktop_preference_enabled"){prefs.getBoolean("enabled",false)}
+            assertFalse(prefs.getBoolean("shareInputDuration",false))
+            await("返回").click()
+            await("返回").click()
+            await("返回海岸日报",true).click()
+            await("返回",true).click()
+            val label="桌宠活动区"
+            state(label,"mode=pet;actors=2")
+            awaitCondition("desktop_foreground_loop"){DesktopPetLifecycleObservation.activeLoops()==1}
+            checkpoint("R58_NATIVE_DESKTOP_FOREGROUND_OK")
+            val handle=await("桌宠拖动区",true)
+            val start=handle.visibleBounds
+            val lane=await(label,true).visibleBounds
+            assertTrue(lane.contains(start))
+            val from=android.graphics.Point(start.centerX(),start.centerY())
+            val to=android.graphics.Point((from.x-lane.width()/4).coerceAtLeast(lane.left+start.width()/2),(from.y+12).coerceAtMost(lane.bottom-start.height()/2))
+            assertTrue("real drag gesture",device.swipe(arrayOf(from,from,to),120))
+            awaitCondition("desktop_real_drag"){val current=stateOf(label,inst.uiAutomation.rootInActiveWindow).orEmpty();current.contains(";held=true")&&!current.contains(";position=1.0;")}
+            val moved=await("桌宠拖动区",true).visibleBounds
+            assertTrue(lane.contains(moved));assertTrue(moved.centerX()<start.centerX())
+            checkpoint("R58_NATIVE_DESKTOP_DRAG_OK")
+            val composer=device.findObjects(By.clazz("android.widget.EditText").enabled(true)).singleOrNull()
+            assertNotNull("ordinary chat composer is visible",composer)
+            requireNotNull(composer).click()
+            val keyboard=inst.uiAutomation
+            val info=keyboard.serviceInfo
+            info.flags=info.flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            keyboard.serviceInfo=info
+            fun imeBounds():android.graphics.Rect?=keyboard.windows.singleOrNull{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD}?.let{android.graphics.Rect().also(it::getBoundsInScreen)}
+            awaitCondition("desktop_ime_visible"){imeBounds()!=null}
+            val keyboardBounds=requireNotNull(imeBounds())
+            val inputBounds=requireNotNull(device.findObjects(By.clazz("android.widget.EditText").enabled(true)).singleOrNull()).visibleBounds
+            val petBounds=await("桌宠拖动区",true).visibleBounds
+            assertFalse("desktop pet overlaps input",android.graphics.Rect.intersects(petBounds,inputBounds))
+            assertFalse("desktop pet overlaps keyboard",android.graphics.Rect.intersects(petBounds,keyboardBounds))
+            checkpoint("R58_NATIVE_DESKTOP_INPUT_AVOIDANCE_OK")
+            assertTrue(device.pressKeyCode(android.view.KeyEvent.KEYCODE_A))
+            awaitCondition("desktop_actual_input_activity",10){stateOf(label,inst.uiAutomation.rootInActiveWindow)?.contains(";typing=true;")==true&&DesktopPetLifecycleObservation.activeMotions()>0}
+            checkpoint("R58_NATIVE_DESKTOP_ACTIVITY_OK")
+            assertTrue(device.pressHome())
+            awaitCondition("desktop_background_quiet"){DesktopPetLifecycleObservation.activeLoops()==0&&DesktopPetLifecycleObservation.activeMotions()==0}
+            checkpoint("R58_NATIVE_DESKTOP_BACKGROUND_OK")
+            val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+            context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            state(label,"mode=pet;actors=2")
+            awaitCondition("desktop_resumed_quiet"){DesktopPetLifecycleObservation.activeLoops()==1&&stateOf(label,inst.uiAutomation.rootInActiveWindow)?.contains(";typing=false;")==true&&DesktopPetLifecycleObservation.activeMotions()==0}
+            assertEquals(saved,runBlocking{store.read()})
+            assertFalse(prefs.getBoolean("shareInputDuration",false))
+            assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
+            checkpoint("R58_NATIVE_DESKTOP_RESUME_OK")
         }
     }
 }

@@ -173,7 +173,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         }catch(e:CancellationException){RestHomeObservation.record(pageId,requestRoom,"RENDER_CANCELLED");throw e}
         catch(e:Exception){renderCategory=RestHomeObservation.category(e)
             RestHomeObservation.record(pageId,requestRoom,"RENDER_ERROR","category="+renderCategory)
-            renderError=if(visibleHousehold?.appearances?.any{it.badge!="none"}==true)
+            renderError=if(e is RestHomeBadgeUnavailable)
             "当前版本尚未包含未核准的徽章素材；原形象没有被修改。"
         else "原画暂时无法绘制；没有省略图层或替换形象。"}
         catch(e:LinkageError){renderCategory=RestHomeObservation.category(e);RestHomeObservation.record(pageId,requestRoom,"RENDER_ERROR","category="+renderCategory);renderError="原生绘制库不可用；未使用降质替代。"}
@@ -187,7 +187,8 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         return
     }
     val rooms=listOf("living" to "客厅","study" to "书房","bedroom" to "卧室")
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){
+    val roomScroll=rememberScrollState()
+    Column(Modifier.fillMaxSize().verticalScroll(roomScroll)){
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             for((id,label) in rooms)FilterChip(selected=room==id,onClick={room=id;onRoomChanged(id)},label={Text(label)})
             Spacer(Modifier.weight(1f))
@@ -211,7 +212,27 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         val dimensions=active?.art?.catalog?.rooms?.get(room)
         val current=frame?.takeIf{it.frame.plan.room==room&&it.household==visibleHousehold&&it.modelPresent==modelPresent&&it.modelAnchor==modelAnchor&&it.humanAnchor==humanAnchor&&it.furnitureRevision==furniture?.revision}?.frame
         val artworkMessage=if(artError!=null)"本地原画母版读取失败；未修改形象资料。" else renderError
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(if(dimensions!=null)(dimensions.width/dimensions.height).toFloat() else 400f/380f)
+        val scenePhase=when{
+            artError!=null->"error:catalog:"+artError
+            renderCategory!=null->"error:render:"+renderCategory
+            !foreground->"background"
+            current!=null->"ready"
+            active==null->"catalog"
+            width<=0->"waiting_size"
+            else->"rendering"
+        }
+        val readPhase=when(val read=householdRead){
+            RestHomeReadState.Loading->"loading"
+            is RestHomeReadState.Ready->if(read.document==null)"empty" else "saved"
+            is RestHomeReadState.Unavailable->"error:"+read.reason.name
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().semantics{
+            contentDescription="休憩箱场景 "+room
+            stateDescription="room="+room+";phase="+scenePhase+";household="+readPhase+
+                ";humanEnabled="+(visibleHousehold?.humanEnabled==true)+";modelPresent="+modelPresent+
+                ";furniture="+(if(furnitureFailed)"error" else if(furniture==null)"loading" else "ready")+
+                ";scroll="+roomScroll.value+"/"+roomScroll.maxValue
+        }.aspectRatio(if(dimensions!=null)(dimensions.width/dimensions.height).toFloat() else 400f/380f)
             .onSizeChanged{width=it.width;RestHomeObservation.record(pageId,room,"CANVAS_SIZE","width="+it.width+" height="+it.height)}.clipToBounds(),contentAlignment=Alignment.Center){
             if(current!=null&&artworkMessage==null&&foreground){
                 val drew=remember(current){java.util.concurrent.atomic.AtomicBoolean(false)}

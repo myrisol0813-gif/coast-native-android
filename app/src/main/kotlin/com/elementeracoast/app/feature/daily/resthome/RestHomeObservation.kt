@@ -27,6 +27,7 @@ internal object RestHomeObservation{
     fun snapshot():List<Event> = synchronized(lock){events.toList()}
     fun metrics(room:String):String = synchronized(lock){events.lastOrNull{it.room==room&&it.stage=="FRAME_READY"}?.detail.orEmpty()}
     fun category(e:Throwable):String{
+        if(e is RestHomeBadgeUnavailable)return "BADGE_UNAVAILABLE"
         val code=e.message
         val known=setOf("NATIVE_TIMING_CONTRACT","ANDROID_PNG_DECODE","ENGINE_UNKNOWN","RASTER_REQUEST_LIMIT",
             "XML_UTF8","XML_ROOT_STRUCTURE","XML_ROOT_NAMESPACE","SVG_ROOT_NAMESPACE","XML_DTD",

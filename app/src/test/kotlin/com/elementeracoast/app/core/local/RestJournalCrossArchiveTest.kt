@@ -171,7 +171,7 @@ class RestJournalCrossArchiveTest {
             val model=expected.appearances.single{it.id==expected.bindings.getValue("model")}
             val human=expected.appearances.single{it.id==expected.bindings.getValue("human")}
             assertEquals("penguin",model.bodyId);assertEquals("blue",model.palette);assertEquals("rockhopper",model.variant)
-            assertEquals("scarf",model.neck);assertEquals("#b53645",model.neckColor);assertEquals(140.0,model.badgeSize,0.0)
+            assertEquals("scarf",model.neck);assertEquals("#b53645",model.neckColor);assertEquals("gpt",model.badge);assertEquals(140.0,model.badgeSize,0.0)
             assertEquals("cat",human.bodyId);assertEquals("human-default",human.id)
             val journal=requireNotNull(ArchiveV2Journal.read(m,stage))
             val event=journal.getValue("events").jsonArray.map{it.jsonObject}.single{it["kind"]==JsonPrimitive("anchor")}

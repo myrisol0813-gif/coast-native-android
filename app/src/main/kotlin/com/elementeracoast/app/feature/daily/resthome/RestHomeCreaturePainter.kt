@@ -15,6 +15,8 @@ import kotlin.math.floor
 /** Static pose counterpart of the approved workshop creature painter.
  * Original assets are never rewritten on disk. Brand badge paths are excluded
  * from the public Native candidate pending distribution permission. */
+internal class RestHomeBadgeUnavailable:IllegalArgumentException("REST_HOME_BADGE_UNAVAILABLE")
+
 internal object RestHomeCreaturePainter {
     private const val NS="http://www.w3.org/2000/svg"
     private fun parse(raw:String):Document {
@@ -45,7 +47,7 @@ internal object RestHomeCreaturePainter {
     }
     fun paint(raw:String,body:JsonObject,def:JsonObject,accessories:JsonObject,a:RestHomeContract.Appearance,action:String):String{
         require(body.str("id")==a.bodyId&&action in setOf("idle","cling","cheer","sad","sit","sleep"))
-        require(a.badge=="none"){"当前候选未包含尚未核准的徽章素材；请保留原形象，待授权后再显示。"}
+        if(a.badge!="none")throw RestHomeBadgeUnavailable()
         val doc=parse(raw);val svg=doc.documentElement;require(svg.localName=="svg"&&svg.namespaceURI==NS)
         val all=elements(svg)
         fun byId(id:String)=all.firstOrNull{it.getAttribute("id")==id}

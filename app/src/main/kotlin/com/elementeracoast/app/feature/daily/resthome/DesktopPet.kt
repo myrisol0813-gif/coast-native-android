@@ -24,6 +24,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import java.util.concurrent.atomic.AtomicInteger
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -56,6 +63,7 @@ private fun SharedPreferences.petValue()=DesktopPetPreferences(getBoolean("enabl
     }
     return value
 }
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable internal fun DesktopPetSettings(){
     val context=LocalContext.current.applicationContext
     val prefs=remember(context){preferences(context)}
@@ -63,16 +71,16 @@ private fun SharedPreferences.petValue()=DesktopPetPreferences(getBoolean("enabl
     Text("桌宠 · 本设备",style=MaterialTheme.typography.titleMedium)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Text("应用内桌宠",Modifier.weight(1f))
-        Switch(value.enabled,{prefs.edit().putBoolean("enabled",it).apply()})
+        Switch(value.enabled,{prefs.edit().putBoolean("enabled",it).apply()},modifier=Modifier.testTag("desktop_pet_enable").semantics{testTagsAsResourceId=true})
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Text("显示真实前台活动",Modifier.weight(1f))
-        Switch(value.activity,{prefs.edit().putBoolean("activity",it).apply()})
+        Switch(value.activity,{prefs.edit().putBoolean("activity",it).apply()},modifier=Modifier.testTag("desktop_pet_activity").semantics{testTagsAsResourceId=true})
     }
     for((key,label,checked) in listOf(Triple("chat","聊天页面",value.chat),Triple("pages","其他应用内页面",value.pages))){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(checked,{prefs.edit().putBoolean(key,it).apply()})}
     }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("随实际发送共享输入活动估算时长（默认关闭）",Modifier.weight(1f));Switch(value.shareInputDuration,{prefs.edit().putBoolean("shareInputDuration",it).apply()})}
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("随实际发送共享输入活动估算时长（默认关闭）",Modifier.weight(1f));Switch(value.shareInputDuration,{prefs.edit().putBoolean("shareInputDuration",it).apply()},modifier=Modifier.testTag("desktop_pet_share").semantics{testTagsAsResourceId=true})}
     Text("只聚合前台相邻两秒内输入活动，按秒估算，最多600秒；不读取键入正文、未发草稿或外部应用。离开前台、切换窗口或关闭时丢弃；不随重试重复附带。",style=MaterialTheme.typography.labelSmall)
     Text("大小")
     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((size,label) in listOf(56 to "小",76 to "中",100 to "大"))FilterChip(value.size==size,{prefs.edit().putInt("size",size).apply()},{Text(label)})}
@@ -95,10 +103,19 @@ internal fun desktopPetMode(journal:JsonObject):String?{
     val id=((cycle as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
     return if(enabled&&!id.isNullOrBlank())"door" else null
 }
+// Debug-only counters of actual composed/polling lifecycle, no event payloads.
+internal object DesktopPetLifecycleObservation{
+    private val loops=AtomicInteger();private val motions=AtomicInteger()
+    fun loop(delta:Int){if(com.elementeracoast.app.BuildConfig.DEBUG)loops.addAndGet(delta)}
+    fun motion(delta:Int){if(com.elementeracoast.app.BuildConfig.DEBUG)motions.addAndGet(delta)}
+    fun activeLoops()=loops.get()
+    fun activeMotions()=motions.get()
+}
 private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,val door:Bitmap?,val keyboard:Bitmap,val ball:Bitmap,val paper:Bitmap,val tool:Bitmap,val book:Bitmap,val humanBall:Boolean,val cache:RestHomeRenderCache)
 
 /** Foreground presentation only, from the same owner repositories.
  * Reserved lane avoids covering messages or composer. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable internal fun DesktopPetBar(localMode:Boolean,prefs:DesktopPetPreferences,typing:Boolean,phase:String?,visibleReply:String,sourceId:String,model:String,modelBusy:Boolean,onVisit:()->Unit){
     val context=LocalContext.current.applicationContext
     val lifecycle=LocalLifecycleOwner.current.lifecycle
@@ -106,6 +123,7 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
     var frame by remember(localMode,pixels){mutableStateOf<PetFrame?>(null)}
     LaunchedEffect(context,lifecycle,localMode,pixels){
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){
+            DesktopPetLifecycleObservation.loop(1)
             try{
                 val art=withContext(Dispatchers.IO){RestHomeArtwork(context)}
                 val cache=RestHomeRenderCache(art)
@@ -129,7 +147,7 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
                     }
                 }finally{cache.close()}
             }catch(e:CancellationException){throw e}catch(_:Exception){frame=null}
-            finally{frame=null}
+            finally{frame=null;DesktopPetLifecycleObservation.loop(-1)}
         }
     }
     val f=frame?:return
@@ -157,7 +175,10 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
     var held by remember(sourceId){mutableLongStateOf(0L)}
     var dragging by remember{mutableStateOf(false)}
     LaunchedEffect(held,prefs.stay){if(held!=0L){delay(prefs.stay*1000L);position=1f;verticalPosition=.5f;held=0L}}
-    BoxWithConstraints(Modifier.fillMaxWidth().height((prefs.size+24).dp).padding(horizontal=8.dp).clipToBounds(),contentAlignment=Alignment.TopStart){
+    BoxWithConstraints(Modifier.fillMaxWidth().height((prefs.size+24).dp).padding(horizontal=8.dp).clipToBounds().testTag("desktop_pet_lane").semantics{
+        testTagsAsResourceId=true;contentDescription="桌宠活动区"
+        stateDescription="mode="+f.mode+";actors="+(if(f.human==null)1 else 2)+";typing="+(prefs.activity&&typing&&f.human!=null)+";phase="+(activePhase?:"idle")+";position="+position+";vertical="+verticalPosition+";held="+(held!=0L)
+    },contentAlignment=Alignment.TopStart){
       val actors=if(f.human!=null)2 else 1
       val slots=if(prefs.activity)(if(f.human!=null)80.dp else 42.dp).coerceAtMost(maxWidth/3) else 0.dp
       val actorSize=prefs.size.dp.coerceAtMost((maxWidth-slots).coerceAtLeast(0.dp)/actors)
@@ -177,7 +198,7 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
                 if(activePhase in setOf("waiting","output"))Text(if(activePhase=="waiting")"· ∙ ✧" else if(prefs.output=="visible")visibleReply.takeLast(36) else "≋ ∴ ·",maxLines=2,style=MaterialTheme.typography.labelSmall)
             }
         }
-        Box(Modifier.size(actorSize).pointerInput(travel,travelY,sourceId){
+        Box(Modifier.size(actorSize).testTag("desktop_pet_handle").semantics{contentDescription="桌宠拖动区"}.pointerInput(travel,travelY,sourceId){
             detectDragGesturesAfterLongPress(onDragStart={dragging=true;held=0L},onDrag={change,amount->
                 change.consume();position=desktopPetDragPosition(position,amount.x,with(density){travel.toPx()});verticalPosition=desktopPetDragPosition(verticalPosition,amount.y,with(density){travelY.toPx()})
             },onDragEnd={dragging=false;held=android.os.SystemClock.elapsedRealtime()},onDragCancel={dragging=false;held=android.os.SystemClock.elapsedRealtime()})
@@ -189,6 +210,7 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
     }
 }
 @Composable private fun PetMotionIcon(bitmap:Bitmap,label:String,size:Int,phase:String){
+    DisposableEffect(Unit){DesktopPetLifecycleObservation.motion(1);onDispose{DesktopPetLifecycleObservation.motion(-1)}}
     val motion=rememberInfiniteTransition(label="pet activity")
     val v by motion.animateFloat(0f,1f,infiniteRepeatable(tween(if(phase=="typing")380 else 800,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="pet motion")
     Image(bitmap.asImageBitmap(),label,Modifier.size(size.dp).graphicsLayer{
