@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -240,7 +242,14 @@ private fun DailyHome(scroll: LazyListState, onOpen: (DailyPage) -> Unit, onFutu
     )
     LazyColumn(
         state = scroll,
-        modifier = Modifier.testTag("daily_home_list").semantics { testTagsAsResourceId = true },
+        modifier = Modifier.testTag("daily_home_list").semantics {
+            testTagsAsResourceId=true
+            contentDescription="海岸日报入口列表"
+            stateDescription="page=home;phase=ready;first="+scroll.firstVisibleItemIndex+
+                ";offset="+scroll.firstVisibleItemScrollOffset+
+                ";last="+(scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)+
+                ";total="+scroll.layoutInfo.totalItemsCount
+        },
         contentPadding = PaddingValues(horizontal = 28.dp, vertical = 30.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)
     ) {

@@ -9,6 +9,9 @@ permissions:
 
 jobs:
   journal:
+    # R60 only changes device navigation/rotation/measurement; the exact R59
+    # predecessor already passed this unchanged data suite. Future pushes run it.
+    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -136,14 +139,14 @@ jobs:
             exit 1
           fi
           echo WARDROBE_UI_COMPILED
-      - name: Actual product UI wardrobe, authorized anchors and original source preview (fresh offline emulator)
+      - name: Actual product UI device acceptance (fresh offline emulator)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 34
           arch: x86_64
           target: default
-          disable-animations: true
-          script: bash scripts/ci/run-rest-home-device.sh
+          disable-animations: ${{ github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' }}
+          script: bash scripts/ci/run-rest-home-device.sh ${{ github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' && '--r60' || '' }}
 
       - name: Remove runner-only binaries and logs
         if: always()

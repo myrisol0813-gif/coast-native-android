@@ -244,6 +244,8 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     contentDescription="休憩箱画面 "+room
                     stateDescription="layers="+current.layers.size+";actors="+current.layers.count{it.plan.actor!=null}+
                         ";hits="+current.hits+";misses="+current.misses+";elapsedMs="+current.elapsedMs+
+                        ";canvasWidth="+width+";cacheBytes="+current.cacheBytes+
+                        ";rasterPixels="+current.layers.sumOf{it.bitmap.width.toLong()*it.bitmap.height}+
                         current.layers.mapNotNull{layer->layer.plan.actor?.let{actor->";"+actor.role+"="+layer.plan.instanceId+"/"+actor.anchorId}}.joinToString("")
                 }){
                     val sx=size.width/current.plan.width;val sy=size.height/current.plan.height
