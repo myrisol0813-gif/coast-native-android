@@ -20,8 +20,9 @@ import java.time.Instant
 
 /** Online workspace uses the owner API, local workspace uses its own durable journal. */
 internal class RestJournalRepository(private val local:LocalPersistence?,private val api:CoastApiClient?,private val master:()->com.elementeracoast.app.core.model.RestHomeMasterCatalog.Loaded?={null}){
-    suspend fun state()=withContext(Dispatchers.IO){
-        local?.readConsistent{LocalRestJournal(it,master()).settings()}?:requireNotNull(api).getRestJournal()
+    suspend fun state(cid:String="",model:String="",room:String="")=withContext(Dispatchers.IO){
+        val scoped=cid.isNotBlank()&&model.isNotBlank()&&room.isNotBlank()
+        local?.readConsistent{val j=LocalRestJournal(it,master());if(scoped)j.settings(cid,model,room)else j.settings()}?:if(scoped)requireNotNull(api).getRestJournal("",mapOf("conversation_id" to cid,"model" to model,"room" to room))else requireNotNull(api).getRestJournal()
     }
     suspend fun save(expected:Int,v:LocalRestJournal.Settings)=withContext(Dispatchers.IO){
         local?.let{LocalRestJournal(it,master()).saveSettings(expected,v)}?:requireNotNull(api).putRestJournalSettings(expected,LocalRestJournal.json.encodeToJsonElement(LocalRestJournal.Settings.serializer(),v).jsonObject)

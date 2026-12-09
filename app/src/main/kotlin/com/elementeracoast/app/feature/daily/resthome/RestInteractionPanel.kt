@@ -111,6 +111,11 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
     if(pending!=null&&!saving)TextButton(onClick={submit()}){Text("重试未确认事件")}
     Text(status,style=MaterialTheme.typography.labelSmall)
     for(e in records){
+        if(e.field("kind")=="behavior"){
+            val a=com.elementeracoast.app.core.local.LocalRestJournal.behaviorBody(e.field("body"))
+            Text("模型 · 持续 "+(a["pose"]?.jsonPrimitive?.contentOrNull?:"家具姿势")+" · 持物 "+(a["prop"]?.jsonPrimitive?.contentOrNull?:"无")+(a["short"]?.jsonPrimitive?.contentOrNull?.let{" · 短动作 "+it}?:"")+if(e["action_frozen"]?.jsonPrimitive?.booleanOrNull==true)" · 归档保留，动作未重放" else " · 动作记录（实际完成才显示）",style=MaterialTheme.typography.bodySmall)
+            continue
+        }
         if(e.field("kind")=="anchor"){
             val anchor=runCatching{Json.parseToJsonElement(e.field("body")).jsonObject.field("anchor_id")}.getOrDefault("")
             Text("模型 · 家具 "+e.field("value")+" · "+anchor+if(e["action_frozen"]?.jsonPrimitive?.booleanOrNull==true)" · 归档保留，动作未重放" else " · 已保存动作",style=MaterialTheme.typography.bodySmall)

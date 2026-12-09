@@ -315,7 +315,8 @@ internal fun CoastDrawer(
                     DrawerEntry(
                         Icons.Default.Today,
                         "海岸日报",
-                        state.activeFeature == FeatureDestination.Daily
+                        state.activeFeature == FeatureDestination.Daily,
+                        resourceTag = "coast_drawer_daily"
                     ) { onOpenFeature(FeatureDestination.Daily) }
                 }
                 if (query.isNotBlank()) {

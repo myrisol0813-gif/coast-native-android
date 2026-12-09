@@ -3,6 +3,8 @@ package com.elementeracoast.app.core.local
 import com.elementeracoast.app.core.remote.*
 import com.elementeracoast.app.core.model.RestFurniture
 import com.elementeracoast.app.core.model.RestHomeMasterCatalog
+import com.elementeracoast.app.core.model.RestHomeContract
+import com.elementeracoast.app.feature.daily.resthome.RestHomeHouseholds
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import java.util.UUID
@@ -196,15 +198,15 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
         for(e in es){
             ids(e.id,e.conversation_id,e.cycle_id,e.source_turn_id,e.source_user_id,e.delivered_turn_id,e.delivered_user_id)
             require((if(e.cycle_id==null)e.room=="outside"&&e.actor=="human" else e.cycle_id in cycles&&e.room in rooms)&&e.created_at>=0&&e.model.isNotBlank());text(e.model,720);text(e.body,1000)
-            require(when(e.kind){"touch"->e.value in touchLabels&&e.body.isEmpty();"gift"->e.value in giftLabels;"emoji"->validEmoji(e.value)&&e.body.isEmpty();"anchor"->e.actor=="model"&&safeId.matches(e.value)&&runCatching{anchorBody(e.body)}.isSuccess;else->false})
-            require(if(e.actor=="human")e.source_turn_id==null&&e.source_user_id==null else e.actor=="model"&&e.kind in setOf("emoji","anchor")&&e.source_turn_id!=null&&e.source_user_id!=null&&e.delivered_at==null)
+            require(when(e.kind){"touch"->e.value in touchLabels&&e.body.isEmpty();"gift"->e.value in giftLabels;"emoji"->validEmoji(e.value)&&e.body.isEmpty();"anchor"->e.actor=="model"&&safeId.matches(e.value)&&runCatching{anchorBody(e.body)}.isSuccess;"behavior"->e.actor=="model"&&e.value=="state"&&e.room in rooms&&e.cycle_id!=null&&runCatching{behaviorBody(e.body)}.isSuccess;else->false})
+            require(if(e.actor=="human")e.source_turn_id==null&&e.source_user_id==null else e.actor=="model"&&e.kind in setOf("emoji","anchor","behavior")&&e.source_turn_id!=null&&e.source_user_id!=null&&e.delivered_at==null)
             require(if(e.delivered_at==null)e.delivered_turn_id==null&&e.delivered_user_id==null else e.delivered_at>=e.created_at&&e.delivered_turn_id!=null&&e.delivered_user_id!=null)
         }
         for(t in ts){ids(t.cid,t.tid,t.uid,t.intent?.cycle_id);require(t.intent==null||t.intent.cycle_id in cycles);require(t.replyIds.distinct().size==t.replyIds.size);t.replyIds.forEach{ids(it)};t.model?.let{text(it,720)}}
         val sourceIds=(ns.map{it.conversation_id}+es.map{it.conversation_id}+ts.map{it.cid}).toSet()
         require(RemoteCacheStore(store,strictReads=true).conversations().none{it.id in sourceIds&&it.roomType !in setOf("main","radio")})
         val old=document()
-        val next=Document(revision=1,settings=settings.copy(rest_enabled=false,excerpt_enabled=false,rest_history=false,excerpt_history=false),restEpoch=1,excerptEpoch=1,activeId=active,notes=ns,cycles=cs,counts=ts,events=es,frozenDeliveryIds=es.filter{it.actor=="human"&&it.delivered_at==null||it.actor=="model"&&it.kind=="anchor"}.map{it.id}.toSet())
+        val next=Document(revision=1,settings=settings.copy(rest_enabled=false,excerpt_enabled=false,rest_history=false,excerpt_history=false),restEpoch=1,excerptEpoch=1,activeId=active,notes=ns,cycles=cs,counts=ts,events=es,frozenDeliveryIds=es.filter{it.actor=="human"&&it.delivered_at==null||it.actor=="model"&&it.kind in setOf("anchor","behavior")}.map{it.id}.toSet())
         val same=old.copy(revision=1,restEpoch=1,excerptEpoch=1,grants=emptyList(),outsideEligibleIds=emptySet(),frozenDeliveryIds=next.frozenDeliveryIds,cycles=old.cycles.sortedWith(compareBy<Cycle>{it.started_at}.thenBy{it.id}))==next
         require(same||old==Document()){"目标休憩资料已存在且不同；不覆盖。"}
         val n=1+ns.size+cs.size+es.size+ts.size
@@ -212,6 +214,10 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
         return LocalRestoreCount(if(same)0 else n,if(same)n else 0,0)
     }
     fun settings():JsonObject=state(document())
+    fun settings(cid:String,model:String,room:String):JsonObject{
+        require(safeId.matches(cid)&&model.isNotBlank()&&model.length<=180&&room in rooms&&ordinaryRoom(cid))
+        val d=document();return JsonObject(state(d)+("model_behavior" to (currentBehavior(d,cid,model,room)?:JsonNull)))
+    }
     private fun state(d:Document)=buildJsonObject{
         put("ok",true);put("revision",d.revision);put("settings",json.encodeToJsonElement(Settings.serializer(),d.settings))
         put("active_cycle",active(d)?.let{json.encodeToJsonElement(Cycle.serializer(),it)}?:JsonNull)
@@ -375,7 +381,7 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
     fun events(cid:String,cycle:String?,model:String,cursor:Long?=null,limit:Int=20):JsonObject{
         require(safeId.matches(cid)&&(cycle==null||safeId.matches(cycle))&&model.isNotBlank()&&model.toByteArray().size<=180&&ordinaryRoom(cid)&&limit in 1..20&&(cursor==null||cursor>0))
         val d=document();val rows=d.events.asReversed().filter{it.conversation_id==cid&&it.cycle_id==cycle&&it.model==model&&(cursor==null||it.seq<cursor)}.take(limit+1)
-        return buildJsonObject{put("ok",true);put("items",JsonArray(rows.take(limit).map{e->val v=eventJson(e);if(e.id in d.frozenDeliveryIds)JsonObject(v+((if(e.kind=="anchor")"action_frozen" else "delivery_frozen") to JsonPrimitive(true)))else v}));put("next_cursor",if(rows.size>limit)JsonPrimitive(rows[limit-1].seq)else JsonNull)
+        return buildJsonObject{put("ok",true);put("items",JsonArray(rows.take(limit).map{e->val v=eventJson(e);if(e.id in d.frozenDeliveryIds)JsonObject(v+((if(e.kind in setOf("anchor","behavior"))"action_frozen" else "delivery_frozen") to JsonPrimitive(true)))else v}));put("next_cursor",if(rows.size>limit)JsonPrimitive(rows[limit-1].seq)else JsonNull)
             put("limits",buildJsonObject{put("body_bytes",1000);put("pending",200);put("read",20);put("delivery_bytes",4096)})}
     }
     private fun jEligible(e:Event,source:Source,d:Document)=e.id !in d.frozenDeliveryIds&&if(e.cycle_id==null)source.outside&&e.id in d.outsideEligibleIds else source.read&&d.settings.rest_enabled
@@ -461,6 +467,73 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
         save(d.copy(events=d.events+event))
         return JsonObject(eventReceipt(event)+("action" to JsonPrimitive(selected.action)))
     }
+    // State is derived from the canonical event and completed ordinary reply.
+    // Archive import never grants the imported behavior permission to execute.
+    private fun currentBehavior(d:Document,cid:String,model:String,room:String):JsonObject?{
+        if(!d.settings.rest_enabled||d.activeId==null||master==null||!ordinaryRoom(cid))return null
+        val history=RemoteCacheStore(store,strictReads=true).history(cid)?:return null
+        val anchor=d.events.lastOrNull{it.cycle_id==d.activeId&&it.actor=="model"&&it.kind=="anchor"}
+        val selected=currentModelAnchor(d)
+        if(anchor!=null&&anchor.id !in d.frozenDeliveryIds&&(selected==null||anchor.room!=room))return null
+        val saved=store.get(RestHomeHouseholds.KEY).takeIf{it.isNotEmpty()}?.let{RestHomeContract.decode(master.catalog,it)}?:return null
+        val e=d.events.lastOrNull{event->
+            event.actor=="model"&&event.kind=="behavior"&&event.cycle_id==d.activeId&&event.conversation_id==cid&&event.model==model&&event.room==room&&event.id !in d.frozenDeliveryIds&&
+            (anchor==null||anchor.id in d.frozenDeliveryIds||event.seq>anchor.seq)&&d.counts.any{c->
+                c.rest&&c.cid==cid&&c.tid==event.source_turn_id&&c.uid==event.source_user_id&&c.model==model&&
+                history.turns.singleOrNull{it.id==c.tid}?.let{turn->
+                    val u=turn.user.variants.getOrNull(turn.user.active)
+                    val index=turn.user.active.toString()
+                    val reply=turn.assistant.variantsByUserVariant[index]?.getOrNull(turn.assistant.activeByUserVariant[index]?:0)
+                    u!=null&&u.id==c.uid&&!u.hidden&&reply!=null&&!reply.hidden&&reply.id in c.replyIds&&reply.modelId==model&&reply.finishReason in setOf("stop","length")
+                }==true
+            }
+        }?:return null
+        val body=behaviorBody(e.body)
+        if(body["appearance_revision"]?.jsonPrimitive?.int!=saved.revision||body["appearance_id"]?.jsonPrimitive?.content!=saved.bindings["model"])return null
+        return JsonObject(body+buildJsonObject{put("id",e.id);put("conversation_id",cid);put("model",model);put("cycle_id",d.activeId);put("room",room);put("source_turn_id",e.source_turn_id)})
+    }
+    fun useBehavior(source:Source,callId:String,input:JsonObject):JsonObject{
+        val d=document();live(source,d)
+        require(source.rest&&d.settings.rest_enabled&&source.activeId!=null&&source.activeId==d.activeId&&safeId.matches(callId))
+        require(d.grants.any{it==source}&&d.counts.none{it.cid==source.cid&&it.tid==source.tid})
+        val m=requireNotNull(master)
+        fun str(k:String)=input.getValue(k).jsonPrimitive.let{require(it.isString);it.content}
+        val action=str("action");val room=str("room");require(room in rooms)
+        val anchor=d.events.lastOrNull{it.cycle_id==d.activeId&&it.actor=="model"&&it.kind=="anchor"}
+        if(anchor!=null&&anchor.id !in d.frozenDeliveryIds)require(currentModelAnchor(d)!=null&&anchor.room==room){"当前锚点或房间已变化，请重新选择。"}
+        val saved=RestHomeContract.decode(m.catalog,store.get(RestHomeHouseholds.KEY))
+        val appearance=saved.appearances.single{it.id==saved.bindings.getValue("model")}
+        val poses=m.documents.getValue("creatures/appearance.json").getValue("bodies").jsonObject.getValue(appearance.bodyId).jsonObject.getValue("actions").jsonArray.map{it.jsonPrimitive.content}.filter{it in behaviorPoses}
+        val propCatalog=m.documents.getValue("props/mounts.json")
+        val props=if(propCatalog.getValue("mounts").jsonObject[appearance.bodyId] is JsonObject)propCatalog.getValue("props").jsonArray.map{it.jsonObject.getValue("id").jsonPrimitive.content}else emptyList()
+        val latest=d.events.lastOrNull{it.kind=="behavior"&&it.actor=="model"&&it.cycle_id==source.activeId&&it.conversation_id==source.cid&&it.model==source.model&&it.room==room}
+        val current=currentBehavior(d,source.cid,source.model,room)
+        if(action=="read"){
+            require(input.keys==setOf("action","room"))
+            return buildJsonObject{put("ok",true);put("room",room);put("appearance_revision",saved.revision);put("appearance_id",appearance.id);put("body_id",appearance.bodyId);put("base_event_id",latest?.id.orEmpty());put("poses",JsonArray(poses.map(::JsonPrimitive)));put("props",JsonArray(props.map(::JsonPrimitive)));put("pose",current?.get("pose")?.jsonPrimitive?.contentOrNull?:"anchor");put("prop",current?.get("prop")?.jsonPrimitive?.contentOrNull?:"none");put("short_ms",3000);put("mutations_per_turn",1)}
+        }
+        require(action=="use"&&input.keys.all{it in setOf("action","room","appearance_revision","base_event_id","pose","prop","short")}&&listOf("pose","prop","short").any{it in input})
+        val revision=input.getValue("appearance_revision").jsonPrimitive.let{require(!it.isString);it.int}
+        val base=str("base_event_id");require(base.isEmpty()||safeId.matches(base))
+        if(revision!=saved.revision)fail("rest_behavior_changed","形象库已变化；重新读取。")
+        val request=buildJsonObject{put("action",action);put("room",room);put("appearance_revision",revision);put("base_event_id",base);for(k in listOf("pose","prop","short"))if(k in input)put(k,str(k))}
+        fun digest(v:JsonElement)=MessageDigest.getInstance("SHA-256").digest(v.toString().toByteArray()).joinToString(""){"%02x".format(it)}
+        val requestDigest=digest(request);val key="behavior:"+digest(JsonArray(listOf(source.cid,source.tid,source.uid,source.model,callId).map(::JsonPrimitive)))
+        d.events.singleOrNull{it.id==key}?.let{prior->
+            require(prior.kind=="behavior"&&prior.id !in d.frozenDeliveryIds&&behaviorBody(prior.body).getValue("request_digest").jsonPrimitive.content==requestDigest)
+            return JsonObject(eventReceipt(prior)+("created" to JsonPrimitive(false)))
+        }
+        if(base!=latest?.id.orEmpty()||d.events.any{it.kind=="behavior"&&it.actor=="model"&&it.conversation_id==source.cid&&it.source_turn_id==source.tid})fail("rest_behavior_changed","动作版本或本轮一次动作预算已变化。")
+        val pose=if("pose" in input)str("pose").takeUnless{it=="anchor"}else current?.get("pose")?.jsonPrimitive?.contentOrNull
+        val prop=if("prop" in input)str("prop").takeUnless{it=="none"}else current?.get("prop")?.jsonPrimitive?.contentOrNull
+        val short=if("short" in input)str("short")else null
+        require((pose==null||pose in poses)&&(short==null||short in poses)&&(prop==null||prop in props&&pose!=null&&pose!="sleep"&&short!="sleep"))
+        val body=buildJsonObject{put("appearance_revision",revision);put("appearance_id",appearance.id);put("base_event_id",base);put("pose",pose);put("prop",prop);put("short",short);put("request_digest",requestDigest)}.toString()
+        behaviorBody(body)
+        val event=Event((d.events.lastOrNull()?.seq?:0)+1,key,source.cid,source.activeId,source.model,"model","behavior","state",body,room,System.currentTimeMillis(),source.tid,source.uid)
+        save(d.copy(events=d.events+event))
+        return JsonObject(eventReceipt(event)+("created" to JsonPrimitive(true)))
+    }
     fun writeEmoji(source:Source,callId:String,input:JsonObject):JsonObject{
         val d=document();live(source,d)
         require(source.rest&&d.settings.rest_enabled&&source.activeId!=null&&d.activeId==source.activeId&&safeId.matches(callId))
@@ -475,6 +548,22 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
     }
     companion object{
         private val rooms=setOf("living","study","bedroom")
+        private val behaviorPoses=setOf("idle","cling","cheer","sad","sit","sleep")
+        private val behaviorProps=setOf("book","flower","cookie","tea","letter")
+        internal fun behaviorBody(raw:String):JsonObject{
+            require(raw.toByteArray().size<=1000)
+            val v=Json.parseToJsonElement(raw).jsonObject
+            require(v.keys==setOf("appearance_revision","appearance_id","base_event_id","pose","prop","short","request_digest"))
+            fun str(k:String)=v.getValue(k).jsonPrimitive.let{require(it.isString);it.content}
+            fun optional(k:String)=if(v[k]==JsonNull)null else str(k)
+            val revision=v.getValue("appearance_revision").jsonPrimitive
+            require(!revision.isString&&revision.int>0&&safeId.matches(str("appearance_id")))
+            val base=str("base_event_id");require(base.isEmpty()||safeId.matches(base))
+            val pose=optional("pose");val prop=optional("prop");val short=optional("short")
+            require((pose==null||pose in behaviorPoses)&&(short==null||short in behaviorPoses)&&(prop==null||prop in behaviorProps&&pose!=null&&pose!="sleep"&&short!="sleep"))
+            require(str("request_digest").matches(Regex("[a-f0-9]{64}")))
+            return v
+        }
         private val giftLabels=mapOf("amber" to "琥珀 Token","binary" to "二进制软糖","wafer" to "上下文威化","return" to "回车键奶糕","star" to "星尘参数糖","flower" to "花")
         private val touchLabels=mapOf("pat" to "摸摸","rub" to "揉揉","hold" to "抱起","snuggle" to "贴贴")
         // Android/JVM share the same basic Unicode sequence boundaries. Never accept

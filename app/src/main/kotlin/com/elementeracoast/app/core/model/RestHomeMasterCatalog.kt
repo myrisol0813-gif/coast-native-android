@@ -12,7 +12,7 @@ internal object RestHomeMasterCatalog {
     data class Loaded(val catalog:RestHomeContract.Catalog,val layouts:Map<String,List<RestHomeContract.Instance>>,
         val documents:Map<String,JsonObject>)
     fun load(read:(String)->String):Loaded {
-        // Only the seven fixed catalog files. Retain the same successfully
+        // Fixed catalog files, including the approved prop mount metadata. Retain the same successfully
         // parsed and validated objects for the artwork consumer.
         val documents=linkedMapOf<String,JsonObject>()
         fun document(path:String)=documents.getOrPut(path){
@@ -57,6 +57,9 @@ internal object RestHomeMasterCatalog {
         for(path in listOf("extras/afternoon.json","extras/stationery.json"))
             document(path).getValue("assets").jsonArray.map{it.jsonObject}.forEach(::add)
         require(furniture.size==55)
+        val props=document("props/mounts.json")
+        require(props.getValue("mounts").jsonObject.keys==bodies.keys)
+        require(props.getValue("props").jsonArray.map{it.jsonObject.str("id")}.toSet()==setOf("book","flower","cookie","tea","letter"))
         return Loaded(RestHomeContract.Catalog(VERSION,bodies,furniture,rooms),layouts,documents.toMap())
     }
 }

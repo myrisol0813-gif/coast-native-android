@@ -154,7 +154,7 @@ class RestHomeWardrobeDeviceTest {
                 val scene=desc in setOf("休憩箱状态","休憩箱场景 living","休憩箱场景 study","休憩箱场景 bedroom","休憩箱画面 living","休憩箱画面 study","休憩箱画面 bedroom","桌宠活动区","桌宠拖动区")
                 val roomControl=label in setOf("客厅","书房","卧室","原画载入失败","正在载入原画","当前版本尚未包含未核准的徽章素材；原形象没有被修改。","原画暂时无法绘制；没有省略图层或替换形象。")
                 val navigation=tag in setOf("daily_home_list","daily_rest_home_entry")||desc in setOf("海岸日报入口列表","打开侧边栏","返回海岸日报")||label in setOf("海岸日报","休憩箱")
-                val known=navigation||scene||roomControl||tag=="chat_timeline"||tag.startsWith("chat_variant_r50-")||tag.startsWith("desktop_pet_")||tag.startsWith("coast_theme_")||tag=="coast_drawer_appearance"||tag.startsWith("rest_wardrobe_")||tag.startsWith("rest_furniture_")||tag.startsWith("rest_home_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
+                val known=navigation||scene||roomControl||tag=="chat_timeline"||tag.startsWith("chat_variant_r50-")||tag.startsWith("desktop_pet_")||tag.startsWith("coast_theme_")||tag in setOf("coast_drawer_appearance","coast_drawer_daily")||tag.startsWith("rest_wardrobe_")||tag.startsWith("rest_furniture_")||tag.startsWith("rest_home_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
                 if(known||node.isScrollable){
                     val r=android.graphics.Rect();node.getBoundsInScreen(r)
                     val state=node.stateDescription?.toString().orEmpty()
@@ -1593,9 +1593,11 @@ class RestHomeWardrobeDeviceTest {
                 await("打开侧边栏",true)
             }
             fun check(theme:com.elementeracoast.app.ui.theme.CoastThemePreset,geometry:String){
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_theme_geometry","attempt="+theme.name+";geometry="+geometry+";display="+device.displayWidth+"x"+device.displayHeight)})
                 selectTheme(theme)
                 await("打开侧边栏",true).click()
-                await("海岸日报").click()
+                actualTaggedClick("coast_drawer_daily")
+                awaitCondition("theme_daily_destination_"+theme.name,90){stateOf("海岸日报入口列表",freshRoot())?.contains("page=home;phase=ready")==true}
                 enterHome()
                 state("休憩箱页面","theme="+theme.name+";")
                 state("休憩箱画面 living","actors=1")
@@ -1655,7 +1657,7 @@ class RestHomeWardrobeDeviceTest {
             try{
                 // Every preset is actually selected through the Coast theme UI.
                 // R76 already proved these exact three portrait geometries.
-                for(theme in if(remainingOnly)themes.filterNot{it.name in setOf("CoastDefault","DeepBlueGold","BlushMyri")} else themes.toList())check(theme,"portrait720x1280")
+                for(theme in if(remainingOnly)themes.filter{it.name in setOf("PurpleDreamTide","CreamPaper","Tundra","Automatic","Orbit")} else themes.toList())check(theme,"portrait720x1280")
                 device.executeShellCommand("wm size 640x1280")
                 awaitCondition("actual_narrow"){device.displayWidth==640&&device.displayHeight==1280}
                 check(com.elementeracoast.app.ui.theme.CoastThemePreset.CoastDefault,"narrow640x1280")

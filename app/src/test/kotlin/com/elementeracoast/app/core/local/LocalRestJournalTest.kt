@@ -383,6 +383,76 @@ class LocalRestJournalTest{
         assertNull(com.elementeracoast.app.feature.daily.FurnitureSourceRoute.open("excerpt",null,"study",false))
         assertEquals(otherTreasure,com.elementeracoast.app.feature.daily.FurnitureSourceRoute.open("vault",otherTreasure,"bedroom",true)!!.targetId)
     }
+    @Test fun modelBehaviorUsesCompletedBranchAndFrozenZip(){
+        val master=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->requireNotNull(javaClass.getResourceAsStream("/rest-home/masters/"+path)).bufferedReader().use{it.readText()}}
+        val contract=com.elementeracoast.app.core.model.RestHomeContract
+        val catalog=master.catalog
+        val shape=contract.Appearance("model-shape","Synthetic wolf","wolf",catalog.version,catalog.bodies.getValue("wolf").palettes.first())
+        val human=contract.Appearance("human-shape","Synthetic cat","cat",catalog.version,catalog.bodies.getValue("cat").palettes.first())
+        val household=contract.initial(catalog,shape,human).copy(humanEnabled=true)
+        val key=com.elementeracoast.app.feature.daily.resthome.RestHomeHouseholds.KEY
+        store.put(key,contract.encode(catalog,household))
+        val j=LocalRestJournal(store,master)
+        j.saveSettings(0,LocalRestJournal.Settings(rest_enabled=true))
+        assertTrue(write(begin("a","behavior-enter"),"entry","""{"kind":"enter","body":"fixture behavior","reason":"rest","emotion":"calm","energy":"low"}""").ok)
+        finish("a","behavior-enter")
+        val cycle=active()!!.getValue("id").jsonPrimitive.content
+        fun session(tid:String)=requireNotNull(LocalToolSession.open(store,"a",tid,RemoteCrossWindowRequest("off"),RemoteDeskSlip(contextBudget=RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=master))
+        fun call(s:LocalToolSession,id:String,args:JsonObject)=s.execute(id,"rest_home_behavior",args.toString())
+        fun read(s:LocalToolSession,id:String):JsonObject{
+            val r=call(s,id,buildJsonObject{put("action","read");put("room","living")});assertTrue(r.output,r.ok)
+            return Json.parseToJsonElement(r.output).jsonObject
+        }
+        fun state()=j.settings("a",model,"living")["model_behavior"] as? JsonObject
+        fun base(v:JsonObject)=buildJsonObject{put("action","use");put("room","living");put("appearance_revision",v.getValue("appearance_revision"));put("base_event_id",v.getValue("base_event_id"))}
+        begin("a","behavior-first",RemoteRestHomeIntent(cycle,"visit"))
+        val s=session("behavior-first")
+        val choices=read(s,"read")
+        assertTrue(choices.getValue("props").jsonArray.contains(JsonPrimitive("book")))
+        val input=JsonObject(base(choices)+mapOf("pose" to JsonPrimitive("sit"),"prop" to JsonPrimitive("book"),"short" to JsonPrimitive("cheer")))
+        val first=call(s,"use",input);assertTrue(first.output,first.ok)
+        assertTrue(Json.parseToJsonElement(first.output).jsonObject.getValue("created").jsonPrimitive.boolean)
+        assertNull(state())
+        val retry=call(session("behavior-first"),"use",input);assertTrue(retry.output,retry.ok)
+        assertFalse(Json.parseToJsonElement(retry.output).jsonObject.getValue("created").jsonPrimitive.boolean)
+        assertFalse(call(session("behavior-first"),"use",JsonObject(input+("short" to JsonPrimitive("sad")))).ok)
+        val updated=read(session("behavior-first"),"read-new")
+        assertFalse(call(session("behavior-first"),"second",JsonObject(base(updated)+("pose" to JsonPrimitive("idle")))).ok)
+        finish("a","behavior-first")
+        assertEquals(JsonPrimitive("sit"),state()!!["pose"]);assertEquals(JsonPrimitive("book"),state()!!["prop"])
+        assertEquals(JsonNull,j.settings("a","other","living")["model_behavior"])
+        assertEquals(JsonNull,j.settings("b",model,"living")["model_behavior"])
+        assertEquals(JsonNull,j.settings("a",model,"study")["model_behavior"])
+        begin("a","behavior-failed")
+        val f=session("behavior-failed");val fbase=base(read(f,"read"))
+        assertFalse(call(f,"invalid",JsonObject(fbase+mapOf("pose" to JsonPrimitive("sleep"),"prop" to JsonPrimitive("book")))).ok)
+        val failed=call(session("behavior-failed"),"use",JsonObject(fbase+mapOf("pose" to JsonPrimitive("idle"),"prop" to JsonPrimitive("none"))))
+        assertTrue(failed.output,failed.ok)
+        val hist=histories.getValue("a")
+        val error=hist.copy(turns=hist.turns.map{if(it.id=="behavior-failed")it.copy(assistant=RemoteAssistantBranches(variantsByUserVariant=mapOf("0" to listOf(RemoteVariant("error","failed",modelId=model,finishReason="error")))))else it})
+        cache.putHistory("a",error);j.observe("a",error)
+        assertEquals(JsonPrimitive("sit"),state()!!["pose"])
+        val dir=java.nio.file.Files.createTempDirectory("behavior-zip").toFile()
+        try{
+            val zip=java.io.File(dir,"behavior.zip")
+            val manifest=ArchiveV2Local.export(store,"com.elementeracoast.app",zip)
+            val stage=ArchiveV2Stage(dir,"behavior-stage")
+            assertEquals(manifest,ArchiveV2ZipReader.stage(zip,stage))
+            val target=MemoryLocalPersistence();val restored=LocalRestJournal(target,master)
+            ArchiveV2Local.restore(manifest,stage,setOf("chat","rest_journal"),"com.elementeracoast.app",target,true)
+            assertEquals(j.archive()!!.getValue("events"),restored.archive()!!.getValue("events"))
+            target.put(key,contract.encode(catalog,household))
+            restored.saveSettings(1,LocalRestJournal.Settings(rest_enabled=true))
+            assertEquals(JsonNull,restored.settings("a",model,"living")["model_behavior"])
+            assertTrue(restored.events("a",cycle,model).getValue("items").jsonArray.all{it.jsonObject["action_frozen"]==JsonPrimitive(true)})
+            val bad=j.archive()!!.let{a->JsonObject(a+("events" to JsonArray(a.getValue("events").jsonArray.mapIndexed{i,e->if(i==0)JsonObject(e.jsonObject+("body" to JsonPrimitive("""{"pose":"invented"}""")))else e})))}
+            assertTrue(runCatching{LocalRestJournal(MemoryLocalPersistence(),master).restoreArchive(bad,true)}.isFailure)
+            System.getenv("COAST_R78_NATIVE_BEHAVIOR_ZIP_OUT")?.let{zip.copyTo(java.io.File(it),overwrite=false)}
+        }finally{dir.deleteRecursively()}
+        val hidden=error.copy(turns=error.turns.map{if(it.id=="behavior-first")it.copy(user=it.user.copy(variants=it.user.variants.map{u->u.copy(hidden=true)}))else it})
+        cache.putHistory("a",hidden)
+        assertNull(state())
+    }
     @Test fun modelAnchorUsesAuthorizedRealInstanceAndFrozenArchive()=kotlinx.coroutines.runBlocking{
         val master=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->requireNotNull(javaClass.getResourceAsStream("/rest-home/masters/"+path)).bufferedReader().use{it.readText()}}
         val catalog=master.catalog

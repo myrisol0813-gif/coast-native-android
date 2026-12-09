@@ -110,7 +110,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     val side=remember(context){SideRoomsRepository.production(context)}
     val scope=rememberCoroutineScope()
     val editing=wardrobe!=null||journal||furnitureEditing
-    var journalState by remember{mutableStateOf<JsonObject?>(null)}
+    var journalState by remember(sourceId,selectedModel,room){mutableStateOf<JsonObject?>(null)}
     var journalFailed by remember{mutableStateOf(false)}
     var journalRetry by remember{mutableIntStateOf(0)}
     var text by remember{mutableStateOf("")}
@@ -119,7 +119,8 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     var currentLogs by remember{mutableStateOf<List<JsonObject>>(emptyList())}
     var lastCycleId by remember{mutableStateOf<String?>(null)}
     var logFailed by remember{mutableStateOf(false)}
-    var submitted by remember{mutableStateOf<Pair<String,Set<String>>?>(null)}
+    var submitted by remember(sourceId,selectedModel,room,foreground,editing){mutableStateOf<Pair<String,Set<String>>?>(null)}
+    var freshBehaviorTurn by remember(sourceId,selectedModel,room,foreground,editing){mutableStateOf<String?>(null)}
     var reload by remember{mutableIntStateOf(0)}
     var retryHousehold by remember{mutableIntStateOf(0)}
     var session by remember{mutableStateOf<HomeSession?>(null)}
@@ -165,12 +166,12 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         if(failure!=null)RestHomeObservation.record(pageId,"none","LOAD_ERROR","phase=household category="+failure.reason.name)
         else RestHomeObservation.record(pageId,"none","HOUSEHOLD_DONE","elapsedMs="+householdMs)
     }
-    LaunchedEffect(foreground,reload,editing,busy,journalRetry){
+    LaunchedEffect(foreground,reload,editing,busy,journalRetry,sourceId,selectedModel,room){
         if(!foreground||editing||busy)return@LaunchedEffect
         // A failed online read must never leave the previous cycle actionable.
         // Clearing this page snapshot does not change the authoritative journal.
         journalState=null;journalFailed=false
-        try{val x=journalRepo.state();require(x["ok"]?.jsonPrimitive?.booleanOrNull==true);journalState=x}
+        try{val x=journalRepo.state(sourceId,selectedModel,room);require(x["ok"]?.jsonPrimitive?.booleanOrNull==true);journalState=x}
         catch(e:CancellationException){throw e}catch(e:Exception){journalState=null;currentLogs=emptyList();journalFailed=true}
     }
     val cycle=journalState?.get("active_cycle") as? JsonObject
@@ -185,7 +186,10 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         if(cycleId!=null)lastCycleId=cycleId
         logFailed=false
         try{val response=journalRepo.notes("all","",null,5,target);currentLogs=(response["cycle_logs"] as? JsonArray)?.map{it.jsonObject}.orEmpty()
-            submitted?.let{(sent,old)->if(currentLogs.any{row->row["conversation_id"]?.jsonPrimitive?.contentOrNull==sourceId&&row["turn_id"]?.jsonPrimitive?.contentOrNull !in old&&(row["messages"] as? JsonArray)?.any{m->m.jsonObject["role"]?.jsonPrimitive?.content=="user"&&m.jsonObject["content"]?.jsonPrimitive?.content==sent.trim()}==true}){if(text==sent)text="";submitted=null}}
+            submitted?.let{(sent,old)->
+                val matches=currentLogs.filter{row->row["conversation_id"]?.jsonPrimitive?.contentOrNull==sourceId&&row["turn_id"]?.jsonPrimitive?.contentOrNull !in old&&(row["messages"] as? JsonArray)?.any{m->m.jsonObject["role"]?.jsonPrimitive?.content=="user"&&m.jsonObject["content"]?.jsonPrimitive?.content==sent.trim()}==true}
+                if(matches.size==1){val row=matches.single();if(row["model"]?.jsonPrimitive?.contentOrNull==selectedModel)freshBehaviorTurn=row["turn_id"]?.jsonPrimitive?.contentOrNull;if(text==sent)text="";submitted=null}
+            }
         }
         catch(e:CancellationException){throw e}catch(e:Exception){currentLogs=emptyList();logFailed=true}
     }
@@ -296,6 +300,36 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         }catch(e:CancellationException){throw e}
         catch(_:Exception){heldFlower=null;flowerReceipt=null;flowerIssue="花已记录；持物画面未能绘制。"}
     }
+    val modelLayer=current?.layers?.singleOrNull{it.plan.actor?.role=="model"}
+    val modelActor=modelLayer?.plan?.actor
+    val behavior=(journalState?.get("model_behavior") as? JsonObject)?.takeIf{v->
+        enabled&&v["conversation_id"]?.jsonPrimitive?.contentOrNull==sourceId&&v["model"]?.jsonPrimitive?.contentOrNull==selectedModel&&v["cycle_id"]?.jsonPrimitive?.contentOrNull==cycleId&&v["room"]?.jsonPrimitive?.contentOrNull==room&&v["appearance_id"]?.jsonPrimitive?.contentOrNull==modelActor?.appearance?.id&&v["appearance_revision"]?.jsonPrimitive?.intOrNull==visibleHousehold?.revision
+    }
+    var modelBehaviorBitmap by remember(current,behavior,foreground,editing){mutableStateOf<android.graphics.Bitmap?>(null)}
+    var modelBehaviorPose by remember(current,behavior,foreground,editing){mutableStateOf<String?>(null)}
+    var modelBehaviorProp by remember(current,behavior,foreground,editing){mutableStateOf<String?>(null)}
+    var behaviorIssue by remember(current,behavior,foreground,editing){mutableStateOf(false)}
+    // Short presentation is consumed only from a freshly completed, matching
+    // room send. Reopening, switching rooms or recovering archives starts at
+    // the confirmed persistent state, never at the short action.
+    LaunchedEffect(current,active,behavior,foreground,editing,freshBehaviorTurn){
+        if(active==null||modelLayer==null||modelActor==null||behavior==null||!foreground||editing)return@LaunchedEffect
+        val pose=behavior["pose"]?.jsonPrimitive?.contentOrNull?:modelActor.pose
+        val prop=behavior["prop"]?.jsonPrimitive?.contentOrNull
+        val short=behavior["short"]?.jsonPrimitive?.contentOrNull
+        try{
+            val base=modelLayer.bitmap
+            val persistent=active.cache.preview(modelActor.appearance,pose,base.width,base.height,prop)
+            modelBehaviorBitmap=persistent;modelBehaviorPose=pose;modelBehaviorProp=prop
+            if(short!=null&&freshBehaviorTurn!=null&&freshBehaviorTurn==behavior["source_turn_id"]?.jsonPrimitive?.contentOrNull){
+                val transient=active.cache.preview(modelActor.appearance,short,base.width,base.height,prop)
+                modelBehaviorBitmap=transient;modelBehaviorPose=short
+                delay(3000)
+                modelBehaviorBitmap=persistent;modelBehaviorPose=pose
+                freshBehaviorTurn=null
+            }
+        }catch(e:CancellationException){throw e}catch(_:Exception){behaviorIssue=true;freshBehaviorTurn=null}
+    }
     var roomViewport by remember{mutableStateOf<Rect?>(null)}
     var composerRelocation by remember{mutableStateOf("not_composed")}
     // Observe IME at the page boundary, before the content's imePadding.
@@ -384,7 +418,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                         ";primitiveUs="+current.timings.primitive/1000+";serializeUs="+current.timings.serialize/1000+
                         ";jniUs="+current.timings.jni/1000+";decodeUs="+current.timings.decode/1000+
                         ";nativeParseUs="+current.timings.parse/1000+";nativeRasterUs="+current.timings.raster/1000+
-                        ";nativeEncodeUs="+current.timings.encode/1000+";heldFlower="+(if(heldFlower!=null)"flower" else "none")+
+                        ";nativeEncodeUs="+current.timings.encode/1000+";heldFlower="+(if(heldFlower!=null)"flower" else "none")+";behaviorPose="+(modelBehaviorPose?:"none")+";behaviorProp="+(modelBehaviorProp?:"none")+
                         current.layers.mapNotNull{layer->layer.plan.actor?.let{actor->";"+actor.role+"="+layer.plan.instanceId+"/"+actor.anchorId}}.joinToString("")
                 }){
                     val sx=size.width/current.plan.width;val sy=size.height/current.plan.height
@@ -397,7 +431,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                                 ((p.x+p.width)*sx).toFloat(),((p.y+p.height)*sy).toFloat())
                             val save=native.save()
                             if(p.mirror)native.scale(-1f,1f,rect.centerX(),rect.centerY())
-                            native.drawBitmap(if(layer===humanLayer)heldFlower?:layer.bitmap else layer.bitmap,null,rect,paint)
+                            native.drawBitmap(if(layer===humanLayer)heldFlower?:layer.bitmap else if(layer===modelLayer)modelBehaviorBitmap?:layer.bitmap else layer.bitmap,null,rect,paint)
                             native.restoreToCount(save)
                         }
                     }
@@ -456,6 +490,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             }catch(e:CancellationException){throw e}catch(e:Exception){associationError="关联资料未确认；家具引用保留。"}
         }}){Text("打开 "+RestFurniture.associations.getValue(k))}};TextButton(onClick={association=null;associationError=null}){Text("取消")}}}}
         humanAnchor?.let{choice->if(current?.layers?.any{it.plan.actor?.role=="human"&&it.plan.instanceId==choice.first&&it.plan.actor?.anchorId==choice.second}==true)Text("我的形象已使用所选锚点（本地动作）",style=MaterialTheme.typography.labelSmall)}
+        if(behaviorIssue)Text("模型动作已记录；画面绘制未确认。",style=MaterialTheme.typography.labelSmall)
         if(modelAnchor!=null&&current?.layers?.any{it.plan.actor?.role=="model"&&it.plan.instanceId==modelAnchor.first&&it.plan.actor?.anchorId==modelAnchor.second}==true)Text("模型已使用锚点 · "+modelAnchor.second,style=MaterialTheme.typography.labelSmall)
         else if(selectedRoom!=null&&selectedRoom!=room)Text("模型在 "+(rooms.find{it.first==selectedRoom}?.second?:selectedRoom),style=MaterialTheme.typography.labelSmall)
         associationError?.let{Text(it,style=MaterialTheme.typography.labelSmall)}

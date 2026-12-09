@@ -189,7 +189,7 @@ internal object OfflineV2HtmlArchive {
                                 append("</article>")
                             }
                             append("</section><section><h2>互动与礼物</h2>")
-                            for(e in data.getValue("events").jsonArray.map{it.jsonObject})append("<article><small>"+esc(time(e.s("created_at")))+" · "+esc(e.s("actor"))+" · "+esc(e.s("kind"))+"</small><p>"+esc(e.s("value"))+" "+esc(e.s("body"))+"</p><small>"+esc(if(e.s("actor")=="model")"模型表情" else if(e["delivered_at"]==JsonNull)"待传递" else "已传递")+"</small></article>")
+                            for(e in data.getValue("events").jsonArray.map{it.jsonObject})append("<article><small>"+esc(time(e.s("created_at")))+" · "+esc(e.s("actor"))+" · "+esc(e.s("kind"))+"</small><p>"+esc(e.s("value"))+" "+esc(e.s("body"))+"</p><small>"+esc(if(e.s("actor")=="model")when(e.s("kind")){"behavior"->"模型动作记录，不重放";"anchor"->"模型家具动作";else->"模型表情"} else if(e["delivered_at"]==JsonNull)"待传递" else "已传递")+"</small></article>")
                             append("</section>")
                         }
                         item.kind=="vault_treasures"->buildString {
