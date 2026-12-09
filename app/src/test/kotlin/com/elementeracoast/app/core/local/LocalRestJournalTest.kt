@@ -226,10 +226,26 @@ class LocalRestJournalTest{
         assertTrue(write(grant,"large-seed","""{"kind":"ordinary","body":"seed"}""").ok)
         finish("a","large-seed")
         val portable=requireNotNull(journal.archive());val seed=portable.getValue("notes").jsonArray.first().jsonObject
-        val notes=JsonArray((0 until 260).map{i->JsonObject(seed+mapOf("seq" to JsonPrimitive(i+1),"id" to JsonPrimitive("large-note-"+i),"turn_id" to JsonPrimitive("large-turn-"+i),"call_id" to JsonPrimitive("large-call-"+i),"body" to JsonPrimitive("x".repeat(7900)),"cutoff" to JsonPrimitive(0)))})
-        val large=JsonObject(portable+mapOf("notes" to notes,"cycles" to JsonArray(emptyList()),"events" to JsonArray(emptyList()),"turns" to JsonArray(emptyList()),"active_cycle_id" to JsonNull))
+        // Synthetic historical seed rows, plus the real tool-created original.
+        val originalNotes=portable.getValue("notes").jsonArray
+        val offset=originalNotes.last().jsonObject.getValue("seq").jsonPrimitive.long
+        val notes=JsonArray(originalNotes+(0 until 260).map{i->JsonObject(seed+mapOf("seq" to JsonPrimitive(offset+i+1),"id" to JsonPrimitive("large-note-"+i),"turn_id" to JsonPrimitive("large-turn-"+i),"call_id" to JsonPrimitive("large-call-"+i),"body" to JsonPrimitive("x".repeat(7900)),"cutoff" to JsonPrimitive(0)))})
+        val large=JsonObject(portable+("notes" to notes))
         assertTrue(large.toString().encodeToByteArray().size>1800000)
-        val source=MemoryLocalPersistence();LocalRestJournal(source).restoreArchive(large,true)
+        val source=MemoryLocalPersistence()
+        val sourceCache=RemoteCacheStore(source,strictReads=true)
+        sourceCache.putConversations(cache.conversations().filter{it.id=="a"})
+        sourceCache.putHistory("a",requireNotNull(cache.history("a")))
+        val sourceJournal=LocalRestJournal(source)
+        sourceJournal.restoreArchive(large,true)
+        sourceJournal.saveSettings(1,LocalRestJournal.Settings(rest_enabled=true,excerpt_enabled=true,rest_history=true,excerpt_history=true,excerpt_min=1))
+        val evidence=seed.getValue("id").jsonPrimitive.content
+        val permission=requireNotNull(sourceJournal.prepare("a","large-seed",model,true,true))
+        val sourcePortrait=LocalPortraitStore(source)
+        val candidate=sourcePortrait.submitSelf("synthetic native journal evidence","rewrite","fixture","a","large-seed",model,1,"candidate",LocalPortraitStore.grant(null),evidenceNoteIds=sourceJournal.validateEvidence(listOf(evidence),permission))
+        assertEquals("pending",candidate.status)
+        sourcePortrait.confirm("self_portrait",candidate.id,RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
+        sourceJournal.addEvent(buildJsonObject{put("id","native-cross-pending");put("conversation_id","a");put("cycle_id",JsonNull);put("model",model);put("kind","gift");put("value","wafer");put("body","synthetic native pending");put("room","outside")})
         val dir=java.nio.file.Files.createTempDirectory("journal-shards").toFile()
         try{
             val file=java.io.File(dir,"archive.zip");val app="com.elementeracoast.app"
@@ -247,6 +263,20 @@ class LocalRestJournalTest{
             ArchiveV2Local.restore(m,stage,selection,app,dest,true)
             assertEquals(notes,LocalRestJournal(dest).archive()!!.getValue("notes"))
             assertEquals(0,ArchiveV2Local.restore(m,stage,selection,app,dest,true).counts.getValue("rest_journal").ready)
+            val full=MemoryLocalPersistence()
+            val all=setOf("chat","rest_journal","self_portrait")
+            ArchiveV2Local.restore(m,stage,all,app,full,false)
+            assertNull(LocalRestJournal(full).archive())
+            ArchiveV2Local.restore(m,stage,all,app,full,true)
+            val frozen=LocalRestJournal(full).events("a",null,model).getValue("items").jsonArray.single().jsonObject
+            assertEquals(JsonPrimitive(true),frozen["delivery_frozen"])
+            assertEquals(JsonNull,frozen["delivered_at"])
+            val revision=LocalPortraitStore(full).read("self_portrait")!!.revisions.single()
+            assertEquals(listOf(evidence),revision.getValue("evidence_note_ids").jsonArray.map{it.jsonPrimitive.content})
+            val exact=LocalRestJournal(full).notes(buildJsonObject{put("note_id",evidence)}).getValue("items").jsonArray.single().jsonObject
+            assertEquals("seed",exact.getValue("body").jsonPrimitive.content)
+            assertEquals("u-large-seed",exact.getValue("source_target").jsonObject.getValue("message_id").jsonPrimitive.content)
+            System.getenv("COAST_R48_NATIVE_ZIP_OUT")?.let{file.copyTo(java.io.File(it),overwrite=false)}
         }finally{dir.deleteRecursively()}
     }
     @Test fun furnitureSourceExactIdUsesRealLocalTransportAndReturnsToOriginalRoom()=kotlinx.coroutines.runBlocking{

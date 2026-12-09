@@ -31,7 +31,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          trap 'rm -f "$RUNNER_TEMP/rest-journal.log"' EXIT
+          export COAST_R48_NATIVE_ZIP_OUT="$RUNNER_TEMP/r48-native-synthetic.zip"
+          trap 'rm -f "$RUNNER_TEMP/rest-journal.log" "$COAST_R48_NATIVE_ZIP_OUT"' EXIT
           if ! gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain --stacktrace \
             --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest' \
             --tests 'com.elementeracoast.app.core.local.LocalToolSessionTest' \
@@ -90,4 +91,14 @@ jobs:
                   assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
           assert seen=={"ExcerptModesTest":3,"LocalToolSessionTest":9,"LocalRestJournalTest":9,"DesktopPetModeTest":4,"RestHomeOnlineReadTest":6}, seen
           print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=9 desktop=4 online=6")
+          PY
+          python3 - <<'PY'
+          import pathlib, os, hashlib, gzip, base64
+          raw=pathlib.Path(os.environ["COAST_R48_NATIVE_ZIP_OUT"]).read_bytes()
+          assert len(raw)>1800000 and raw[:4]==b"PK\\x03\\x04"
+          encoded=base64.b64encode(gzip.compress(raw,compresslevel=9,mtime=0)).decode()
+          chunks=[encoded[i:i+1000] for i in range(0,len(encoded),1000)]
+          print("R48_EXPORT_META native-large",len(raw),hashlib.sha256(raw).hexdigest(),len(chunks))
+          for i,chunk in enumerate(chunks):print("R48_EXPORT_CHUNK native-large",i,chunk)
+          print("R48_NATIVE_REAL_EXPORT_OK")
           PY
