@@ -15,7 +15,8 @@ for method in actualWardrobeSaveReopenCancel actualIndependentReopenCancel actua
   log="$RUNNER_TEMP/wardrobe-device.log"
   rc=0
   adb shell am instrument -w -r -e class "com.elementeracoast.app.feature.daily.resthome.RestHomeWardrobeDeviceTest#$method" com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$log" 2>&1 || rc=$?
-  grep -E '^INSTRUMENTATION_STATUS: coast_checkpoint=R5[45]_NATIVE_[A-Z_]+_OK$' "$log" || true
+  grep -E '^INSTRUMENTATION_STATUS: coast_checkpoint=R5[456]_NATIVE_[A-Z_]+_OK$' "$log" || true
+  grep -E '^INSTRUMENTATION_STATUS: coast_scroll=' "$log" | head -n 40 || true
   grep -E '^INSTRUMENTATION_STATUS: coast_ui_tree=' "$log" | cut -c1-8100 | head -n 6 || true
   if [[ "$rc" = 0 ]] && grep -Fq 'OK (1 test)' "$log" && ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$log"; then
     echo REST_HOME_DEVICE_CASE_OK "$method"

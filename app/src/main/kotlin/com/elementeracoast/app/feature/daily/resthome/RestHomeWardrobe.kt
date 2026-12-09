@@ -103,7 +103,7 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 Box(Modifier.weight(1f)){
-                    WardrobeChoice("共享形象库",doc.appearances.map{it.id to it.name},selected,!saving,::select)
+                    WardrobeChoice("共享形象库",doc.appearances.map{it.id to it.name},selected,!saving,onSelect=::select)
                 }
                 // Binding is a single stable role operation, not an item
                 // hidden behind the narrow options viewport.
@@ -180,7 +180,7 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                     }
                     "palette"->{
                         item(key="palette-preset"){
-                            WardrobeChoice("预设配色",body.palettes.map{it to (labels[it]?:it)},a.palette,!saving){p->update(a.copy(palette=p,colors=emptyMap()));colorSlot=null}
+                            WardrobeChoice("预设配色",body.palettes.map{it to (labels[it]?:it)},a.palette,!saving,tag="rest_wardrobe_palette_preset"){p->update(a.copy(palette=p,colors=emptyMap()));colorSlot=null}
                         }
                         if(body.variants.isNotEmpty())item(key="palette-variant"){WardrobeChoice("花纹",body.variants.map{it to (labels[it]?:it)},a.variant.orEmpty(),!saving){update(a.copy(variant=it))}}
                         val slots=def.getValue("slots").jsonObject
@@ -197,7 +197,7 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                         item(key="palette-reset"){TextButton(enabled=!saving&&a.colors.isNotEmpty(),onClick={update(a.copy(colors=emptyMap()))}){Text("恢复预设颜色")}}
                     }
                     else->{
-                        item(key="accessory-glasses"){WardrobeChoice("眼镜",listOf("none","round","square","sun","mono").map{it to labels.getValue(it)},a.glasses,!saving){update(a.copy(glasses=it))}}
+                        item(key="accessory-glasses"){WardrobeChoice("眼镜",listOf("none","round","square","sun","mono").map{it to labels.getValue(it)},a.glasses,!saving,tag="rest_wardrobe_glasses"){update(a.copy(glasses=it))}}
                         if(body.neck)item(key="accessory-neck"){WardrobeChoice("颈饰",listOf("none","tie","bow","scarf").map{it to labels.getValue(it)},a.neck,!saving){update(a.copy(neck=it))}}
                         item(key="accessory-colors"){
                         WardrobeColorRow("眼镜颜色",a.glassesColor,colorSlot=="glasses",!saving,{colorSlot=if(colorSlot=="glasses")null else "glasses"}){update(a.copy(glassesColor=it))}
@@ -263,10 +263,10 @@ private fun WardrobePreview(cache:RestHomeRenderCache,a:Home.Appearance,pose:Str
 }
 
 @Composable
-private fun WardrobeChoice(title:String,options:List<Pair<String,String>>,selected:String,enabled:Boolean,onSelect:(String)->Unit){
+private fun WardrobeChoice(title:String,options:List<Pair<String,String>>,selected:String,enabled:Boolean,tag:String?=null,onSelect:(String)->Unit){
     var expanded by remember{mutableStateOf(false)}
     Box{
-        OutlinedButton(modifier=Modifier.fillMaxWidth(),enabled=enabled,onClick={expanded=true}){
+        OutlinedButton(modifier=Modifier.fillMaxWidth().then(if(tag==null)Modifier else Modifier.testTag(tag)),enabled=enabled,onClick={expanded=true}){
             Text(title+"："+(options.firstOrNull{it.first==selected}?.second?:selected))
         }
         DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){

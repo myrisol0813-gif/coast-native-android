@@ -132,39 +132,74 @@ class RestHomeWardrobeDeviceTest {
             }
             diagnostic("missing_tag_"+tag);error("control_missing: "+tag)
         }
-        // Use the real Compose lazy collection's accessibility scroll-to-index
-        // action, when exposed. Click the actual visible node afterwards.
-        // If not exposed, bounded forward/back accessibility scrolling must
-        // produce a new measured range; never spin on an unchanged viewport.
+        // Drive the production lazy collection via its advertised Android
+        // accessibility actions. A successful action is not evidence of a
+        // scroll until the actual composed visible range has changed.
         fun listControl(listTag:String,desc:String,index:Int,selector:androidx.test.uiautomator.BySelector,label:String):UiObject2{
             fun visible():UiObject2?{
                 val area=device.findObjects(By.res(listTag)).singleOrNull()?.visibleBounds?:return null
                 return device.findObjects(selector).singleOrNull{val r=it.visibleBounds;r.width()>0&&r.height()>0&&area.contains(r.centerX(),r.centerY())}
             }
-            visible()?.let{return it}
-            val node=findNode(listTag)
-            val action=android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_TO_POSITION.id
-            if(node?.actionList?.any{it.id==action}==true){
-                val args=android.os.Bundle().apply{
-                    putInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_ROW_INT,index)
-                    putInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_COLUMN_INT,0)
+            fun field(s:String,name:String)=s.substringAfter(";$name=","").substringBefore(';').toIntOrNull()
+            fun range():String{
+                val state=stateOf(desc,inst.uiAutomation.rootInActiveWindow).orEmpty()
+                return listOf("first","offset","last","total").joinToString(":"){field(state,it)?.toString()?:"?"}
+            }
+            fun awaitProgress(before:String):Boolean{
+                val end=SystemClock.elapsedRealtime()+5_000
+                while(SystemClock.elapsedRealtime()<end){
+                    if(visible()!=null||range()!=before)return true
+                    SystemClock.sleep(50)
                 }
-                node.performAction(action,args)
-                device.waitForIdle();SystemClock.sleep(350)
+                return false
+            }
+            fun perform(id:Int,args:android.os.Bundle?=null):Boolean{
+                val node=findNode(listTag)?:return false
+                return node.actionList.any{it.id==id}&&node.performAction(id,args)
+            }
+            fun report(before:String,after:String,action:Int,accepted:Boolean){
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_scroll","list="+listTag+" action="+action+" accepted="+accepted+" before="+before+" after="+after)})
+            }
+            visible()?.let{return it}
+            val seek=android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_TO_POSITION.id
+            val seekBefore=range()
+            val args=android.os.Bundle().apply{
+                putInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_ROW_INT,index)
+                putInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_COLUMN_INT,0)
+            }
+            if(findNode(listTag)?.actionList?.any{it.id==seek}==true){
+                val accepted=perform(seek,args)
+                if(accepted)awaitProgress(seekBefore)
+                report(seekBefore,range(),seek,accepted)
                 visible()?.let{return it}
             }
-            fun field(s:String?,name:String)=s?.substringAfter(";$name=","")?.substringBefore(';')?.toIntOrNull()
             val seen=mutableSetOf<String>()
-            repeat(10){
+            // Each accepted step must actually advance the visible range.
+            // The guard is tied to collection size, not an arbitrary swipe count.
+            val total=field(stateOf(desc,inst.uiAutomation.rootInActiveWindow).orEmpty(),"total")?:error("missing list range")
+            repeat(total+1){
                 visible()?.let{return it}
-                val before=stateOf(desc,inst.uiAutomation.rootInActiveWindow).orEmpty()
-                if(!seen.add(before))return@repeat
-                val list=device.findObjects(By.res(listTag)).singleOrNull()?:run{diagnostic("list_absent");error("control_missing: "+listTag)}
-                val direction=if(index<(field(before,"first")?:0))androidx.test.uiautomator.Direction.UP else androidx.test.uiautomator.Direction.DOWN
-                list.scroll(direction,.65f);device.waitForIdle();SystemClock.sleep(300)
-                visible()?.let{return it}
-                val after=stateOf(desc,inst.uiAutomation.rootInActiveWindow).orEmpty()
-                if(before==after){diagnostic("unchanged_range_"+listTag);error("control_missing: "+label+" state="+after)}
+                val state=stateOf(desc,inst.uiAutomation.rootInActiveWindow).orEmpty()
+                val before=range()
+                if(!seen.add(before)){diagnostic("repeated_range_"+listTag);error("control_missing: "+label+" state="+state)}
+                val backwards=index<(field(state,"first")?:0)
+                val directional=if(backwards)android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
+                    else android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
+                val standard=if(backwards)android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                    else android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                var progressed=false
+                for(action in listOf(standard,directional)){
+                    if(findNode(listTag)?.actionList?.any{it.id==action}!=true)continue
+                    val accepted=perform(action)
+                    progressed=accepted&&awaitProgress(before)
+                    report(before,range(),action,accepted)
+                    visible()?.let{return it}
+                    if(progressed)break
+                }
+                if(!progressed){
+                    diagnostic("semantic_range_stalled_"+listTag)
+                    error("control_missing: "+label+" state="+stateOf(desc,inst.uiAutomation.rootInActiveWindow))
+                }
             }
             diagnostic("target_absent_"+listTag);error("control_missing: "+label+" state="+stateOf(desc,inst.uiAutomation.rootInActiveWindow))
         }
@@ -194,14 +229,20 @@ class RestHomeWardrobeDeviceTest {
             diagnostic("after_copy_before_fixed_bind")
             tagged("rest_wardrobe_bind").click()
             state("衣帽间选项","selected=bound;role=model;count=3")
+            checkpoint("R56_NATIVE_WARDROBE_BIND_CLICK_OK")
+            state("衣帽间预览","palette=default")
             await("配色").click()
-            option("预设配色：原色",4)
+            state("衣帽间选项","panel=palette;selected=bound")
+            option("预设配色：原色",4,"rest_wardrobe_palette_preset")
             await("金色").click()
             state("衣帽间预览","palette=gold")
+            checkpoint("R56_NATIVE_WARDROBE_PALETTE_CLICK_OK")
             await("配饰").click()
-            option("眼镜：无",4)
+            state("衣帽间选项","panel=accessory;selected=bound")
+            option("眼镜：无",4,"rest_wardrobe_glasses")
             await("圆框").click()
             state("衣帽间预览","glasses=round")
+            checkpoint("R56_NATIVE_WARDROBE_ACCESSORY_CLICK_OK")
             await("保存形象库").click()
             state("休憩箱状态","household=saved")
             state("休憩箱画面 living","actors=0")
@@ -225,6 +266,8 @@ class RestHomeWardrobeDeviceTest {
             await("动物形象").click()
             state("衣帽间预览","palette=gold")
             state("衣帽间预览","glasses=round")
+            state("衣帽间选项","selected=bound;role=model;count=3")
+            assertEquals(saved,runBlocking{store.read()})
             option("新建",1,"rest_wardrobe_new")
             await("取消试装").click()
             state("休憩箱状态","household=saved")
@@ -372,9 +415,12 @@ class RestHomeWardrobeDeviceTest {
             // No candidates in this confirmed fixture; revision history is
             // the fourth actual lazy collection item. All clicks are visible UI.
             listControl("portrait_list","自我画像内容",3,By.res("portrait_history").clickable(true),"修改记录").click()
+            checkpoint("R56_NATIVE_PORTRAIT_HISTORY_CLICK_OK")
             listControl("portrait_list","自我画像内容",3,By.res("portrait_revision_2").clickable(true),"revision 2").click()
+            checkpoint("R56_NATIVE_PORTRAIT_REVISION_CLICK_OK")
             listControl("portrait_list","自我画像内容",3,By.res("portrait_evidence_2_1").clickable(true),"札记证据 1").click()
             await("R50 exact source note")
+            checkpoint("R56_NATIVE_PORTRAIT_EVIDENCE_OPEN_OK")
             await("回到原消息").click()
             await("R50 exact original message")
             assertEquals(history.turns,requireNotNull(existing.history(cid)).turns)
