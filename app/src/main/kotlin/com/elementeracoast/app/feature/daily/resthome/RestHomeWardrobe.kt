@@ -224,8 +224,8 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                     editor.undo();doc=editor.document
                     select(if(doc.appearances.any{it.id==selected})selected else doc.bindings.getValue(role));issue=null
                 }){Text("撤销")}
-                OutlinedButton(enabled=!saving,onClick=::cancel){Text("取消试装")}
-                Button(modifier=Modifier.weight(1f),enabled=!saving&&nameDraft.isNotBlank()&&nameDraft==a.name&&foreground,onClick={
+                OutlinedButton(modifier=Modifier.testTag("rest_wardrobe_cancel"),enabled=!saving,onClick=::cancel){Text("取消试装")}
+                Button(modifier=Modifier.weight(1f).testTag("rest_wardrobe_save"),enabled=!saving&&nameDraft.isNotBlank()&&nameDraft==a.name&&foreground,onClick={
                     saving=true;issue="正在确认保存…"
                     scope.launch{
                         try{val saved=store.save(editor);onSaved(saved)}

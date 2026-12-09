@@ -38,7 +38,7 @@ for method in "${methods[@]}"; do
   log="$RUNNER_TEMP/wardrobe-device.log"
   rc=0
   adb shell am instrument -w -r -e class "com.elementeracoast.app.feature.daily.resthome.RestHomeWardrobeDeviceTest#$method" com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$log" 2>&1 || rc=$?
-  grep -E '^INSTRUMENTATION_STATUS: coast_checkpoint=R(5[456789]|60|64|66|67|68|69|70|71|72|74)_NATIVE_[A-Z_]+_OK$' "$log" || true
+  grep -E '^INSTRUMENTATION_STATUS: coast_checkpoint=R(5[456789]|60|64|66|67|68|69|70|71|72|74|75|76)_NATIVE_[A-Z_]+_OK$' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_blocker=R58_NATIVE_[A-Z_]+' "$log" | head -n 40 || true
   grep -E '^INSTRUMENTATION_STATUS: coast_(scroll|navigation)=' "$log" | head -n 40 || true
   grep -E '^INSTRUMENTATION_STATUS: coast_(extra_raster|matrix|creature_matrix|theme_geometry)=' "$log" || true

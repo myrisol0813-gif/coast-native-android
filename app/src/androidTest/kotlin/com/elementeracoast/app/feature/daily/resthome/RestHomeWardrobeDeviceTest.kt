@@ -1508,10 +1508,21 @@ class RestHomeWardrobeDeviceTest {
                     val list=requireNotNull(findNode("rest_wardrobe_options",freshRoot()))
                     assertTrue(list.isVisibleToUser&&list.isScrollable)
                 }
-                val cancel=await("取消试装")
-                assertTrue(cancel.isEnabled&&cancel.isClickable&&safe.contains(cancel.visibleBounds))
-                assertTrue(safe.contains(await("保存形象库").visibleBounds))
-                cancel.click()
+                // Inspect the actual tagged Compose Button, not its text child.
+                val tree=freshRoot()
+                val click=android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK
+                for(tag in listOf("rest_wardrobe_cancel","rest_wardrobe_save")){
+                    val node=requireNotNull(findNode(tag,tree)){"missing real footer button "+tag}
+                    val raw=android.graphics.Rect().also(node::getBoundsInScreen)
+                    val visible=device.findObject(By.res(tag))?.visibleBounds
+                    val acts=node.actionList.map{it.id}
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_theme_geometry","footer="+tag+";theme="+theme.name+";safe="+safe.flattenToString()+";raw="+raw.flattenToString()+";visible="+visible?.flattenToString()+";enabled="+node.isEnabled+";clickable="+node.isClickable+";actions="+acts)})
+                    assertTrue("enabled clickable real footer "+tag,node.isEnabled&&node.isClickable&&node.isVisibleToUser&&click in acts)
+                    assertTrue("whole footer in safe area "+tag,visible!=null&&!raw.isEmpty&&safe.contains(raw)&&raw==visible)
+                    assertFalse("footer must not overlap options "+tag,android.graphics.Rect.intersects(raw,listBounds))
+                    assertFalse("footer must not overlap preview "+tag,android.graphics.Rect.intersects(raw,preview))
+                }
+                actualTaggedClick("rest_wardrobe_cancel")
                 state("休憩箱页面","theme="+theme.name+";")
                 assertEquals(saved,runBlocking{store.read()})
                 inst.sendStatus(2,android.os.Bundle().apply{putString("coast_theme_geometry","theme="+theme.name+";geometry="+geometry+";safe="+safe.flattenToString()+";canvas="+canvas.flattenToString()+";preview="+preview.flattenToString()+";options="+listBounds.flattenToString())})
@@ -1534,7 +1545,7 @@ class RestHomeWardrobeDeviceTest {
             }
             assertEquals(saved,runBlocking{store.read()})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
-            checkpoint("R75_NATIVE_THEME_GEOMETRY_OK")
+            checkpoint("R76_NATIVE_THEME_GEOMETRY_OK")
         }
     }
 
@@ -1546,16 +1557,13 @@ class RestHomeWardrobeDeviceTest {
             assertEquals(listOf("idle","cling","cheer","sad","sit","sleep"),actions)
             assertEquals(16,art.bodies.size)
             var rendered=0
-            fun raster(a:RestHomeContract.Appearance,pose:String,prop:String?=null,layer:RestHomeArtwork.PaintLayer?=null):String{
-                val b=art.bodies.getValue(a.bodyId)
-                val view=b.getValue("viewBox").jsonPrimitive.content.trim().split(Regex("\\s+")).map(String::toDouble)
-                val w=view[2].roundToInt();val h=view[3].roundToInt()
-                val bitmap=NativeRaster.draw(if(layer!=null)art.paint(layer)else art.paintAppearance(a,pose,prop),"whole",w,h)
+            fun rawRaster(svg:String,w:Int,h:Int,label:String):String{
+                val bitmap=NativeRaster.draw(svg,"whole",w,h)
                 try{
                     assertEquals(w,bitmap.width);assertEquals(h,bitmap.height)
                     val pixels=IntArray(w*h);bitmap.getPixels(pixels,0,w,0,0,w,h)
-                    assertTrue("nonempty authored raster "+a.bodyId+"/"+pose,pixels.count{(it ushr 24)>16}>pixels.size/50)
-                    assertTrue("not opaque blank "+a.bodyId+"/"+pose,pixels.any{(it ushr 24)==0})
+                    assertTrue("nonempty authored raster "+label,pixels.count{(it ushr 24)>16}>pixels.size/50)
+                    assertTrue("not opaque blank "+label,pixels.any{(it ushr 24)==0})
                     val md=java.security.MessageDigest.getInstance("SHA-256")
                     val bytes=java.nio.ByteBuffer.allocate(pixels.size*4)
                     bytes.asIntBuffer().put(pixels);md.update(bytes.array())
@@ -1563,11 +1571,72 @@ class RestHomeWardrobeDeviceTest {
                     return md.digest().joinToString(""){"%02x".format(it)}
                 }finally{bitmap.recycle()}
             }
+            fun raster(a:RestHomeContract.Appearance,pose:String,prop:String?=null,layer:RestHomeArtwork.PaintLayer?=null):String{
+                val b=art.bodies.getValue(a.bodyId)
+                val view=b.getValue("viewBox").jsonPrimitive.content.trim().split(Regex("\\s+")).map(String::toDouble)
+                return rawRaster(if(layer!=null)art.paint(layer)else art.paintAppearance(a,pose,prop),view[2].roundToInt(),view[3].roundToInt(),a.bodyId+"/"+pose)
+            }
+            // Independent original workshop mount; the product painter is not
+            // called to construct the reference. Pin the approved Git blobs.
+            val approved=mapOf("creatures/lion.svg" to "1c6b64a73d9d9b7d67fe8007262b5d0cfbff9dad","creatures/index.json" to "d454617a6d316e33217a698278b8749d6af4a191","creatures/appearance.json" to "b3c77822c9b6422427fade761fb56017a579074b","accessories/index.json" to "e8a677f926fb2504899b304cfa1c6268cd30f898")
+            for((path,sha) in approved){
+                val bytes=art.source(path).encodeToByteArray()
+                val md=java.security.MessageDigest.getInstance("SHA-1")
+                md.update(("blob "+bytes.size+"\u0000").encodeToByteArray());md.update(bytes)
+                assertEquals("approved workshop "+path,sha,md.digest().joinToString(""){"%02x".format(it)})
+            }
+            val lion=art.namedAppearance("lion","r76-lion","Synthetic lion")
+            val config=art.bodies.getValue("lion").getValue("config").jsonObject
+            val definition=art.definitions.getValue("lion").jsonObject
+            fun parseSvg(raw:String)=javax.xml.parsers.DocumentBuilderFactory.newInstance().apply{isNamespaceAware=true;isExpandEntityReferences=false}.newDocumentBuilder().parse(raw.byteInputStream())
+            fun serialize(doc:org.w3c.dom.Document)=java.io.StringWriter().also{javax.xml.transform.TransformerFactory.newInstance().newTransformer().transform(javax.xml.transform.dom.DOMSource(doc),javax.xml.transform.stream.StreamResult(it))}.toString()
+            fun byId(doc:org.w3c.dom.Document,id:String):org.w3c.dom.Element{
+                val all=doc.getElementsByTagName("*")
+                return (0 until all.length).map{all.item(it) as org.w3c.dom.Element}.single{it.getAttribute("id")==id}
+            }
+            fun originalLion(pose:String,bow:Boolean,hideMane:Boolean=false):String{
+                val doc=parseSvg(art.source("creatures/lion.svg"))
+                val ns="http://www.w3.org/2000/svg"
+                val scene=byId(doc,"scene");val head=byId(doc,config.getValue("head").jsonPrimitive.content)
+                val pet=byId(doc,config.getValue("pet").jsonPrimitive.content)
+                val palette=definition.getValue("defaultPalette").jsonPrimitive.content
+                scene.setAttribute("class","$pose $palette")
+                scene.setAttribute("style",scene.getAttribute("style").trimEnd(';')+";"+definition.getValue("palettes").jsonObject.getValue(palette).jsonObject.entries.joinToString(";"){"--"+it.key+":"+it.value.jsonPrimitive.content})
+                if(bow){
+                    val anchor=config.getValue("neck").jsonArray
+                    val g=doc.createElementNS(ns,"g")
+                    g.setAttribute("fill","#345678")
+                    g.setAttribute("transform","translate("+anchor[0].jsonPrimitive.content+" "+anchor[1].jsonPrimitive.content+") scale("+anchor[3].jsonPrimitive.content+")")
+                    val markup=art.accessories.getValue("neck").jsonObject.getValue("bow").jsonPrimitive.content
+                    val parsed=parseSvg("<svg xmlns=\"$ns\">$markup</svg>").documentElement
+                    for(i in 0 until parsed.childNodes.length)if(parsed.childNodes.item(i) is org.w3c.dom.Element)g.appendChild(doc.importNode(parsed.childNodes.item(i),true))
+                    pet.insertBefore(g,if(head.parentNode===pet)head else head.parentNode)
+                }
+                if(hideMane)byId(doc,"mane").setAttribute("display","none")
+                return rawRaster(serialize(doc),320,270,"approved lion "+pose+"/"+bow+"/"+hideMane)
+            }
+            val originalSad=originalLion("sad",false)
+            val originalSadBow=originalLion("sad",true)
+            assertEquals("original sad bow occluded",originalSad,originalSadBow)
+            assertNotEquals("original idle bow visible",originalLion("idle",false),originalLion("idle",true))
+            assertNotEquals("original bow exposed without mane (test only)",originalLion("sad",false,true),originalLion("sad",true,true))
+            assertEquals(originalSad,raster(lion,"sad"))
+            assertEquals(originalSadBow,raster(lion.copy(neck="bow",neckColor="#345678"),"sad"))
+            val mountDoc=parseSvg(art.paintAppearance(lion.copy(neck="bow",neckColor="#345678"),"sad"))
+            val nodes=mountDoc.getElementsByTagName("*")
+            val mount=(0 until nodes.length).map{nodes.item(it) as org.w3c.dom.Element}.single{it.getAttribute("data-audit-mount")=="neck"}
+            assertEquals("pet",(mount.parentNode as org.w3c.dom.Element).getAttribute("id"))
+            assertEquals("translate(160.0 176.0) scale(0.86)",mount.getAttribute("transform"))
+            assertTrue(mount.nextSibling===byId(mountDoc,"headTilt").parentNode)
+            assertEquals(2,(0 until mount.childNodes.length).count{mount.childNodes.item(it) is org.w3c.dom.Element})
+            checkpoint("R76_NATIVE_APPROVED_LION_OCCLUSION_OK")
             val props=art.propCatalog.getValue("props").jsonArray.map{it.jsonObject.getValue("id").jsonPrimitive.content}
             val mounts=art.propCatalog.getValue("mounts").jsonObject
             assertEquals(5,props.size);assertEquals(art.bodies.keys,mounts.keys)
             var held=0
+            val failures=mutableListOf<String>()
             for((id,body) in art.catalog.bodies){
+                try{
                 val base=art.namedAppearance(id,"r74-base","Synthetic base")
                 val start=rendered
                 val poses=actions.associateWith{raster(base,it)}
@@ -1588,7 +1657,11 @@ class RestHomeWardrobeDeviceTest {
                         assertNotEquals("visible glasses "+id+"/"+pose+"/"+glasses,poses.getValue(pose),raster(base.copy(glasses=glasses,glassesColor="#b53645"),pose))
                     }
                     if(body.neck)for(neck in listOf("tie","bow","scarf")){
-                        assertNotEquals("visible neck "+id+"/"+pose+"/"+neck,poses.getValue(pose),raster(base.copy(neck=neck,neckColor="#345678"),pose))
+                        val painted=raster(base.copy(neck=neck,neckColor="#345678"),pose)
+                        if(id=="lion"&&pose=="sad"&&neck=="bow"){
+                            assertEquals("approved original sad no bow",originalSad,poses.getValue(pose))
+                            assertEquals("approved original sad mounted bow",originalSadBow,painted)
+                        }else assertNotEquals("visible neck "+id+"/"+pose+"/"+neck,poses.getValue(pose),painted)
                     }
                 }
                 if(def["sleepHat"]?.jsonPrimitive?.content=="true")
@@ -1627,7 +1700,17 @@ class RestHomeWardrobeDeviceTest {
                 assertEquals(poses.getValue("idle"),raster(base,"idle"))
                 assertEquals(otherDigest,raster(other,"idle"))
                 inst.sendStatus(2,android.os.Bundle().apply{putString("coast_creature_matrix","id="+id+";renders="+(rendered-start)+";poses="+actions.size+";palettes="+body.palettes.size+";variants="+body.variants.size)})
+                }catch(e:AssertionError){
+                    val failure=id+": "+e.message.orEmpty()
+                    failures.add(failure)
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_creature_matrix","failure="+failure)})
+                }catch(e:Exception){
+                    val failure=id+": "+e.javaClass.simpleName+": "+e.message.orEmpty()
+                    failures.add(failure)
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_creature_matrix","failure="+failure)})
+                }
             }
+            assertTrue("all animal matrix comparisons "+failures,failures.isEmpty())
             assertEquals(15*(5*2+3),held)
             // The current Native rights boundary is a real failure, never a
             // substitute emblem or removal of the saved appearance.
@@ -1636,7 +1719,7 @@ class RestHomeWardrobeDeviceTest {
             assertNull(runBlocking{store.read()})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
             inst.sendStatus(2,android.os.Bundle().apply{putString("coast_creature_matrix","total="+rendered+";held="+held)})
-            checkpoint("R75_NATIVE_CREATURE_RASTER_MATRIX_OK")
+            checkpoint("R76_NATIVE_CREATURE_RASTER_MATRIX_OK")
         }
     }
 

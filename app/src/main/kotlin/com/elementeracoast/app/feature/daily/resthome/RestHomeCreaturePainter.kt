@@ -157,7 +157,7 @@ internal object RestHomeCreaturePainter {
             val g=group(doc,parent,null,mapOf("data-audit-mount" to "prop","transform" to "translate(${xy[0]} ${xy[1]}) scale(${mount.num("scale")}) translate(${-grip[0]} ${-grip[1]})"))
             for(child in (0 until root.childNodes.length).mapNotNull{root.childNodes.item(it) as? Element})g.appendChild(doc.importNode(child,true))
         }
-        if(action=="sit")freezeSittingPose(svg,pet)
+        if(action=="sit")freezeSittingPose(svg,requireNotNull(byId("pet")))
         // All other motion is frozen by NativeRaster; the sitting silhouette
         // retains the representative authored keyframe.
         return StringWriter().also{TransformerFactory.newInstance().newTransformer().transform(DOMSource(doc),StreamResult(it))}.toString()
