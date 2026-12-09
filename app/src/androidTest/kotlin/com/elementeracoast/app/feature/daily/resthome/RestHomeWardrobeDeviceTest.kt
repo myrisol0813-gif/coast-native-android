@@ -67,12 +67,32 @@ class RestHomeWardrobeDeviceTest {
             state("海岸日报入口列表","page=home;phase=ready")
             awaitCondition("daily_laid_out"){stateOf("海岸日报入口列表",inst.uiAutomation.rootInActiveWindow)?.contains(";total=7")==true}
             diagnostic("daily_home_before_entry")
-            val card=listControl("daily_home_list","海岸日报入口列表",5,
+            listControl("daily_home_list","海岸日报入口列表",5,
                 By.res("daily_rest_home_entry").clickable(true).enabled(true),"休憩箱入口")
-            card.click()
+            // After semantic scrolling the card can still be moving under a
+            // touch coordinate. Invoke the real card's advertised click action
+            // on a fresh accessibility node, not a cached screen coordinate.
+            val card=requireNotNull(findNode("daily_rest_home_entry")){"real daily rest-home card disappeared"}
+            val listBounds=requireNotNull(findNode("daily_home_list")).let{
+                android.graphics.Rect().also(it::getBoundsInScreen)
+            }
+            val cardBounds=android.graphics.Rect().also(card::getBoundsInScreen)
+            val click=android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK
+            assertTrue("actual visible enabled daily card",card.isVisibleToUser&&card.isEnabled&&card.isClickable&&
+                cardBounds.width()>0&&cardBounds.height()>0&&listBounds.contains(cardBounds.centerX(),cardBounds.centerY()))
+            assertTrue("daily card advertises click",card.actionList.any{it.id==click})
+            diagnostic("daily_home_actual_click")
+            val accepted=card.performAction(click)
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_navigation","daily_rest_home_entry action="+click+" accepted="+accepted)})
+            assertTrue("real daily card click accepted",accepted)
+            awaitCondition("daily_pet_destination",90){
+                findNode("daily_home_list")==null&&device.hasObject(By.desc("返回海岸日报"))&&
+                    device.hasObject(By.text("客厅"))&&device.hasObject(By.desc("休憩箱场景 living"))
+            }
             await("返回海岸日报",true)
             await("客厅")
             await("休憩箱场景 living",true)
+            diagnostic("daily_pet_destination")
             checkpoint("R60_NATIVE_DAILY_ENTRY_OK")
         }
 

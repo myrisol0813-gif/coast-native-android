@@ -22,7 +22,7 @@ for method in "${methods[@]}"; do
   adb shell am instrument -w -r -e class "com.elementeracoast.app.feature.daily.resthome.RestHomeWardrobeDeviceTest#$method" com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$log" 2>&1 || rc=$?
   grep -E '^INSTRUMENTATION_STATUS: coast_checkpoint=R(5[456789]|60)_NATIVE_[A-Z_]+_OK$' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_blocker=R58_NATIVE_[A-Z_]+' "$log" | head -n 40 || true
-  grep -E '^INSTRUMENTATION_STATUS: coast_scroll=' "$log" | head -n 40 || true
+  grep -E '^INSTRUMENTATION_STATUS: coast_(scroll|navigation)=' "$log" | head -n 40 || true
   grep -E '^INSTRUMENTATION_STATUS: coast_(frame|window)_metrics=' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_ui_tree=' "$log" | cut -c1-8100 | head -n 6 || true
   if [[ "$rc" = 0 ]] && grep -Fq 'OK (1 test)' "$log" && ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$log"; then
@@ -30,6 +30,7 @@ for method in "${methods[@]}"; do
   else
     echo REST_HOME_DEVICE_CASE_FAILED "$method" "exit=$rc"
     grep -E 'control_missing:|state_missing:|wardrobe_option_missing:|rest_home_entry_missing|AssertionError|FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed|^INSTRUMENTATION_STATUS: stack=' "$log" | head -n 20 || true
+    grep -E '^[[:space:]]*at com\.elementeracoast\.app\.feature\.daily\.resthome\.(RestHomeWardrobeDeviceTest|RestHomeWindowFrameSample)' "$log" | head -n 20 || true
     failed=1
   fi
 done

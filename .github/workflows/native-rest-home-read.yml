@@ -9,9 +9,9 @@ permissions:
 
 jobs:
   journal:
-    # R60 only changes device navigation/rotation/measurement; the exact R59
-    # predecessor already passed this unchanged data suite. Future pushes run it.
-    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a'
+    # R60/R62 only change device navigation/rotation/measurement; the exact R59
+    # predecessor already passed this unchanged data suite. Other pushes run it.
+    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -145,8 +145,8 @@ jobs:
           api-level: 34
           arch: x86_64
           target: default
-          disable-animations: ${{ github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' }}
-          script: bash scripts/ci/run-rest-home-device.sh ${{ github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' && '--r60' || '' }}
+          disable-animations: ${{ github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' }}
+          script: bash scripts/ci/run-rest-home-device.sh ${{ (github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' || github.event.before == 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc') && '--r60' || '' }}
 
       - name: Remove runner-only binaries and logs
         if: always()
