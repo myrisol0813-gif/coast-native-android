@@ -10,7 +10,7 @@ adb shell svc data disable
 adb shell wm size 720x1280
 adb shell wm density 320
 failed=0
-methods=(actualWardrobeSaveReopenCancel actualIndependentReopenCancel actualIndependentLiveAnchorThreeRooms actualIndependentFrozenAnchorAndExcerptPreview actualWebBrandedArchiveBoundary actualWebUnbrandedArchiveProductRead actualDesktopPetDragInputLifecycle actualOriginalDensityThreeRoomFrameBaseline actualLandscapeDesktopPetKeyboardAndReturn actualStaticCascadePreservesPixels actualRoomViewResizeNamePersistence actualFurnitureColorAssociationUndoSaveCancel actualRoomComposerImeResizeRestore actualExtraFurnitureRasterCoverage actualJournalFourSwitchMatrix)
+methods=(actualWardrobeSaveReopenCancel actualIndependentReopenCancel actualIndependentLiveAnchorThreeRooms actualIndependentFrozenAnchorAndExcerptPreview actualWebBrandedArchiveBoundary actualWebUnbrandedArchiveProductRead actualDesktopPetDragInputLifecycle actualOriginalDensityThreeRoomFrameBaseline actualLandscapeDesktopPetKeyboardAndReturn actualStaticCascadePreservesPixels actualRoomViewResizeNamePersistence actualFurnitureColorAssociationUndoSaveCancel actualRoomComposerImeResizeRestore actualExtraFurnitureRasterCoverage actualJournalFourSwitchMatrix actualAllCreatureRasterMatrix actualRoomWardrobeThemeGeometry)
 if [[ "${1:-}" == --r60 ]]; then
   methods=(actualIndependentLiveAnchorThreeRooms actualOriginalDensityThreeRoomFrameBaseline actualLandscapeDesktopPetKeyboardAndReturn)
 elif [[ "${1:-}" == --r63 ]]; then
@@ -29,6 +29,8 @@ elif [[ "${1:-}" == --r72 ]]; then
   methods=(actualRoomComposerImeResizeRestore actualJournalFourSwitchMatrix)
 elif [[ "${1:-}" == --r73 ]]; then
   methods=(actualRoomComposerImeResizeRestore)
+elif [[ "${1:-}" == --r74 ]]; then
+  methods=(actualAllCreatureRasterMatrix actualRoomWardrobeThemeGeometry)
 fi
 echo REST_HOME_DEVICE_SELECTED "${methods[*]}"
 for method in "${methods[@]}"; do
@@ -36,10 +38,10 @@ for method in "${methods[@]}"; do
   log="$RUNNER_TEMP/wardrobe-device.log"
   rc=0
   adb shell am instrument -w -r -e class "com.elementeracoast.app.feature.daily.resthome.RestHomeWardrobeDeviceTest#$method" com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$log" 2>&1 || rc=$?
-  grep -E '^INSTRUMENTATION_STATUS: coast_checkpoint=R(5[456789]|60|64|66|67|68|69|70|71|72)_NATIVE_[A-Z_]+_OK$' "$log" || true
+  grep -E '^INSTRUMENTATION_STATUS: coast_checkpoint=R(5[456789]|60|64|66|67|68|69|70|71|72|74)_NATIVE_[A-Z_]+_OK$' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_blocker=R58_NATIVE_[A-Z_]+' "$log" | head -n 40 || true
   grep -E '^INSTRUMENTATION_STATUS: coast_(scroll|navigation)=' "$log" | head -n 40 || true
-  grep -E '^INSTRUMENTATION_STATUS: coast_(extra_raster|matrix)=' "$log" || true
+  grep -E '^INSTRUMENTATION_STATUS: coast_(extra_raster|matrix|creature_matrix|theme_geometry)=' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_((frame|window)_metrics|render_stages|ime_geometry)=' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_ui_tree=' "$log" | cut -c1-8100 | head -n 6 || true
   if [[ "$rc" = 0 ]] && grep -Fq 'OK (1 test)' "$log" && ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$log"; then
@@ -54,7 +56,7 @@ done
 test "$failed" = 0
 echo REST_HOME_SELECTED_DEVICE_CASES_OK "${methods[*]}"
 # Never present the prior branded boundary as a new visual acceptance.
-if [[ "${1:-}" == --r60 || "${1:-}" == --r63 || "${1:-}" == --r64 || "${1:-}" == --r66 || "${1:-}" == --r68 || "${1:-}" == --r70 || "${1:-}" == --r71 || "${1:-}" == --r72 || "${1:-}" == --r73 ]]; then
+if [[ "${1:-}" == --r60 || "${1:-}" == --r63 || "${1:-}" == --r64 || "${1:-}" == --r66 || "${1:-}" == --r68 || "${1:-}" == --r70 || "${1:-}" == --r71 || "${1:-}" == --r72 || "${1:-}" == --r73 || "${1:-}" == --r74 ]]; then
   echo R60_PRIOR_BRANDED_VISUAL_GATE_UNCHANGED_NOT_RUN
 else
   echo R59_NATIVE_BRANDED_RENDER_NOT_ACCEPTED

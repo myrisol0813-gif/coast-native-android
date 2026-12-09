@@ -246,6 +246,7 @@ private fun WardrobePreview(cache:RestHomeRenderCache,a:Home.Appearance,pose:Str
     var ready by remember{mutableStateOf<Pair<Home.Appearance,String>?>(null)}
     var failure by remember{mutableStateOf(false)}
     val key=a to pose
+    val actualTheme=com.elementeracoast.app.ui.theme.LocalCoastAppearance.current.preset.name
     LaunchedEffect(cache,a,pose,size,foreground){
         if(!foreground||size.width<=0||size.height<=0)return@LaunchedEffect
         failure=false
@@ -260,7 +261,7 @@ private fun WardrobePreview(cache:RestHomeRenderCache,a:Home.Appearance,pose:Str
     }
     Box(modifier.onSizeChanged{size=it}.then(if(label.isNotEmpty())Modifier.semantics{
         contentDescription=label
-        stateDescription=when{failure->"error";ready==key->"ready:"+a.bodyId+":"+pose+";palette="+a.palette+";variant="+a.variant.orEmpty()+";glasses="+a.glasses+";neck="+a.neck+";appearance="+a.id+";";else->"loading"}
+        stateDescription=when{failure->"error";ready==key->"ready:"+a.bodyId+":"+pose+";palette="+a.palette+";variant="+a.variant.orEmpty()+";glasses="+a.glasses+";neck="+a.neck+";appearance="+a.id+";theme="+actualTheme+";width="+(frame?.width?:0)+";height="+(frame?.height?:0)+";";else->"loading"}
     }else Modifier),contentAlignment=Alignment.Center){
         if(frame!=null&&!failure&&ready==key)Image(requireNotNull(frame).asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
         if(failure)Text("母版未能绘制",style=MaterialTheme.typography.labelSmall)

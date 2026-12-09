@@ -1408,6 +1408,208 @@ class RestHomeWardrobeDeviceTest {
         }
     }
 
+    @Test fun actualRoomWardrobeThemeGeometry(){
+        with(Fixture()){
+            assertFresh()
+            val saved=seedHousehold()
+            val themes=com.elementeracoast.app.ui.theme.CoastThemePreset.entries
+            fun safeArea():android.graphics.Rect{
+                val activity=requireNotNull(resumedCoastActivity(inst))
+                var safe=android.graphics.Rect()
+                inst.runOnMainSync{
+                    val outer=activity.windowManager.currentWindowMetrics.bounds
+                    val insets=requireNotNull(activity.window.decorView.rootWindowInsets)
+                        .getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                    safe=android.graphics.Rect(outer.left+insets.left,outer.top+insets.top,outer.right-insets.right,outer.bottom-insets.bottom)
+                }
+                assertTrue(safe.width()>0&&safe.height()>0);return safe
+            }
+            fun readBounds(label:String):android.graphics.Rect=await(label,true).visibleBounds
+            fun selectTheme(theme:com.elementeracoast.app.ui.theme.CoastThemePreset){
+                val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+                context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                await("打开侧边栏",true).click()
+                await("外观").click()
+                val target="coast_theme_"+theme.name
+                val list=androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().resourceId("coast_theme_options"))
+                awaitCondition("theme_actual_options"){findNode("coast_theme_options",freshRoot())?.isScrollable==true}
+                if(findNode(target,freshRoot())?.isVisibleToUser!=true){
+                    assertTrue("real theme list scroll "+theme.name,list.scrollIntoView(androidx.test.uiautomator.UiSelector().resourceId(target)))
+                }
+                actualTaggedClick(target)
+                awaitCondition("theme_selected_"+theme.name){findNode(target,freshRoot())?.stateDescription?.toString()=="selected"}
+                assertTrue(device.pressBack())
+                await("打开侧边栏",true)
+            }
+            fun check(theme:com.elementeracoast.app.ui.theme.CoastThemePreset,geometry:String){
+                selectTheme(theme);openHome()
+                state("休憩箱页面","theme="+theme.name+";")
+                state("休憩箱画面 living","actors=1")
+                val safe=safeArea()
+                val root=freshRoot()
+                val page=requireNotNull(findNode("rest_home_page",root))
+                val fields=page.stateDescription?.toString().orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                val width=requireNotNull(fields["canvasWidth"]?.toIntOrNull())
+                assertEquals(width.toString(),fields["frameWidth"])
+                val canvas=readBounds("休憩箱画面 living")
+                val dims=art.catalog.rooms.getValue("living")
+                assertTrue("actual scene inside system safe area",safe.contains(canvas))
+                assertEquals(width,canvas.width())
+                assertTrue("actual unscaled scene ratio",kotlin.math.abs(canvas.height()-width*dims.height/dims.width)<=2.0)
+                for(room in listOf("living","study","bedroom")){
+                    val button=requireNotNull(findNode("rest_home_room_"+room,freshRoot()))
+                    assertTrue(button.isEnabled&&button.isClickable&&button.isVisibleToUser)
+                    assertTrue(safe.contains(android.graphics.Rect().also(button::getBoundsInScreen)))
+                }
+                await("动物形象").click()
+                state("衣帽间预览","ready:wolf:idle")
+                state("衣帽间预览","theme="+theme.name+";")
+                val preview=readBounds("衣帽间预览")
+                val initial=stateOf("衣帽间预览",freshRoot()).orEmpty()
+                assertTrue(initial.contains(";width="+preview.width()+";height="+preview.height()+";"))
+                assertTrue(safe.contains(preview))
+                val options=requireNotNull(findNode("rest_wardrobe_options",freshRoot()))
+                val listBounds=android.graphics.Rect().also(options::getBoundsInScreen)
+                assertTrue("actual options viewport reachable",options.isVisibleToUser&&listBounds.width()>0&&listBounds.height()>0&&safe.contains(listBounds))
+                assertFalse(android.graphics.Rect.intersects(preview,listBounds))
+                for(panel in listOf("配色" to "palette","配饰" to "accessory")){
+                    await(panel.first).click()
+                    state("衣帽间选项","panel="+panel.second+";")
+                    assertEquals(preview,readBounds("衣帽间预览"))
+                    val list=requireNotNull(findNode("rest_wardrobe_options",freshRoot()))
+                    assertTrue(list.isVisibleToUser&&list.isScrollable)
+                }
+                val cancel=await("取消试装")
+                assertTrue(cancel.isEnabled&&cancel.isClickable&&safe.contains(cancel.visibleBounds))
+                assertTrue(safe.contains(await("保存形象库").visibleBounds))
+                cancel.click()
+                state("休憩箱页面","theme="+theme.name+";")
+                assertEquals(saved,runBlocking{store.read()})
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_theme_geometry","theme="+theme.name+";geometry="+geometry+";safe="+safe.flattenToString()+";canvas="+canvas.flattenToString()+";preview="+preview.flattenToString()+";options="+listBounds.flattenToString())})
+            }
+            try{
+                // Every preset is actually selected through the Coast theme UI.
+                for(theme in themes)check(theme,"portrait720x1280")
+                device.executeShellCommand("wm size 640x1280")
+                awaitCondition("actual_narrow"){device.displayWidth==640&&device.displayHeight==1280}
+                check(com.elementeracoast.app.ui.theme.CoastThemePreset.CoastDefault,"narrow640x1280")
+                device.executeShellCommand("wm size 1000x1280")
+                awaitCondition("actual_wide"){device.displayWidth==1000&&device.displayHeight==1280}
+                check(com.elementeracoast.app.ui.theme.CoastThemePreset.CreamPaper,"wide1000x1280")
+                device.executeShellCommand("wm size 720x1280")
+                device.setOrientationLeft()
+                awaitCondition("actual_landscape"){device.displayWidth>device.displayHeight}
+                check(com.elementeracoast.app.ui.theme.CoastThemePreset.AuroraNight,"landscape")
+            }finally{
+                device.setOrientationNatural();device.executeShellCommand("wm size 720x1280");device.unfreezeRotation()
+            }
+            assertEquals(saved,runBlocking{store.read()})
+            assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
+            checkpoint("R74_NATIVE_THEME_GEOMETRY_OK")
+        }
+    }
+
+    @Test fun actualAllCreatureRasterMatrix(){
+        with(Fixture()){
+            assertFresh()
+            val H=RestHomeContract
+            val actions=art.document("creatures/index.json").getValue("actions").jsonArray.map{it.jsonPrimitive.content}
+            assertEquals(listOf("idle","cling","cheer","sad","sit","sleep"),actions)
+            assertEquals(16,art.bodies.size)
+            var rendered=0
+            fun raster(a:RestHomeContract.Appearance,pose:String,prop:String?=null,layer:RestHomeArtwork.PaintLayer?=null):String{
+                val b=art.bodies.getValue(a.bodyId)
+                val view=b.getValue("viewBox").jsonPrimitive.content.trim().split(Regex("\\s+")).map(String::toDouble)
+                val w=view[2].roundToInt();val h=view[3].roundToInt()
+                val bitmap=NativeRaster.draw(if(layer!=null)art.paint(layer)else art.paintAppearance(a,pose,prop),"whole",w,h)
+                try{
+                    assertEquals(w,bitmap.width);assertEquals(h,bitmap.height)
+                    val pixels=IntArray(w*h);bitmap.getPixels(pixels,0,w,0,0,w,h)
+                    assertTrue("nonempty authored raster "+a.bodyId+"/"+pose,pixels.count{(it ushr 24)>16}>pixels.size/50)
+                    assertTrue("not opaque blank "+a.bodyId+"/"+pose,pixels.any{(it ushr 24)==0})
+                    val md=java.security.MessageDigest.getInstance("SHA-256")
+                    val bytes=java.nio.ByteBuffer.allocate(pixels.size*4)
+                    bytes.asIntBuffer().put(pixels);md.update(bytes.array())
+                    rendered++
+                    return md.digest().joinToString(""){"%02x".format(it)}
+                }finally{bitmap.recycle()}
+            }
+            val props=art.propCatalog.getValue("props").jsonArray.map{it.jsonObject.getValue("id").jsonPrimitive.content}
+            val mounts=art.propCatalog.getValue("mounts").jsonObject
+            assertEquals(5,props.size);assertEquals(art.bodies.keys,mounts.keys)
+            var held=0
+            for((id,body) in art.catalog.bodies){
+                val base=art.namedAppearance(id,"r74-base","Synthetic base")
+                val start=rendered
+                val poses=actions.associateWith{raster(base,it)}
+                assertEquals("distinct declared static poses "+id,actions.size,poses.values.toSet().size)
+                for(palette in body.palettes){
+                    val a=base.copy(palette=palette)
+                    val digest=raster(a,"idle")
+                    if(palette!=base.palette)assertNotEquals("visible palette "+id+"/"+palette,poses.getValue("idle"),digest)
+                }
+                for(variant in body.variants)for(pose in actions){
+                    val digest=raster(base.copy(variant=variant),pose)
+                    if(variant!=base.variant)assertNotEquals("visible pattern "+id+"/"+variant+"/"+pose,poses.getValue(pose),digest)
+                }
+                val def=art.definitions.getValue(id).jsonObject
+                for(pose in actions){
+                    for(glasses in listOf("round","square","sun","mono")){
+                        assertNotEquals("visible glasses "+id+"/"+pose+"/"+glasses,poses.getValue(pose),raster(base.copy(glasses=glasses,glassesColor="#b53645"),pose))
+                    }
+                    if(body.neck)for(neck in listOf("tie","bow","scarf")){
+                        assertNotEquals("visible neck "+id+"/"+pose+"/"+neck,poses.getValue(pose),raster(base.copy(neck=neck,neckColor="#345678"),pose))
+                    }
+                }
+                if(def["sleepHat"]?.jsonPrimitive?.content=="true")
+                    assertNotEquals("visible sleep hat "+id,poses.getValue("sleep"),raster(base.copy(hat=false),"sleep"))
+                if(def["horn"]?.jsonPrimitive?.content=="true")
+                    assertNotEquals("visible horns "+id,poses.getValue("idle"),raster(base.copy(horn=false),"idle"))
+                if(id=="lion")assertNotEquals("visible mane streaks",poses.getValue("idle"),raster(base.copy(maneStreaks=false),"idle"))
+                if(id=="snake")assertNotEquals("visible tongue",poses.getValue("idle"),raster(base.copy(tongue=false),"idle"))
+                val capable=mounts.getValue(id) is kotlinx.serialization.json.JsonObject
+                for(prop in props){
+                    for(pose in listOf("idle","cheer","sleep")){
+                        val pixels=raster(base,pose,prop)
+                        if(capable&&pose!="sleep"){
+                            assertNotEquals("visible approved prop "+id+"/"+pose+"/"+prop,poses.getValue(pose),pixels);held++
+                        }else assertEquals("unsupported/sleep hides prop "+id+"/"+pose+"/"+prop,poses.getValue(pose),pixels)
+                    }
+                }
+                if(capable)for(pose in listOf("cling","sad","sit")){
+                    assertNotEquals("visible prop "+id+"/"+pose,poses.getValue(pose),raster(base,pose,props.first()));held++
+                }
+                // Same body, different appearance IDs and independent colors.
+                val other=base.copy(id="r74-other",name="Synthetic other",glasses="sun",glassesColor="#1d8b61")
+                val otherDigest=raster(other,"idle")
+                assertNotEquals(poses.getValue("idle"),otherDigest)
+                val pair=H.initial(art.catalog,base,other).copy(humanEnabled=true)
+                val plan=art.plan("living",pair)
+                val actors=plan.layers.filter{it.actor!=null}.associateBy{it.actor!!.role}
+                assertEquals(setOf("model","human"),actors.keys)
+                assertEquals(base,actors.getValue("model").actor!!.appearance)
+                assertEquals(other,actors.getValue("human").actor!!.appearance)
+                assertNotEquals(actors.getValue("model").instanceId,actors.getValue("human").instanceId)
+                for(layer in actors.values){
+                    val actor=requireNotNull(layer.actor)
+                    assertEquals(raster(actor.appearance,actor.pose),raster(actor.appearance,actor.pose,layer=layer))
+                }
+                assertEquals(poses.getValue("idle"),raster(base,"idle"))
+                assertEquals(otherDigest,raster(other,"idle"))
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_creature_matrix","id="+id+";renders="+(rendered-start)+";poses="+actions.size+";palettes="+body.palettes.size+";variants="+body.variants.size)})
+            }
+            assertEquals(15*(5*2+3),held)
+            // The current Native rights boundary is a real failure, never a
+            // substitute emblem or removal of the saved appearance.
+            val brand=art.namedAppearance("wolf","r74-brand","Synthetic brand").copy(badge="gpt")
+            assertTrue(runCatching{art.paintAppearance(brand,"idle")}.exceptionOrNull() is RestHomeBadgeUnavailable)
+            assertNull(runBlocking{store.read()})
+            assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
+            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_creature_matrix","total="+rendered+";held="+held)})
+            checkpoint("R74_NATIVE_CREATURE_RASTER_MATRIX_OK")
+        }
+    }
+
     @Test fun actualStaticCascadePreservesPixels(){
         // Independent explicit drawing, not a second invocation of the
         // same CSS cascade. Check specificity, equal-weight source order,

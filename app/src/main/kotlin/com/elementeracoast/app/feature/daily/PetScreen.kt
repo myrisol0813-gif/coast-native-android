@@ -279,7 +279,8 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()){
       val viewportHeight=maxHeight
       val viewportWidth=maxWidth
-      val pageState="room="+room+";size="+sceneSize.key+";canvasWidth="+width+
+      val actualTheme=com.elementeracoast.app.ui.theme.LocalCoastAppearance.current.preset.name
+      val pageState="room="+room+";theme="+actualTheme+";size="+sceneSize.key+";canvasWidth="+width+
           ";frameWidth="+(if(current!=null)width else 0)+
           ";scroll="+roomScroll.value+";max="+roomScroll.maxValue+";moving="+roomScroll.isScrollInProgress+
           ";relocation="+composerRelocation

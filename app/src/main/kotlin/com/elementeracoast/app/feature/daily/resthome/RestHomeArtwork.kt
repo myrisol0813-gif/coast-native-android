@@ -45,6 +45,7 @@ internal class RestHomeArtwork(context:Context){
     val bodies=document("creatures/index.json").getValue("bodies").jsonArray.map{it.jsonObject}.associateBy{it.str("id")}
     val definitions=document("creatures/appearance.json").getValue("bodies").jsonObject
     val accessories=document("accessories/index.json")
+    val propCatalog by lazy{document("props/mounts.json")}
     private val rooms=catalog.rooms.keys.associateWith{document("rooms/$it.json")}
     private val furniture=(rooms.values+listOf(document("extras/afternoon.json"),document("extras/stationery.json"))).flatMap{it.getValue("assets").jsonArray.map{a->a.jsonObject}}.associateBy{it.str("id")}
     data class PaintLayer(val id:String,val part:String,val path:String,val x:Double,val y:Double,val width:Double,val height:Double,
@@ -76,10 +77,12 @@ internal class RestHomeArtwork(context:Context){
         return RestHomeContract.validate(catalog,RestHomeContract.Appearance(id,name,bodyId,catalog.version,
             def.str("defaultPalette"),def["defaultVariant"]?.jsonPrimitive?.contentOrNull))
     }
-    fun paintAppearance(a:RestHomeContract.Appearance,pose:String):String{
+    fun paintAppearance(a:RestHomeContract.Appearance,pose:String,propId:String?=null):String{
         val body=bodies.getValue(a.bodyId)
+        val prop=propId?.let{id->propCatalog.getValue("props").jsonArray.map{it.jsonObject}.single{it.str("id")==id}}
+        val mount=if(prop==null)null else propCatalog.getValue("mounts").jsonObject.getValue(a.bodyId) as? JsonObject
         return RestHomeCreaturePainter.paint(source(body.str("file")),body,definitions.getValue(a.bodyId).jsonObject,accessories,
-            RestHomeContract.validate(catalog,a),pose)
+            RestHomeContract.validate(catalog,a),pose,prop,mount,prop?.let{source(it.str("file"))})
     }
 }
 internal fun JsonObject.str(key:String)=getValue(key).jsonPrimitive.content

@@ -45,7 +45,7 @@ internal object RestHomeCreaturePainter {
     private fun shade(value:String,target:String)="#"+listOf(1,3,5).joinToString(""){i->
         (value.substring(i,i+2).toInt(16)+target.substring(i,i+2).toInt(16)-"#555269".substring(i,i+2).toInt(16)).coerceIn(0,255).toString(16).padStart(2,'0')
     }
-    fun paint(raw:String,body:JsonObject,def:JsonObject,accessories:JsonObject,a:RestHomeContract.Appearance,action:String):String{
+    fun paint(raw:String,body:JsonObject,def:JsonObject,accessories:JsonObject,a:RestHomeContract.Appearance,action:String,prop:JsonObject?=null,mount:JsonObject?=null,propSource:String?=null):String{
         require(body.str("id")==a.bodyId&&action in setOf("idle","cling","cheer","sad","sit","sleep"))
         if(a.badge!="none")throw RestHomeBadgeUnavailable()
         val doc=parse(raw);val svg=doc.documentElement;require(svg.localName=="svg"&&svg.namespaceURI==NS)
@@ -116,6 +116,23 @@ internal object RestHomeCreaturePainter {
             if(kind=="snake"&&a.neck=="scarf"&&action!="sleep"){
                 val clipped=group(doc,parent,before,mapOf("clip-path" to "url(#bodyClip)"));markup(doc,group(doc,clipped,null,attrs),neckMarkup)
             }else markup(doc,group(doc,parent,before,attrs),neckMarkup)
+        }
+        if(prop!=null&&mount!=null&&action!="sleep"){
+            val grip=prop.getValue("grip").jsonArray.map{it.jsonPrimitive.double}
+            val parent:Element
+            val xy:List<Double>
+            if(mount.str("kind")=="tail"){parent=requireNotNull(byId("giftAnchor"));xy=listOf(0.0,0.0)}
+            else if(action=="cheer"){parent=requireNotNull(byId("pawR"));xy=mount.getValue("raised").jsonArray.map{it.jsonPrimitive.double}}
+            else{parent=requireNotNull(byId("hands"));xy=mount.getValue("normal").jsonArray.map{it.jsonPrimitive.double}}
+            val sourceDoc=parse(requireNotNull(propSource));val root=sourceDoc.documentElement
+            require(root.localName=="svg"&&root.namespaceURI==NS)
+            require(elements(root).all{it.localName in setOf("svg","g","path","rect","circle","ellipse","line","polygon","polyline")})
+            for(el in elements(root))for(i in 0 until el.attributes.length){
+                val attr=el.attributes.item(i)
+                require(!attr.nodeName.startsWith("on",true)&&attr.localName !in setOf("href","src"))
+            }
+            val g=group(doc,parent,null,mapOf("data-audit-mount" to "prop","transform" to "translate(${xy[0]} ${xy[1]}) scale(${mount.num("scale")}) translate(${-grip[0]} ${-grip[1]})"))
+            for(child in (0 until root.childNodes.length).mapNotNull{root.childNodes.item(it) as? Element})g.appendChild(doc.importNode(child,true))
         }
         // All motion is frozen by NativeRaster; this is the authored pose at phase zero.
         return StringWriter().also{TransformerFactory.newInstance().newTransformer().transform(DOMSource(doc),StreamResult(it))}.toString()

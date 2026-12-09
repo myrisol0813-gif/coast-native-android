@@ -39,6 +39,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -87,6 +91,7 @@ internal fun ProfileScreen(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun AppearanceScreen(state: WolfState, store: WolfStore, onSnackbar: (String) -> Unit,
     onTheme: (CoastThemePreset) -> Unit = { store.setTheme(it) },
@@ -132,7 +137,7 @@ internal fun AppearanceScreen(state: WolfState, store: WolfStore, onSnackbar: (S
         }
         Spacer(Modifier.height(10.dp))
         androidx.compose.runtime.key(section) {
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(1f).testTag("coast_theme_options").semantics{testTagsAsResourceId=true}, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (section == 0) item {
             ThemePalettePanel(state.appearance.theme, onTheme, snowLetterVisuals, onSnowLetterVisualsChange)
         }
