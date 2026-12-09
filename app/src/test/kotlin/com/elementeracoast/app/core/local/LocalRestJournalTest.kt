@@ -220,7 +220,7 @@ class LocalRestJournalTest{
         }finally{dir.deleteRecursively()}
 
     }
-    @Test fun largeJournalZipGroupRestoresWholeAndRejectsMissingShard(){
+    @Test fun largeJournalZipGroupRestoresWholeAndRejectsMissingShard()=kotlinx.coroutines.runBlocking{
         journal.saveSettings(0,LocalRestJournal.Settings(excerpt_enabled=true,excerpt_min=1))
         begin("a","large-prior");finish("a","large-prior")
         val grant=begin("a","large-seed")
@@ -247,10 +247,20 @@ class LocalRestJournalTest{
         assertEquals("pending",candidate.status)
         sourcePortrait.confirm("self_portrait",candidate.id,RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
         sourceJournal.addEvent(buildJsonObject{put("id","native-cross-pending");put("conversation_id","a");put("cycle_id",JsonNull);put("model",model);put("kind","gift");put("value","wafer");put("body","synthetic native pending");put("room","outside")})
+        // Save actual portable animal shapes through the wardrobe repository,
+        // independent of model identity, journal grants and source history.
+        val loaded=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->requireNotNull(javaClass.getResourceAsStream("/rest-home/masters/"+path)).bufferedReader().use{it.readText()}}
+        val catalog=loaded.catalog
+        val home=com.elementeracoast.app.core.model.RestHomeContract
+        val modelShape=com.elementeracoast.app.core.model.RestHomeContract.Appearance("r51-model-shape","Synthetic penguin","penguin",catalog.version,"blue","rockhopper",neck="scarf")
+        val humanShape=com.elementeracoast.app.core.model.RestHomeContract.Appearance("r51-human-shape","Synthetic cat","cat",catalog.version,catalog.bodies.getValue("cat").palettes.first())
+        val sourceWardrobe=com.elementeracoast.app.feature.daily.resthome.RestHomeHouseholds(catalog,source,null)
+        val savedShape=sourceWardrobe.saveLocal(0,home.initial(catalog,modelShape,humanShape).copy(humanEnabled=true))
+        assertEquals(savedShape,sourceWardrobe.read())
         val dir=java.nio.file.Files.createTempDirectory("journal-shards").toFile()
         try{
             val file=java.io.File(dir,"archive.zip");val app="com.elementeracoast.app"
-            val m=ArchiveV2Local.export(source,app,file);val root=m.records.single{it.id==ArchiveV2Journal.ID&&it.module=="rest_journal"}
+            val m=ArchiveV2Local.export(source,app,file,restCatalog=catalog);val root=m.records.single{it.id==ArchiveV2Journal.ID&&it.module=="rest_journal"}
             assertTrue(root.dependencies.size>1);assertTrue(m.objects.all{it.size<=1800000})
             val stage=ArchiveV2Stage(dir,"large-stage");assertEquals(m,ArchiveV2ZipReader.stage(file,stage))
             val selection=setOf("rest_journal");val dest=MemoryLocalPersistence()
@@ -265,10 +275,15 @@ class LocalRestJournalTest{
             assertEquals(notes,LocalRestJournal(dest).archive()!!.getValue("notes"))
             assertEquals(0,ArchiveV2Local.restore(m,stage,selection,app,dest,true).counts.getValue("rest_journal").ready)
             val full=MemoryLocalPersistence()
-            val all=setOf("chat","rest_journal","self_portrait")
-            ArchiveV2Local.restore(m,stage,all,app,full,false)
-            assertNull(LocalRestJournal(full).archive())
-            ArchiveV2Local.restore(m,stage,all,app,full,true)
+            val all=setOf("chat","rest_journal","self_portrait","appearance")
+            ArchiveV2Local.restore(m,stage,all,app,full,false,restCatalog=catalog)
+            val restoredWardrobe=com.elementeracoast.app.feature.daily.resthome.RestHomeHouseholds(catalog,full,null)
+            assertNull(restoredWardrobe.read());assertNull(LocalRestJournal(full).archive())
+            ArchiveV2Local.restore(m,stage,all,app,full,true,restCatalog=catalog)
+            assertEquals(savedShape,restoredWardrobe.read())
+            val changed=restoredWardrobe.saveLocal(savedShape.revision,savedShape.copy(humanEnabled=false))
+            assertTrue(runCatching{ArchiveV2Local.restore(m,stage,setOf("appearance"),app,full,true,restCatalog=catalog)}.isFailure)
+            assertEquals(changed,restoredWardrobe.read())
             val frozen=LocalRestJournal(full).events("a",null,model).getValue("items").jsonArray.single().jsonObject
             assertEquals(JsonPrimitive(true),frozen["delivery_frozen"])
             assertEquals(JsonNull,frozen["delivered_at"])
