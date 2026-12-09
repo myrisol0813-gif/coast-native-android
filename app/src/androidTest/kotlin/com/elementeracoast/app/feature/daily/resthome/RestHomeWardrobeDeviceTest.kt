@@ -758,6 +758,25 @@ class RestHomeWardrobeDeviceTest {
             assertTrue("scene aspect preserved",kotlin.math.abs(after.height()-after.width()*dims.height/dims.width)<=2.0)
             assertEquals("small",prefs.getString("scene_size",null))
             checkpoint("R66_NATIVE_ROOM_RESIZE_OK")
+            fun snap(down:Boolean,expected:String){
+                val b=await(divider,true).visibleBounds
+                assertTrue(b.width()>0&&b.height()>0)
+                val end=b.centerY()+if(down)160 else -160
+                assertTrue("real divider gesture "+expected,end in 0 until device.displayHeight)
+                assertTrue(device.swipe(b.centerX(),b.centerY(),b.centerX(),end,30))
+                state(divider,"size="+expected)
+                assertEquals(expected,prefs.getString("scene_size",null))
+                state(scene,"actors=0")
+            }
+            snap(true,"default")
+            snap(true,"large")
+            snap(false,"default")
+            snap(false,"small")
+            awaitCondition("small_density_restored",90){
+                val b=device.findObject(By.desc(scene))?.visibleBounds
+                b!=null&&b.width()==after.width()&&stateOf(scene,inst.uiAutomation.rootInActiveWindow)?.contains(";canvasWidth="+b.width()+";")==true
+            }
+            checkpoint("R67_NATIVE_ROOM_ALL_SNAPS_OK")
             await("命名").click()
             awaitCondition("room_name_field"){device.hasObject(By.res("rest_home_room_name"))}
             device.findObject(By.res("rest_home_room_name")).text="Synthetic draft"
@@ -790,12 +809,11 @@ class RestHomeWardrobeDeviceTest {
         with(Fixture()){
             assertFresh()
             val repo=RestFurnitureRepository.production(context,art.catalog)
-            val contract=com.elementeracoast.app.core.model.RestFurniture
             val room="living"
             val item=RestHomeContract.Instance("r66-furniture","extra-laptop",art.catalog.version,180.0,240.0,.5)
             // Actual persistent baseline, with an approved master that has
             // an explicitly declared color slot. All edits below are real UI.
-            val baseline=runBlocking{repo.save(0,contract.Layout(room,1,art.loaded.layouts.getValue(room)+item))}
+            val baseline=runBlocking{repo.save(0,com.elementeracoast.app.core.model.RestFurniture.Layout(room,1,art.loaded.layouts.getValue(room)+item))}
             assertEquals(1,baseline.revision)
             openHome()
             state("休憩箱场景 living",";furniture=ready")
