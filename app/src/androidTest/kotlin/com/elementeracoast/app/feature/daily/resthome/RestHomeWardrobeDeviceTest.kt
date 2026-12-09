@@ -140,5 +140,47 @@ class RestHomeWardrobeDeviceTest {
         state("休憩箱状态","household=saved")
         assertEquals(saved,runBlocking{store.read()})
         assertEquals(saved,RestHomeContract.decode(art.catalog,fresh.get(RestHomeHouseholds.KEY)))
+
+        // Continue on this same fresh synthetic workspace. Enable the human
+        // role through the real wardrobe, then use the normal authorized
+        // tool session to create an actual model event (no network/provider).
+        await("动物形象").click()
+        await("显示我").click()
+        await("保存形象库").click()
+        state("休憩箱状态","household=saved")
+        val persistence=NativeWorkspace.persistence(context)
+        val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
+        val cid="r50-synthetic-source";val model="local:fixture/model"
+        assertTrue(cache.conversations().none{it.id==cid})
+        cache.putConversations(cache.conversations()+com.elementeracoast.app.core.remote.RemoteConversation(cid,"R50 Synthetic source"))
+        val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
+        val entry=com.elementeracoast.app.core.remote.RemoteTurn("r50-entry",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r50-user-entry","R50 exact original message"),com.elementeracoast.app.core.remote.RemoteVariant("r50-user-other","R50 alternate message"))))
+        val base=com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid,contextSettings=cfg,turns=listOf(entry))
+        cache.putHistory(cid,base)
+        val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
+        assertNull(journal.archive())
+        journal.saveSettings(0,com.elementeracoast.app.core.local.LocalRestJournal.Settings(rest_enabled=true))
+        fun session(tid:String)=requireNotNull(com.elementeracoast.app.core.local.LocalToolSession.open(persistence,cid,tid,com.elementeracoast.app.core.remote.RemoteCrossWindowRequest("off"),com.elementeracoast.app.core.remote.RemoteDeskSlip(contextBudget=com.elementeracoast.app.core.remote.RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=art.loaded))
+        val entered=session(entry.id).execute("r50-enter","rest_home_write_note","""{"kind":"enter","body":"R50 exact source note","reason":"fixture","emotion":"calm","energy":"low"}""")
+        assertTrue(entered.output,entered.ok)
+        val turn=com.elementeracoast.app.core.remote.RemoteTurn("r50-action",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r50-action-user","R50 fixture action"))))
+        val history=base.copy(turns=listOf(entry.copy(user=entry.user.copy(active=1)),turn))
+        cache.putHistory(cid,history)
+        val action=session(turn.id).execute("r50-anchor","rest_home_anchor","""{"action":"use","room":"bedroom","layout_revision":0,"instance_id":"bedroom:bedroom-bed","anchor_id":"sleep-right"}""")
+        assertTrue(action.output,action.ok)
+        openHome()
+        state("休憩箱画面 living","actors=1")
+        await("卧室").click()
+        state("休憩箱画面 bedroom","actors=2")
+        state("休憩箱画面 bedroom","model=bedroom:bedroom-bed/sleep-right")
+        state("休憩箱画面 bedroom","human=bedroom:bedroom-bed/sleep-left")
+        await("札记与设置").click()
+        await("R50 exact source note")
+        await("回到原消息").click()
+        await("R50 exact original message")
+        // Preview must not change canonical active variant or create a reply.
+        val canonical=requireNotNull(cache.history(cid))
+        assertEquals("r50-user-other",canonical.turns.first{it.id==entry.id}.user.variants[canonical.turns.first{it.id==entry.id}.user.active].id)
+        assertEquals(history.turns,canonical.turns)
     }
 }

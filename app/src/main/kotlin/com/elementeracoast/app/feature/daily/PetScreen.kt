@@ -36,7 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 
 private data class HomeSession(val art:RestHomeArtwork,val cache:RestHomeRenderCache,val catalogMs:Long)
 private data class WardrobeSession(val art:RestHomeArtwork,val store:RestHomeHouseholds,val editor:RestHomeEditor)
-private data class HomeFrame(val frame:RestHomeRenderCache.Frame,val household:RestHomeContract.Household?,val modelPresent:Boolean)
+private data class HomeFrame(val frame:RestHomeRenderCache.Frame,val household:RestHomeContract.Household?,val modelPresent:Boolean,val modelAnchor:Pair<String,String>?,val humanAnchor:Pair<String,String>?,val furnitureRevision:Int?)
 
 @Composable
 internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},sourceId:String="",sourceTitle:String="",onSend:(String,String,String,String)->Unit={_,_,_,_->},busy:Boolean=false,selectedModel:String="",onFurnitureOpen:(String,String?)->Unit={_,_->},initialRoom:String="living",onRoomChanged:(String)->Unit={}) {
@@ -168,7 +168,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             val rendered=active.cache.render(requestRoom,visibleHousehold,width,modelPresent=modelPresent,layout=furniture?.layout?.instances,humanAnchor=humanAnchor,modelAnchor=modelAnchor){stage,index->
                 RestHomeObservation.record(pageId,requestRoom,stage,"index="+index)
             }
-            frame=HomeFrame(rendered,visibleHousehold,modelPresent)
+            frame=HomeFrame(rendered,visibleHousehold,modelPresent,modelAnchor,humanAnchor,furniture?.revision)
             RestHomeObservation.record(pageId,requestRoom,"FRAME_READY","catalogMs="+active.catalogMs+";householdMs="+householdMs+";"+rendered.metrics())
         }catch(e:CancellationException){RestHomeObservation.record(pageId,requestRoom,"RENDER_CANCELLED");throw e}
         catch(e:Exception){renderCategory=RestHomeObservation.category(e)
@@ -209,7 +209,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             }){Text("动物形象")}
         }
         val dimensions=active?.art?.catalog?.rooms?.get(room)
-        val current=frame?.takeIf{it.frame.plan.room==room&&it.household==visibleHousehold&&it.modelPresent==modelPresent}?.frame
+        val current=frame?.takeIf{it.frame.plan.room==room&&it.household==visibleHousehold&&it.modelPresent==modelPresent&&it.modelAnchor==modelAnchor&&it.humanAnchor==humanAnchor&&it.furnitureRevision==furniture?.revision}?.frame
         val artworkMessage=if(artError!=null)"本地原画母版读取失败；未修改形象资料。" else renderError
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(if(dimensions!=null)(dimensions.width/dimensions.height).toFloat() else 400f/380f)
             .onSizeChanged{width=it.width;RestHomeObservation.record(pageId,room,"CANVAS_SIZE","width="+it.width+" height="+it.height)}.clipToBounds(),contentAlignment=Alignment.Center){
@@ -222,7 +222,8 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 }}.semantics{
                     contentDescription="休憩箱画面 "+room
                     stateDescription="layers="+current.layers.size+";actors="+current.layers.count{it.plan.actor!=null}+
-                        ";hits="+current.hits+";misses="+current.misses+";elapsedMs="+current.elapsedMs
+                        ";hits="+current.hits+";misses="+current.misses+";elapsedMs="+current.elapsedMs+
+                        current.layers.mapNotNull{layer->layer.plan.actor?.let{actor->";"+actor.role+"="+layer.plan.instanceId+"/"+actor.anchorId}}.joinToString("")
                 }){
                     val sx=size.width/current.plan.width;val sy=size.height/current.plan.height
                     drawRect(Color.White)
