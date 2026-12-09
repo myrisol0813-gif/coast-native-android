@@ -220,7 +220,8 @@ class LocalRestJournalTest{
 
     }
     @Test fun largeJournalZipGroupRestoresWholeAndRejectsMissingShard(){
-        journal.saveSettings(0,LocalRestJournal.Settings(excerpt_enabled=true))
+        journal.saveSettings(0,LocalRestJournal.Settings(excerpt_enabled=true,excerpt_min=1))
+        begin("a","large-prior");finish("a","large-prior")
         val grant=begin("a","large-seed")
         assertTrue(write(grant,"large-seed","""{"kind":"ordinary","body":"seed"}""").ok)
         finish("a","large-seed")
@@ -247,5 +248,40 @@ class LocalRestJournalTest{
             assertEquals(notes,LocalRestJournal(dest).archive()!!.getValue("notes"))
             assertEquals(0,ArchiveV2Local.restore(m,stage,selection,app,dest,true).counts.getValue("rest_journal").ready)
         }finally{dir.deleteRecursively()}
+    }
+    @Test fun furnitureSourceExactIdUsesRealLocalTransportAndReturnsToOriginalRoom()=kotlinx.coroutines.runBlocking{
+        val loaded=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->requireNotNull(javaClass.getResourceAsStream("/rest-home/masters/"+path)).bufferedReader().use{it.readText()}}
+        val records=LocalSideRecords(store)
+        fun makeBook(title:String)=records.importBook(buildJsonObject{put("title",title);put("format","txt");putJsonArray("chapters"){add(buildJsonObject{put("title","One");put("body","fixture content")})}}).getValue("id").jsonPrimitive.content
+        val book=makeBook("First book");val otherBook=makeBook("Second book")
+        begin("a","source-a");finish("a","source-a");begin("b","source-b");finish("b","source-b")
+        fun save(cid:String,tid:String)=records.saveTreasure(buildJsonObject{put("kind","text");put("conversation_id",cid);put("source_id","u-"+tid);put("notes","fixture saved")}).getValue("id").jsonPrimitive.content
+        val treasure=save("a","source-a");val otherTreasure=save("b","source-b")
+        val transport=LocalCoastTransport(store)
+        val http=okhttp3.OkHttpClient.Builder().dns(object:okhttp3.Dns{override fun lookup(hostname:String):List<java.net.InetAddress> = throw AssertionError("unexpected network")}).addInterceptor(transport).build()
+        val side=com.elementeracoast.app.feature.daily.SideRoomsRepository(com.elementeracoast.app.core.network.CoastApiConfig("https://"+LocalCoastTransport.HOST,transport),http)
+        side.confirmFurnitureSource("library",book);side.confirmFurnitureSource("vault",treasure)
+        assertEquals(book,side.book(book).getValue("book").jsonObject.getValue("id").jsonPrimitive.content)
+        assertEquals(listOf(treasure),side.vaultTreasures(treasureId=treasure).getValue("items").jsonArray.map{it.jsonObject.getValue("id").jsonPrimitive.content})
+        assertNotEquals(otherBook,book);assertNotEquals(otherTreasure,treasure)
+        val catalog=loaded.catalog;val contract=com.elementeracoast.app.core.model.RestFurniture
+        val first=loaded.layouts.getValue("study").first()
+        val layout=contract.Layout("study",1,listOf(first.copy(id="book-spot",association="library",targetId=book),first.copy(id="treasure-spot",association="vault",targetId=treasure)))
+        // Preserve all default layers, adding two distinct instances of the existing asset.
+        val doc=layout.copy(instances=loaded.layouts.getValue("study")+layout.instances)
+        val repo=com.elementeracoast.app.feature.daily.resthome.RestFurnitureRepository(catalog,store,null)
+        assertTrue(runCatching{repo.save(0,doc.copy(instances=doc.instances.map{if(it.id=="book-spot")it.copy(targetId="missing-book")else it}))}.isFailure)
+        val saved=repo.save(0,doc);assertEquals(saved,repo.read("study").layout)
+        records.deleteBook(book);records.changeTreasure(treasure,null)
+        assertTrue(runCatching{side.confirmFurnitureSource("library",book)}.isFailure)
+        assertTrue(runCatching{side.confirmFurnitureSource("vault",treasure)}.isFailure)
+        assertEquals(saved.copy(revision=2),repo.save(1,saved))
+        assertEquals(otherBook,side.book(otherBook).getValue("book").jsonObject.getValue("id").jsonPrimitive.content)
+        assertEquals(listOf(otherTreasure),side.vaultTreasures(treasureId=otherTreasure).getValue("items").jsonArray.map{it.jsonObject.getValue("id").jsonPrimitive.content})
+        val route=com.elementeracoast.app.feature.daily.FurnitureSourceRoute.open("excerpt",null,"study",true)!!
+        assertEquals(com.elementeracoast.app.feature.daily.DailyPage.Excerpt,route.page)
+        assertEquals(com.elementeracoast.app.feature.daily.DailyPage.Pet to "study",route.back())
+        assertNull(com.elementeracoast.app.feature.daily.FurnitureSourceRoute.open("excerpt",null,"study",false))
+        assertEquals(otherTreasure,com.elementeracoast.app.feature.daily.FurnitureSourceRoute.open("vault",otherTreasure,"bedroom",true)!!.targetId)
     }
 }

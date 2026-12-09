@@ -171,12 +171,13 @@ fun CoastVaultScreen(repository: SideRoomsRepository, onSnackbar: (String) -> Un
     ) {
         item(key = "controls") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if(target.isNotBlank())TextButton(onClick={target="";query="";submittedQuery="";kind="all";mode="treasures"}){Text("查看全部拾潮") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("basic" to "基本文件库", "treasures" to "拾潮").forEach { (value, title) ->
                         SnowLetterSurface(
                             modifier = Modifier.weight(1f).height(44.dp).clickable {
                                 if (mode != value) {
-                                    mode = value
+                                    target="";mode = value
                                     kind = "all"
                                     query = ""
                                     submittedQuery = ""

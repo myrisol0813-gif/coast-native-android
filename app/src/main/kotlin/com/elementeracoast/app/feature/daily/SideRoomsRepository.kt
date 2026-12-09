@@ -252,6 +252,16 @@ class SideRoomsRepository(private val config: CoastApiConfig, private val client
             "&turn_id=" + encode(turnId)+(if(treasureId.isNotBlank())"&treasure_id="+encode(treasureId)else "")
     )
 
+    internal suspend fun confirmFurnitureSource(kind:String,id:String){
+        require(id.matches(Regex("[A-Za-z0-9_.:-]{1,160}")))
+        val found=when(kind){
+            "library"->book(id)["book"]?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull==id
+            "vault"->(vaultTreasures(treasureId=id)["items"] as? kotlinx.serialization.json.JsonArray)?.singleOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull==id
+            else->false
+        }
+        require(found){"关联原文不存在或不可访问；家具引用保留。"}
+    }
+
     suspend fun vaultSave(
         kind: String, conversationId: String, sourceId: String, notes: String,
         paragraphIndices: List<Int>? = null

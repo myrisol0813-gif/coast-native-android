@@ -238,7 +238,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             }else if(foreground){CircularProgressIndicator()}
         }
         association?.let{item->val k=requireNotNull(item.association);Row{TextButton(onClick={scope.launch{
-            try{val id=item.targetId;if(id!=null){val exists=if(k=="library")side.book(id)["book"]?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull==id else side.vaultTreasures(treasureId=id)["items"]?.jsonArray?.any{it.jsonObject["id"]?.jsonPrimitive?.contentOrNull==id}==true;require(exists){"关联原文不存在或不可访问；家具引用保留。"}}
+            try{val id=item.targetId;if(id!=null)side.confirmFurnitureSource(k,id)
                 association=null;onFurnitureOpen(k,id)
             }catch(e:CancellationException){throw e}catch(e:Exception){associationError="关联资料未确认；家具引用保留。"}
         }}){Text("打开 "+RestFurniture.associations.getValue(k))};TextButton(onClick={association=null;associationError=null}){Text("取消")}}}

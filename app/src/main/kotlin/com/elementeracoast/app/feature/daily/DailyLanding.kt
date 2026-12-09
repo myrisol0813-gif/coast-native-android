@@ -57,6 +57,17 @@ import com.elementeracoast.app.feature.memory.GlobalExcerptScreen
 
 internal data class DailyLandingItem(val title: String, val subtitle: String)
 internal enum class DailyPage { Home, Moments, MomentCompose, Diary, DiaryCompose, Calendar, Library, Vault, Pet, Excerpt }
+internal data class FurnitureSourceRoute(val page:DailyPage,val targetId:String?,val room:String){
+    fun back()=DailyPage.Pet to room
+    companion object{
+        fun open(kind:String,id:String?,room:String,excerptAvailable:Boolean):FurnitureSourceRoute?{
+            require(room in setOf("living","study","bedroom"))
+            val page=when(kind){"library"->DailyPage.Library;"vault"->DailyPage.Vault;"diary"->DailyPage.Diary;"excerpt"->if(excerptAvailable)DailyPage.Excerpt else return null;else->return null}
+            require(id==null||kind in setOf("library","vault"))
+            return FurnitureSourceRoute(page,id,room)
+        }
+    }
+}
 
 @Composable
 fun DailyLanding(
@@ -75,9 +86,10 @@ fun DailyLanding(
     onRestHomeVisible:(Boolean)->Unit={},memoryRepository:MemoryRepository?=null
 ) {
     var page by remember { mutableStateOf(DailyPage.Home) }
-    var fromFurniture by remember{mutableStateOf(false)};var furnitureTarget by remember{mutableStateOf<String?>(null)};var petRoom by remember{mutableStateOf("living")}
-    fun backFromSource(){page=if(fromFurniture)DailyPage.Pet else DailyPage.Home;fromFurniture=false;furnitureTarget=null}
-    LaunchedEffect(openRestHome){if(openRestHome){page=DailyPage.Pet;onRestHomeOpened()}}
+    var furnitureSource by remember{mutableStateOf<FurnitureSourceRoute?>(null)};var petRoom by remember{mutableStateOf("living")}
+    val furnitureTarget=furnitureSource?.targetId
+    fun backFromSource(){val back=furnitureSource?.back();page=back?.first?:DailyPage.Home;if(back!=null)petRoom=back.second;furnitureSource=null}
+    LaunchedEffect(openRestHome){if(openRestHome){furnitureSource=null;page=DailyPage.Pet;onRestHomeOpened()}}
     DisposableEffect(page){onRestHomeVisible(page==DailyPage.Pet);onDispose{onRestHomeVisible(false)}}
     // The list leaves composition in a child page; retain its scroll at this owner.
     val homeScroll = rememberLazyListState()
@@ -196,7 +208,7 @@ fun DailyLanding(
                     onShelfChanged = { libraryShelf = it },
                     onReadingChromeChanged = { libraryChromeVisible = it },initialBookId=furnitureTarget
                 )
-                DailyPage.Pet -> PetScreen(onOpenSource,restSourceId,restSourceTitle,onRestHomeSend,restBusy,selectedModel,onFurnitureOpen={key,id->fromFurniture=true;furnitureTarget=id;when(key){"library"->page=DailyPage.Library;"vault"->page=DailyPage.Vault;"diary"->page=DailyPage.Diary;"chat"->{fromFurniture=false;onBackToChat()};"excerpt"->if(memoryRepository!=null)page=DailyPage.Excerpt else onSnackbar("全局摘录不可用")}},initialRoom=petRoom,onRoomChanged={petRoom=it})
+                DailyPage.Pet -> PetScreen(onOpenSource,restSourceId,restSourceTitle,onRestHomeSend,restBusy,selectedModel,onFurnitureOpen={key,id->if(key=="chat"){furnitureSource=null;onBackToChat()}else{val route=FurnitureSourceRoute.open(key,id,petRoom,memoryRepository!=null);if(route!=null){furnitureSource=route;page=route.page}else onSnackbar("关联入口不可用；家具引用保留。")}},initialRoom=petRoom,onRoomChanged={petRoom=it})
             }
         }
       }
