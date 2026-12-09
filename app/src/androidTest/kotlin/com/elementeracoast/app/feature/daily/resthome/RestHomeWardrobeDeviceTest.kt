@@ -1525,6 +1525,7 @@ class RestHomeWardrobeDeviceTest {
             val priorScale=device.executeShellCommand("settings get global animator_duration_scale").trim()
             device.executeShellCommand("settings put global animator_duration_scale 1")
             val calls=java.util.concurrent.atomic.AtomicInteger()
+            val roundSources=java.util.concurrent.ConcurrentHashMap<Int,Pair<String,String>>()
             val gate=java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CountDownLatch?>()
             val fixtureError=java.util.concurrent.atomic.AtomicReference<Throwable?>()
             fun tool(id:String,args:JsonObject):String{
@@ -1546,7 +1547,12 @@ class RestHomeWardrobeDeviceTest {
                             0->{
                                 assertTrue(payload.getValue("tools").toString().contains("rest_home_behavior"))
                                 val source=requireNotNull(cache.history(cid)).turns.last()
-                                assertEquals(cycle,source.user.variants[source.user.active].restHomeIntent?.cycle_id)
+                                val user=source.user.variants[source.user.active]
+                                assertEquals(cycle,user.restHomeIntent?.cycle_id)
+                                assertEquals("Synthetic motion "+round,user.content)
+                                val lastUser=payload.getValue("messages").jsonArray.map{it.jsonObject}.last{it["role"]==JsonPrimitive("user")}
+                                assertEquals(JsonPrimitive(user.content),lastUser["content"])
+                                assertNull(roundSources.putIfAbsent(round,source.id to user.id))
                                 200 to tool("r80-read-"+round,buildJsonObject{put("action","read");put("room","living")})
                             }
                             1->{
@@ -1619,8 +1625,21 @@ class RestHomeWardrobeDeviceTest {
                 fun settled(round:Int){awaitCondition("ordinary_reply_settled_"+round,60){
                     fixtureError.get()?.let{throw AssertionError("synthetic provider assertion",it)}
                     val rows=journal.archive()?.get("events")?.jsonArray.orEmpty().filter{it.jsonObject["kind"]==JsonPrimitive("behavior")}
-                    rows.size==round+1&&requireNotNull(cache.history(cid)).turns.last().assistant.variantsByUserVariant["0"]?.lastOrNull()?.finishReason in setOf("stop","error")
-                }}
+                    val source=roundSources[round]?:return@awaitCondition false
+                    val history=requireNotNull(cache.history(cid))
+                    val turn=history.turns.lastOrNull()?:return@awaitCondition false
+                    val user=turn.user.variants[turn.user.active]
+                    val replies=turn.assistant.variantsByUserVariant[turn.user.active.toString()].orEmpty()
+                    val event=rows.singleOrNull{it.jsonObject["source_turn_id"]==JsonPrimitive(source.first)}?.jsonObject
+                    val exact=turn.id==source.first&&user.id==source.second&&rows.size==round+1&&
+                        event?.get("source_user_id")==JsonPrimitive(user.id)&&event?.get("model")==JsonPrimitive(model)
+                    // A 503 before any assistant text is persisted on the actual
+                    // user variant by failedHistory, not as an invented assistant reply.
+                    exact&&(if(round==1)user.errorDetail.orEmpty().contains("local_provider_http")&&user.errorDetail.orEmpty().contains("HTTP 503")&&replies.isEmpty()
+                        else user.errorDetail.isNullOrBlank()&&replies.size==1&&replies.single().finishReason=="stop"&&replies.single().content=="Synthetic motion reply")
+                }
+                    checkpoint(if(round==1)"R82_NATIVE_ORDINARY_FAILURE_HISTORY_OK" else "R82_NATIVE_ORDINARY_SUCCESS_HISTORY_OK")
+                }
                 send(0);gate.get()!!.countDown()
                 state(label,"shortMotion=master")
                 val frames=linkedSetOf<String>()
@@ -1659,7 +1678,8 @@ class RestHomeWardrobeDeviceTest {
     }
     @Test fun actualRoomWardrobeThemeGeometry()=checkRoomWardrobeThemeGeometry(false)
     @Test fun actualRemainingRoomWardrobeThemeGeometry()=checkRoomWardrobeThemeGeometry(true)
-    private fun checkRoomWardrobeThemeGeometry(remainingOnly:Boolean){
+    @Test fun actualRemainingRoomWardrobeLandscapeGeometry()=checkRoomWardrobeThemeGeometry(true,landscapeOnly=true)
+    private fun checkRoomWardrobeThemeGeometry(remainingOnly:Boolean,landscapeOnly:Boolean=false){
         with(Fixture()){
             assertFresh()
             val saved=seedHousehold()
@@ -1752,11 +1772,66 @@ class RestHomeWardrobeDeviceTest {
                 }
                 await("打开侧边栏",true)
             }
+            fun openDrawerDaily(){
+                val forward=android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                val backward=android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                val click=android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK
+                fun list(root:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo?{
+                    val footer=findNode("coast_drawer_appearance",root)?:return null
+                    val foot=android.graphics.Rect().also(footer::getBoundsInScreen)
+                    val found=mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+                    fun visit(n:android.view.accessibility.AccessibilityNodeInfo?){
+                        if(n==null)return
+                        val b=android.graphics.Rect().also(n::getBoundsInScreen)
+                        if(n.isVisibleToUser&&n.isScrollable&&b.height()>0&&b.bottom<=foot.top&&b.left<foot.right&&b.right>foot.left)found.add(n)
+                        for(i in 0 until n.childCount)visit(n.getChild(i))
+                    }
+                    // The actual lazy collection sits above the fixed appearance
+                    // footer; do not assume the hidden daily row is composed.
+                    visit(root)
+                    return found.singleOrNull()
+                }
+                fun ready(root:android.view.accessibility.AccessibilityNodeInfo?):Boolean{
+                    val n=findNode("coast_drawer_daily",root)?:return false
+                    val l=list(root)?:return false
+                    val r=android.graphics.Rect().also(n::getBoundsInScreen)
+                    val b=android.graphics.Rect().also(l::getBoundsInScreen)
+                    return n.isVisibleToUser&&n.isEnabled&&n.isClickable&&n.actionList.any{it.id==click}&&r.intersect(b)&&r.height()>=48
+                }
+                fun signature(n:android.view.accessibility.AccessibilityNodeInfo?):String{
+                    if(n==null)return ""
+                    val parts=mutableListOf<String>()
+                    fun visit(x:android.view.accessibility.AccessibilityNodeInfo?){
+                        if(x==null)return
+                        if(x.isVisibleToUser){val b=android.graphics.Rect().also(x::getBoundsInScreen);parts.add(x.viewIdResourceName.orEmpty()+":"+x.text.orEmpty()+":"+b.flattenToString())}
+                        for(i in 0 until x.childCount)visit(x.getChild(i))
+                    }
+                    visit(n);return parts.joinToString("|")
+                }
+                awaitCondition("drawer_actual_scroll_collection"){list(freshRoot())!=null}
+                var direction=forward
+                for(attempt in 0..24){
+                    val root=freshRoot()
+                    if(ready(root)){actualTaggedClick("coast_drawer_daily");return}
+                    val l=requireNotNull(list(root))
+                    if(l.actionList.none{it.id==direction}){
+                        if(direction==backward){diagnostic("drawer_daily_scroll_boundary");error("control_missing: coast_drawer_daily at actual scroll boundary")}
+                        direction=backward
+                    }
+                    assertTrue("actual drawer scroll action exists",l.actionList.any{it.id==direction})
+                    val before=signature(l)
+                    val accepted=l.performAction(direction)
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_scroll","drawer_daily action="+direction+" accepted="+accepted)})
+                    assertTrue("actual drawer scroll accepted",accepted)
+                    awaitCondition("drawer_daily_scroll_progress"){val next=freshRoot();ready(next)||signature(list(next)).let{it.isNotEmpty()&&it!=before}}
+                }
+                diagnostic("drawer_daily_scroll_boundary");error("control_missing: coast_drawer_daily")
+            }
             fun check(theme:com.elementeracoast.app.ui.theme.CoastThemePreset,geometry:String){
                 inst.sendStatus(2,android.os.Bundle().apply{putString("coast_theme_geometry","attempt="+theme.name+";geometry="+geometry+";display="+device.displayWidth+"x"+device.displayHeight)})
                 selectTheme(theme)
                 await("打开侧边栏",true).click()
-                actualTaggedClick("coast_drawer_daily")
+                openDrawerDaily()
                 awaitCondition("theme_daily_destination_"+theme.name,90){stateOf("海岸日报入口列表",freshRoot())?.contains("page=home;phase=ready")==true}
                 enterHome()
                 state("休憩箱页面","theme="+theme.name+";")
@@ -1817,6 +1892,7 @@ class RestHomeWardrobeDeviceTest {
             try{
                 // Every preset is actually selected through the Coast theme UI.
                 // R76 already proved these exact three portrait geometries.
+                if(!landscapeOnly){
                 for(theme in if(remainingOnly)themes.filter{it.name in setOf("PurpleDreamTide","CreamPaper","Tundra","Automatic","Orbit")} else themes.toList())check(theme,"portrait720x1280")
                 device.executeShellCommand("wm size 640x1280")
                 awaitCondition("actual_narrow"){device.displayWidth==640&&device.displayHeight==1280}
@@ -1824,6 +1900,7 @@ class RestHomeWardrobeDeviceTest {
                 device.executeShellCommand("wm size 1000x1280")
                 awaitCondition("actual_wide"){device.displayWidth==1000&&device.displayHeight==1280}
                 check(com.elementeracoast.app.ui.theme.CoastThemePreset.CreamPaper,"wide1000x1280")
+                }
                 device.executeShellCommand("wm size 720x1280")
                 device.setOrientationLeft()
                 awaitCondition("actual_landscape"){device.displayWidth>device.displayHeight}
@@ -1833,7 +1910,7 @@ class RestHomeWardrobeDeviceTest {
             }
             assertEquals(saved,runBlocking{store.read()})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
-            checkpoint(if(remainingOnly)"R77_NATIVE_REMAINING_THEME_GEOMETRY_OK" else "R76_NATIVE_THEME_GEOMETRY_OK")
+            checkpoint(if(landscapeOnly)"R82_NATIVE_LANDSCAPE_THEME_GEOMETRY_OK" else if(remainingOnly)"R77_NATIVE_REMAINING_THEME_GEOMETRY_OK" else "R76_NATIVE_THEME_GEOMETRY_OK")
         }
     }
 
