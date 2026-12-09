@@ -1415,6 +1415,14 @@ class RestHomeWardrobeDeviceTest {
             val persistence=NativeWorkspace.persistence(context)
             val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
             val cid="r76-flower-source";val model="local:fixture/model"
+            // Fresh emulator only: configure the canonical local catalog and profile.
+            // The reserved example endpoint is never contacted by this interaction test.
+            val providers=com.elementeracoast.app.core.local.LocalProviderStore(context)
+            assertTrue(providers.load().isEmpty())
+            providers.upsert(com.elementeracoast.app.core.local.LocalProviderConfig("fixture","Synthetic model","https://example.com/v1","offline-fixture-only",listOf("model")))
+            cache.putProfile(com.elementeracoast.app.core.remote.RemoteProfile(currentChatModel=model))
+            assertEquals(model,cache.profile()?.currentChatModel)
+            assertNotNull(providers.resolve(model))
             cache.putConversations(listOf(com.elementeracoast.app.core.remote.RemoteConversation(cid,"Synthetic flower source")))
             val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
             val entry=com.elementeracoast.app.core.remote.RemoteTurn("r76-flower-turn",user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant("r76-flower-user","Synthetic entry"))))
@@ -1489,7 +1497,9 @@ class RestHomeWardrobeDeviceTest {
             }finally{original.recycle()}
         }
     }
-    @Test fun actualRoomWardrobeThemeGeometry(){
+    @Test fun actualRoomWardrobeThemeGeometry()=checkRoomWardrobeThemeGeometry(false)
+    @Test fun actualRemainingRoomWardrobeThemeGeometry()=checkRoomWardrobeThemeGeometry(true)
+    private fun checkRoomWardrobeThemeGeometry(remainingOnly:Boolean){
         with(Fixture()){
             assertFresh()
             val saved=seedHousehold()
@@ -1512,12 +1522,45 @@ class RestHomeWardrobeDeviceTest {
                 await("打开侧边栏",true).click()
                 actualTaggedClick("coast_drawer_appearance")
                 val target="coast_theme_"+theme.name
-                val list=androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().resourceId("coast_theme_options"))
-                awaitCondition("theme_actual_options"){findNode("coast_theme_options",freshRoot())?.isScrollable==true}
-                val initial=findNode(target,freshRoot())
-                if(initial==null||!initial.isVisibleToUser||android.graphics.Rect().also(initial::getBoundsInScreen).height()<48){
-                    assertTrue("real theme list scroll "+theme.name,list.scrollIntoView(androidx.test.uiautomator.UiSelector().resourceId(target)))
+                val listTag="coast_theme_options"
+                awaitCondition("theme_actual_options"){findNode(listTag,freshRoot())?.isScrollable==true}
+                // Use the same active-window accessibility tree for both the
+                // scroll container and its actual visible theme options.
+                fun visibleRange(root:android.view.accessibility.AccessibilityNodeInfo?):String{
+                    val list=findNode(listTag,root)?:return ""
+                    val bounds=android.graphics.Rect().also(list::getBoundsInScreen)
+                    return themes.mapNotNull{p->
+                        val node=findNode("coast_theme_"+p.name,root)?:return@mapNotNull null
+                        val r=android.graphics.Rect().also(node::getBoundsInScreen)
+                        if(node.isVisibleToUser&&r.intersect(bounds))p.name+":"+r.flattenToString() else null
+                    }.joinToString("|")
                 }
+                fun targetVisible(root:android.view.accessibility.AccessibilityNodeInfo?):Boolean{
+                    val list=findNode(listTag,root)?:return false
+                    val node=findNode(target,root)?:return false
+                    val bounds=android.graphics.Rect().also(list::getBoundsInScreen)
+                    val r=android.graphics.Rect().also(node::getBoundsInScreen)
+                    return node.isVisibleToUser&&node.isEnabled&&node.isClickable&&r.intersect(bounds)&&r.height()>=48
+                }
+                var reached=false
+                for(attempt in 0..themes.size+1){
+                    val root=freshRoot()
+                    if(targetVisible(root)){reached=true;break}
+                    val list=requireNotNull(findNode(listTag,root))
+                    val before=visibleRange(root)
+                    val forward=android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    val backward=android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                    val targetNode=findNode(target,root)
+                    val bounds=android.graphics.Rect().also(list::getBoundsInScreen)
+                    val targetBounds=targetNode?.let{android.graphics.Rect().also(it::getBoundsInScreen)}
+                    val direction=if(targetBounds!=null&&targetBounds.top<bounds.top)backward else forward
+                    if(list.actionList.none{it.id==direction}){diagnostic("theme_seek_boundary");error("control_missing: "+target+" range="+before)}
+                    val accepted=list.performAction(direction)
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_scroll","theme="+theme.name+" action="+direction+" accepted="+accepted+" before="+before)})
+                    assertTrue("actual theme list scroll",accepted)
+                    awaitCondition("theme_seek_progress"){val next=freshRoot();targetVisible(next)||visibleRange(next).let{it.isNotEmpty()&&it!=before}}
+                }
+                assertTrue("actual visible theme target "+theme.name,reached||targetVisible(freshRoot()))
                 actualTaggedClick(target,"coast_theme_options")
                 awaitCondition("theme_selected_"+theme.name){findNode(target,freshRoot())?.stateDescription?.toString()=="selected"}
                 // The side drawer opens the existing appearance modal, not
@@ -1612,7 +1655,7 @@ class RestHomeWardrobeDeviceTest {
             try{
                 // Every preset is actually selected through the Coast theme UI.
                 // R76 already proved these exact three portrait geometries.
-                for(theme in themes.filterNot{it.name in setOf("CoastDefault","DeepBlueGold","BlushMyri")})check(theme,"portrait720x1280")
+                for(theme in if(remainingOnly)themes.filterNot{it.name in setOf("CoastDefault","DeepBlueGold","BlushMyri")} else themes.toList())check(theme,"portrait720x1280")
                 device.executeShellCommand("wm size 640x1280")
                 awaitCondition("actual_narrow"){device.displayWidth==640&&device.displayHeight==1280}
                 check(com.elementeracoast.app.ui.theme.CoastThemePreset.CoastDefault,"narrow640x1280")
@@ -1628,7 +1671,7 @@ class RestHomeWardrobeDeviceTest {
             }
             assertEquals(saved,runBlocking{store.read()})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
-            checkpoint("R77_NATIVE_REMAINING_THEME_GEOMETRY_OK")
+            checkpoint(if(remainingOnly)"R77_NATIVE_REMAINING_THEME_GEOMETRY_OK" else "R76_NATIVE_THEME_GEOMETRY_OK")
         }
     }
 

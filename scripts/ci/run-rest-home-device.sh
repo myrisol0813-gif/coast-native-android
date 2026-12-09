@@ -34,7 +34,7 @@ elif [[ "${1:-}" == --r74 ]]; then
 elif [[ "${1:-}" == --r76 ]]; then
   methods=(actualAllCreatureRasterMatrix actualRoomWardrobeThemeGeometry actualHeldFlower)
 elif [[ "${1:-}" == --r77 ]]; then
-  methods=(actualRoomWardrobeThemeGeometry actualHeldFlower)
+  methods=(actualRemainingRoomWardrobeThemeGeometry actualHeldFlower)
 fi
 echo REST_HOME_DEVICE_SELECTED "${methods[*]}"
 for method in "${methods[@]}"; do
@@ -48,7 +48,7 @@ for method in "${methods[@]}"; do
   grep -E '^INSTRUMENTATION_STATUS: coast_(extra_raster|matrix|creature_matrix|theme_geometry)=' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_((frame|window)_metrics|render_stages|ime_geometry)=' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_ui_tree=' "$log" | cut -c1-8100 | head -n 6 || true
-  grep -E '^INSTRUMENTATION_STATUS: coast_ui_tree=(theme_actual_options|gift_control_missing_at_scroll_boundary|actionable_coast_drawer_appearance)' "$log" | cut -c1-8100 || true
+  grep -E '^INSTRUMENTATION_STATUS: coast_ui_tree=(theme_actual_options|theme_seek_boundary|theme_seek_progress|gift_control_missing_at_scroll_boundary|actionable_coast_drawer_appearance)' "$log" | cut -c1-8100 || true
   if [[ "$rc" = 0 ]] && grep -Fq 'OK (1 test)' "$log" && ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$log"; then
     echo REST_HOME_DEVICE_CASE_OK "$method"
   else
