@@ -12,6 +12,7 @@ import com.elementeracoast.app.core.local.NativeWorkspace
 import com.elementeracoast.app.core.model.RestHomeContract
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -1142,15 +1143,23 @@ class RestHomeWardrobeDeviceTest {
                 val area=android.graphics.Rect().also(list::getBoundsInScreen)
                 val top=android.graphics.Rect().also(first::getBoundsInScreen)
                 val before=requireNotNull(list.stateDescription?.toString()?.substringAfter("scroll=")?.substringBefore(';')?.toIntOrNull())
-                // Scroll the actual outer list above its nested order list,
-                // only by the amount needed to reveal the second full row.
-                // A page scroll would overshoot both rows.
-                val need=(top.bottom+top.height()-area.bottom+8).coerceAtLeast(8)
-                val start=top.top-12
-                val end=start-need
-                assertTrue("order rows and parent gesture visible",area.contains(area.centerX(),start)&&area.contains(area.centerX(),end))
-                assertTrue(device.swipe(area.centerX(),start,area.centerX(),end,30))
+                // The outer page advertises scrolling, but a page-sized
+                // action would scroll BOTH target rows off screen. Start
+                // above the nested order list, travel a real row height
+                // plus device touch slop (the old 10px gesture never moved).
+                val slop=android.view.ViewConfiguration.get(context).scaledTouchSlop
+                val action=android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                assertTrue("outer list advertises actual forward scroll",list.isScrollable&&list.actionList.any{it.id==action})
+                val rowHeight=top.height()
+                val deficit=(top.bottom+rowHeight-area.bottom).coerceAtLeast(0)
+                val distance=maxOf(rowHeight+slop,deficit+2*slop)
+                val start=top.top-maxOf(1,slop/2)
+                val end=start-distance
+                assertTrue("actual outer gesture remains within its viewport",area.contains(area.centerX(),start)&&area.contains(area.centerX(),end))
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_scroll","list="+listTag+" action="+action+" gesture=outer_swipe before="+before+" slop="+slop+" distance="+distance+" deficit="+deficit)})
+                assertTrue(device.swipe(area.centerX(),start,area.centerX(),end,100))
                 awaitCondition("order_parent_scroll"){position()?.first?.let{it>before}==true}
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_scroll","list="+listTag+" gesture=outer_swipe accepted=true before="+before+" after="+position()?.first)})
                 awaitCondition("both_order_handles_visible"){handlePair=fullOrderPair();handlePair!=null}
             }
             val (handle,next)=requireNotNull(handlePair)
@@ -1224,6 +1233,63 @@ class RestHomeWardrobeDeviceTest {
             assertEquals(linked,runBlocking{repo.read(room).layout})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
             checkpoint("R68_NATIVE_FURNITURE_EXACT_SOURCE_RETURN_OK")
+        }
+    }
+
+    @Test fun actualExtraFurnitureRasterCoverage(){
+        with(Fixture()){
+            assertFresh()
+            val room="living"
+            val dims=art.catalog.rooms.getValue(room)
+            val extras=listOf("extras/afternoon.json","extras/stationery.json").flatMap{path->
+                art.document(path).getValue("assets").jsonArray.map{it.jsonObject}
+            }
+            assertEquals(14,extras.size)
+            val density=720.0/dims.width
+            val seen=mutableSetOf<String>()
+            var colored=0
+            fun nonEmpty(bitmap:android.graphics.Bitmap){
+                val pixels=IntArray(bitmap.width*bitmap.height)
+                bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
+                assertTrue("actual nonempty raster",pixels.any{(it ushr 24)!=0})
+            }
+            for(a in extras){
+                val id=a.getValue("id").jsonPrimitive.content
+                assertTrue(seen.add(id))
+                val asset=art.catalog.furniture.getValue(id)
+                val instance=RestHomeContract.Instance("r71-"+id,id,art.catalog.version,100.0,100.0,.5)
+                val original=art.plan(room,null,layout=listOf(instance)).layers.filter{it.assetId==id}
+                assertTrue("actual approved layer "+id,original.isNotEmpty())
+                val colors=asset.colorSlots.keys.associateWith{"#345678"}
+                val variant=if(colors.isEmpty())emptyList() else art.plan(room,null,layout=listOf(instance.copy(colors=colors))).layers.filter{it.assetId==id}
+                if(colors.isNotEmpty())assertEquals(original.map{it.part},variant.map{it.part})
+                var changed=false
+                for((index,layer) in original.withIndex()){
+                    val w=(layer.width*density).roundToInt().coerceAtLeast(1)
+                    val h=(layer.height*density).roundToInt().coerceAtLeast(1)
+                    val base=NativeRaster.draw(art.paint(layer),layer.part,w,h)
+                    try{
+                        assertEquals(w,base.width);assertEquals(h,base.height);nonEmpty(base)
+                        if(variant.isNotEmpty()){
+                            val tinted=NativeRaster.draw(art.paint(variant[index]),layer.part,w,h)
+                            try{
+                                assertEquals(w,tinted.width);assertEquals(h,tinted.height);nonEmpty(tinted)
+                                if(!base.sameAs(tinted))changed=true
+                            }finally{tinted.recycle()}
+                        }
+                    }finally{base.recycle()}
+                }
+                if(colors.isNotEmpty()){
+                    assertTrue("declared color slots alter actual pixels: "+id,changed)
+                    colored++
+                }
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_extra_raster","id="+id+" layers="+original.size+" colorSlots="+colors.size+" changed="+changed)})
+            }
+            assertEquals(14,seen.size)
+            assertTrue(colored>0)
+            assertNull(runBlocking{store.read()})
+            assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
+            checkpoint("R71_NATIVE_EXTRA_RASTER_MATRIX_OK")
         }
     }
 

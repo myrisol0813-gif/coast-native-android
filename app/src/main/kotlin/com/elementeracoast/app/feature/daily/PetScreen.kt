@@ -467,15 +467,20 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 val composerRequester=remember{BringIntoViewRequester()}
                 var composerFocused by remember{mutableStateOf(false)}
                 val imeBottom=WindowInsets.ime.getBottom(LocalDensity.current)
-                // A focused field must be relocated again when the actual
-                // keyboard reduces the scroll viewport, not only on focus.
-                LaunchedEffect(composerFocused,viewportHeight,imeBottom){
-                    if(composerFocused)composerRequester.bringIntoView()
+                // Relocate the whole input AND its existing section spacing,
+                // rather than aligning the field exactly to the IME inset.
+                // The child remains the actual editable accessibility node.
+                val composerGap=if(composerFocused&&imeBottom>0)6.dp else 0.dp
+                var composerHeight by remember{mutableIntStateOf(0)}
+                LaunchedEffect(composerFocused,viewportHeight,imeBottom,composerHeight){
+                    if(composerFocused&&composerHeight>0)composerRequester.bringIntoView()
                 }
-                OutlinedTextField(text,{text=it},label={Text(if(recall)"给模型的召回消息" else "给模型的相处消息")},
-                    modifier=Modifier.fillMaxWidth().bringIntoViewRequester(composerRequester)
-                        .onFocusChanged{composerFocused=it.hasFocus}
-                        .testTag("rest_home_composer").semantics{testTagsAsResourceId=true})
+                Box(Modifier.fillMaxWidth().bringIntoViewRequester(composerRequester)
+                    .onSizeChanged{composerHeight=it.height}.padding(bottom=composerGap)){
+                    OutlinedTextField(text,{text=it},label={Text(if(recall)"给模型的召回消息" else "给模型的相处消息")},
+                        modifier=Modifier.fillMaxWidth().onFocusChanged{composerFocused=it.hasFocus}
+                            .testTag("rest_home_composer").semantics{testTagsAsResourceId=true})
+                }
                 Text("沿来源窗口正常模型调用；召回不会由人直接关闭周期。",style=MaterialTheme.typography.labelSmall)
                 Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit")}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
                 if(busy)Text("正在沿来源窗口正常聊天；完成后显示已保存的回复。",style=MaterialTheme.typography.labelSmall)
