@@ -132,10 +132,17 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     var householdMs by remember{mutableLongStateOf(0L)}
     var frame by remember{mutableStateOf<HomeFrame?>(null)}
     var width by remember{mutableIntStateOf(0)}
+    var canvasHeight by remember{mutableIntStateOf(0)}
+    var headerHeight by remember{mutableIntStateOf(0)}
     val paint=remember{android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)}
     // Cancel reads on leaving/background and discard the whole page-owned cache.
     LaunchedEffect(reload,foreground){
-        if(!foreground){RestHomeObservation.record(pageId,"none","BACKGROUND");return@LaunchedEffect}
+        if(!foreground){
+            // Cancel the keyed rendering effects and release all page-owned
+            // raster references/cache when the Activity is no longer visible.
+            session?.cache?.close();session=null;frame=null
+            RestHomeObservation.record(pageId,"none","BACKGROUND");return@LaunchedEffect
+        }
         artError=null;renderError=null;renderCategory=null
         householdRead=RestHomeReadState.Loading;householdMs=0
         RestHomeObservation.record(pageId,"none","CATALOG_START")
@@ -312,6 +319,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     var behaviorIssue by remember(current,behavior,foreground,editing){mutableStateOf(false)}
     var shortMotion by remember(current,behavior,foreground,editing){mutableStateOf("none")}
     var motionFrame by remember(current,behavior,foreground,editing){mutableIntStateOf(0)}
+    var motionSampleMs by remember(current,behavior,foreground,editing){mutableIntStateOf(0)}
     // Short presentation is consumed only from a freshly completed, matching
     // room send. Reopening, switching rooms or recovering archives starts at
     // the confirmed persistent state, never at the short action.
@@ -341,12 +349,12 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                             if(next>sample){
                                 val frame=active.cache.preview(modelActor.appearance,short,base.width,base.height,prop,next)
                                 if(SystemClock.elapsedRealtime()-start>=3000)break
-                                modelBehaviorBitmap=frame;motionFrame++;sample=next
+                                modelBehaviorBitmap=frame;motionSampleMs=next;motionFrame++;sample=next
                             }
                         }
                         delay((start+3000-SystemClock.elapsedRealtime()).coerceAtLeast(0))
                     }
-                }finally{modelBehaviorBitmap=persistent;modelBehaviorPose=pose;shortMotion="none";motionFrame=0;freshBehaviorTurn=null}
+                }finally{modelBehaviorBitmap=persistent;modelBehaviorPose=pose;shortMotion="none";motionFrame=0;motionSampleMs=0;freshBehaviorTurn=null}
             }
         }catch(e:CancellationException){throw e}catch(_:Exception){behaviorIssue=true;freshBehaviorTurn=null}
     }
@@ -360,9 +368,13 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()){
       val viewportHeight=maxHeight
       val viewportWidth=maxWidth
+      val densityForScene=LocalDensity.current
+      val viewportHeightPx=with(densityForScene){viewportHeight.roundToPx()}
+      val viewportWidthPx=with(densityForScene){viewportWidth.roundToPx()}
       val actualTheme=com.elementeracoast.app.ui.theme.LocalCoastAppearance.current.preset.name
       val pageState="room="+room+";theme="+actualTheme+";size="+sceneSize.key+";canvasWidth="+width+
-          ";frameWidth="+(if(current!=null)width else 0)+
+          ";frameWidth="+(if(current!=null)width else 0)+";canvasHeight="+canvasHeight+
+          ";viewportWidth="+viewportWidthPx+";viewportHeight="+viewportHeightPx+";headerHeight="+headerHeight+
           ";scroll="+roomScroll.value+";max="+roomScroll.maxValue+";moving="+roomScroll.isScrollInProgress+
           ";relocation="+composerRelocation
       // Measure the viewport on a non-scrolling parent, not the Column
@@ -372,6 +384,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
           testTagsAsResourceId=true;contentDescription="休憩箱页面"
           stateDescription=pageState
       }){
+        Column(Modifier.fillMaxWidth().onSizeChanged{headerHeight=it.height}){
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             for((id,label) in rooms)FilterChip(selected=room==id,onClick={room=id;onRoomChanged(id)},
                 modifier=Modifier.weight(1f).testTag("rest_home_room_"+id).semantics{testTagsAsResourceId=true},
@@ -394,6 +407,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     RestHomeEditor(art.catalog,doc,saved?.revision?:0))
             }){Text("动物形象")}
         }
+        }
         val dimensions=active?.art?.catalog?.rooms?.get(room)
 
         val artworkMessage=if(artError!=null)"本地原画母版读取失败；未修改形象资料。" else renderError
@@ -412,7 +426,14 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             is RestHomeReadState.Unavailable->"error:"+read.reason.name
         }
         val ratio=if(dimensions!=null)(dimensions.width/dimensions.height).toFloat() else 400f/380f
-        val sceneWidth=minOf(viewportWidth,viewportHeight*sceneSize.fraction*ratio).coerceAtLeast(1.dp)
+        // The scroll column's first two control rows consume real height.
+        // Keep the original presentation fraction whenever it fits, but cap
+        // it by the remaining viewport (including the divider) in short windows.
+        // The raster is still generated at the final measured pixel width.
+        val headerDp=with(densityForScene){headerHeight.toDp()}
+        val fitHeight=(viewportHeight-headerDp-28.dp).coerceAtLeast(1.dp)
+        val sceneHeight=minOf(viewportHeight*sceneSize.fraction,fitHeight)
+        val sceneWidth=minOf(viewportWidth,sceneHeight*ratio).coerceAtLeast(1.dp)
         BoxWithConstraints(Modifier.width(sceneWidth).align(Alignment.CenterHorizontally).semantics{
             contentDescription="休憩箱场景 "+room
             stateDescription="room="+room+";phase="+scenePhase+";household="+readPhase+
@@ -420,7 +441,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 ";furniture="+(if(furnitureFailed)"error" else if(furniture==null)"loading" else "ready")+
                 ";scroll="+roomScroll.value+"/"+roomScroll.maxValue
         }.aspectRatio(ratio)
-            .onSizeChanged{width=it.width;RestHomeObservation.record(pageId,room,"CANVAS_SIZE","width="+it.width+" height="+it.height)}.clipToBounds(),contentAlignment=Alignment.Center){
+            .onSizeChanged{width=it.width;canvasHeight=it.height;RestHomeObservation.record(pageId,room,"CANVAS_SIZE","width="+it.width+" height="+it.height)}.clipToBounds(),contentAlignment=Alignment.Center){
             if(current!=null&&artworkMessage==null&&foreground){
                 val drew=remember(current){java.util.concurrent.atomic.AtomicBoolean(false)}
                 Canvas(Modifier.fillMaxSize().pointerInput(current,furniture){detectTapGestures{tap->
@@ -431,14 +452,14 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     contentDescription="休憩箱画面 "+room
                     stateDescription="layers="+current.layers.size+";actors="+current.layers.count{it.plan.actor!=null}+
                         ";hits="+current.hits+";misses="+current.misses+";elapsedMs="+current.elapsedMs+
-                        ";canvasWidth="+width+";cacheBytes="+current.cacheBytes+
+                        ";canvasWidth="+width+";canvasHeight="+canvasHeight+";cacheBytes="+current.cacheBytes+";liveCacheBytes="+(active?.cache?.retainedBytes()?:0)+
                         ";rasterPixels="+current.layers.sumOf{it.bitmap.width.toLong()*it.bitmap.height}+
                         ";planUs="+current.planNanos/1000+";sourcePaintUs="+current.paintNanos/1000+
                         ";queueUs="+current.queueNanos/1000+";prepareUs="+current.timings.prepare/1000+
                         ";primitiveUs="+current.timings.primitive/1000+";serializeUs="+current.timings.serialize/1000+
                         ";jniUs="+current.timings.jni/1000+";decodeUs="+current.timings.decode/1000+
                         ";nativeParseUs="+current.timings.parse/1000+";nativeRasterUs="+current.timings.raster/1000+
-                        ";nativeEncodeUs="+current.timings.encode/1000+";heldFlower="+(if(heldFlower!=null)"flower" else "none")+";behaviorPose="+(modelBehaviorPose?:"none")+";behaviorProp="+(modelBehaviorProp?:"none")+";shortMotion="+shortMotion+";motionFrame="+motionFrame+
+                        ";nativeEncodeUs="+current.timings.encode/1000+";heldFlower="+(if(heldFlower!=null)"flower" else "none")+";behaviorPose="+(modelBehaviorPose?:"none")+";behaviorProp="+(modelBehaviorProp?:"none")+";shortMotion="+shortMotion+";motionFrame="+motionFrame+";motionSampleMs="+motionSampleMs+";modelBody="+(modelActor?.appearance?.bodyId?:"none")+
                         current.layers.mapNotNull{layer->layer.plan.actor?.let{actor->";"+actor.role+"="+layer.plan.instanceId+"/"+actor.anchorId}}.joinToString("")
                 }){
                     val sx=size.width/current.plan.width;val sy=size.height/current.plan.height

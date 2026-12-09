@@ -96,14 +96,14 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                 }
             }){Text("确认删除")}},dismissButton={TextButton(onClick={deleteId=null}){Text("保留")}})
     }
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=12.dp)){
-        val previewHeight=(maxHeight*.30f).coerceIn(80.dp,200.dp)
-        Column(Modifier.fillMaxSize().semantics{testTagsAsResourceId=true},verticalArrangement=Arrangement.spacedBy(4.dp)){
+    val roles: @Composable ()->Unit={
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 for(r in Home.roles)FilterChip(selected=role==r,onClick={if(!saving){role=r;select(doc.bindings.getValue(r))}},enabled=!saving,label={Text(labels.getValue(r))})
                 Spacer(Modifier.weight(1f))
                 TextButton(enabled=!saving,onClick={mutate(Home.Edit.HumanEnabled(!doc.humanEnabled))}){Text(if(doc.humanEnabled)"隐藏我" else "显示我")}
             }
+    }
+    val binding: @Composable ()->Unit={
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 Box(Modifier.weight(1f)){
                     WardrobeChoice("共享形象库",doc.appearances.map{it.id to it.name},selected,!saving,onSelect=::select)
@@ -118,21 +118,29 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                     }
                 }
             }
-            Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.38f)){
-                Box(Modifier.fillMaxWidth().height(previewHeight),contentAlignment=Alignment.Center){
+    }
+    val preview: @Composable (Modifier)->Unit={previewModifier->
+            Surface(modifier=previewModifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.38f)){
+                Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
                     WardrobePreview(cache,a,pose,foreground,Modifier.fillMaxSize(),"衣帽间预览")
                 }
             }
+    }
+    val poses: @Composable ()->Unit={
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 for(action in listOf("idle","cling","cheer","sad","sit","sleep"))FilterChip(selected=pose==action,
                     enabled=!saving,onClick={editor.previewPose(action);pose=editor.pose},label={Text(labels.getValue(action))})
             }
+    }
+    val tabs: @Composable ()->Unit={
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 for((id,title) in listOf("body" to "身体","palette" to "配色","accessory" to "配饰"))
                     FilterChip(selected=panel==id,enabled=!saving,onClick={panel=id;colorSlot=null},
                         label={Text(title)},modifier=Modifier.weight(1f))
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("rest_wardrobe_options").semantics{contentDescription="衣帽间选项";testTagsAsResourceId=true;stateDescription="panel="+panel+";selected="+(if(bound)"bound" else "unbound")+";role="+role+";count="+doc.appearances.size+";first="+optionList.firstVisibleItemIndex+";offset="+optionList.firstVisibleItemScrollOffset+";last="+(optionList.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)+";total="+optionList.layoutInfo.totalItemsCount+";scrolling="+optionList.isScrollInProgress},state=optionList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
+    }
+    val options: @Composable (Modifier)->Unit={optionsModifier->
+            LazyColumn(optionsModifier.fillMaxWidth().testTag("rest_wardrobe_options").semantics{contentDescription="衣帽间选项";testTagsAsResourceId=true;stateDescription="panel="+panel+";selected="+(if(bound)"bound" else "unbound")+";role="+role+";count="+doc.appearances.size+";first="+optionList.firstVisibleItemIndex+";offset="+optionList.firstVisibleItemScrollOffset+";last="+(optionList.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)+";total="+optionList.layoutInfo.totalItemsCount+";scrolling="+optionList.isScrollInProgress},state=optionList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
                 item(key="library-name"){
                     OutlinedTextField(value=nameDraft,onValueChange={
                         if(it.length<=120){nameDraft=it;if(it.isNotBlank())update(a.copy(name=it))}
@@ -218,6 +226,8 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                     }
                 }
             }
+    }
+    val footer: @Composable ()->Unit={
             Text(issue?: "试装未写入历史 · 形象库 1,700,000 UTF-8 字节 · 撤销最近64次编辑",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 OutlinedButton(enabled=!saving&&editor.canUndo,onClick={
@@ -234,6 +244,23 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                         finally{saving=false}
                     }
                 }){Text(if(saving)"保存中" else "保存形象库")}
+            }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=12.dp)){
+        val shortWide=maxWidth>maxHeight&&maxWidth>=480.dp
+        val previewHeight=(maxHeight*.30f).coerceIn(80.dp,200.dp)
+        if(shortWide){
+            Row(Modifier.fillMaxSize().semantics{testTagsAsResourceId=true},horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Column(Modifier.weight(1f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    roles();binding();preview(Modifier.weight(1f));poses()
+                }
+                Column(Modifier.weight(1f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    tabs();options(Modifier.weight(1f));footer()
+                }
+            }
+        }else{
+            Column(Modifier.fillMaxSize().semantics{testTagsAsResourceId=true},verticalArrangement=Arrangement.spacedBy(4.dp)){
+                roles();binding();preview(Modifier.height(previewHeight));poses();tabs();options(Modifier.weight(1f));footer()
             }
         }
     }

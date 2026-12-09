@@ -1495,10 +1495,14 @@ class RestHomeWardrobeDeviceTest {
             }finally{original.recycle()}
         }
     }
-    @Test fun actualOrdinaryModelBehaviorMotion(){
+    @Test fun actualOrdinaryModelBehaviorMotion()=checkOrdinaryModelBehaviorMotion(false)
+    @Test fun actualLocalTracksInOrdinaryRoom()=checkOrdinaryModelBehaviorMotion(true)
+    private fun checkOrdinaryModelBehaviorMotion(localTracks:Boolean){
         with(Fixture()){
             assertFresh()
-            val saved=seedHousehold()
+            val saved=if(!localTracks)seedHousehold() else runBlocking{
+                store.saveLocal(0,RestHomeContract.initial(art.catalog,art.namedAppearance("penguin","r85-model","Synthetic model"),art.namedAppearance("cat","r85-human","Synthetic human")).copy(humanEnabled=true))
+            }
             val persistence=NativeWorkspace.persistence(context)
             val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
             val cid="r80-motion-source";val model="local:fixture/model"
@@ -1640,11 +1644,56 @@ class RestHomeWardrobeDeviceTest {
                 }
                     checkpoint(if(round==1)"R82_NATIVE_ORDINARY_FAILURE_HISTORY_OK" else "R82_NATIVE_ORDINARY_SUCCESS_HISTORY_OK")
                 }
-                send(0);gate.get()!!.countDown()
+                send(0)
+                val windowSample=if(localTracks)RestHomeWindowFrameSample(inst) else null
+                gate.get()!!.countDown()
                 state(label,"shortMotion=master")
                 val frames=linkedSetOf<String>()
-                repeat(5){frames.add(shot());SystemClock.sleep(125)}
+                if(!localTracks){repeat(5){frames.add(shot());SystemClock.sleep(125)}}else try{
+                    val plan=art.plan("living",saved)
+                    val modelPaint=plan.layers.single{it.actor?.role=="model"}
+                    val humanPaint=plan.layers.single{it.actor?.role=="human"}
+                    val bounds=android.graphics.Rect(await(label,true).visibleBounds)
+                    val scale=bounds.width()/plan.width
+                    fun area(p:RestHomeArtwork.PaintLayer)=android.graphics.Rect(
+                        kotlin.math.floor(p.x*scale).toInt().coerceIn(0,bounds.width()),
+                        kotlin.math.floor(p.y*scale).toInt().coerceIn(0,bounds.height()),
+                        kotlin.math.ceil((p.x+p.width)*scale).toInt().coerceIn(0,bounds.width()),
+                        kotlin.math.ceil((p.y+p.height)*scale).toInt().coerceIn(0,bounds.height()))
+                    val modelArea=area(modelPaint);val humanArea=area(humanPaint)
+                    assertFalse("independent actors have nonintersecting source areas",android.graphics.Rect.intersects(modelArea,humanArea))
+                    fun pixels():IntArray{
+                        val screen=requireNotNull(inst.uiAutomation.takeScreenshot())
+                        return IntArray(bounds.width()*bounds.height()).also{try{screen.getPixels(it,0,bounds.width(),bounds.left,bounds.top,bounds.width(),bounds.height())}finally{screen.recycle()}}
+                    }
+                    fun digest(pixels:IntArray,region:android.graphics.Rect):String{
+                        val bytes=java.nio.ByteBuffer.allocate(region.width()*region.height()*4)
+                        for(y in region.top until region.bottom)for(x in region.left until region.right)bytes.putInt(pixels[y*bounds.width()+x])
+                        return java.security.MessageDigest.getInstance("SHA-256").digest(bytes.array()).joinToString(""){"%02x".format(it)}
+                    }
+                    val samples=linkedSetOf<Int>();val humans=linkedSetOf<String>()
+                    repeat(5){
+                        val fields=stateOf(label,freshRoot()).orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                        assertEquals("master",fields["shortMotion"]);assertEquals("penguin",fields["modelBody"])
+                        assertEquals("book",fields["behaviorProp"])
+                        assertEquals(bounds.width(),fields.getValue("canvasWidth").toInt())
+                        assertEquals(bounds.height(),fields.getValue("canvasHeight").toInt())
+                        val ms=fields.getValue("motionSampleMs").toInt();assertTrue(ms in 0..2875&&ms%125==0);samples.add(ms)
+                        assertTrue(fields.getValue("liveCacheBytes").toLong() in 1..(48L*1024*1024))
+                        val data=pixels()
+                        frames.add(digest(data,modelArea));humans.add(digest(data,humanArea))
+                        SystemClock.sleep(125)
+                    }
+                    assertTrue("actual new penguin room sampled phases",samples.size>=3)
+                    assertEquals("actual human region stays pixel identical",1,humans.size)
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_local_track","room=living;body=penguin;phases="+samples.joinToString(",")+";modelDistinct="+frames.size+";humanDistinct="+humans.size+";bounds="+bounds.flattenToString())})
+                    val fields=stateOf(label,freshRoot()).orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_frame_metrics","scenario=r85_local_room;"+fields.filterKeys{it in setOf("hits","misses","elapsedMs","canvasWidth","canvasHeight","cacheBytes","liveCacheBytes","rasterPixels")}.entries.joinToString(";"){it.key+"="+it.value})})
+                }finally{
+                    if(windowSample!=null){windowSample.close();inst.sendStatus(2,android.os.Bundle().apply{putString("coast_window_metrics","scenario=r85_local_room;"+windowSample.summary())})}
+                }
                 assertTrue("actual composed room distinct motion frames",frames.size>=3)
+                if(localTracks)checkpoint("R85_NATIVE_LOCAL_ROOM_PIXELS_OK")
                 state(label,"behaviorPose=sit;behaviorProp=book;shortMotion=none")
                 val persistent=shot();settled(0)
                 assertEquals("stop",cache.history(cid)!!.turns.last().assistant.variantsByUserVariant["0"]!!.last().finishReason)
@@ -1658,7 +1707,9 @@ class RestHomeWardrobeDeviceTest {
                 send(2);gate.get()!!.countDown()
                 state(label,"shortMotion=reduced")
                 val reduced=shot();SystemClock.sleep(250);assertEquals(reduced,shot())
+                val closedBefore=RestHomeRenderCache.closedPages.get()
                 device.pressHome()
+                if(localTracks)awaitCondition("actual_room_background_cache_closed"){RestHomeRenderCache.closedPages.get()>closedBefore}
                 SystemClock.sleep(500)
                 context.startActivity(Intent(launch).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 state(label,"behaviorPose=sit;behaviorProp=book;shortMotion=none");assertEquals(persistent,shot());settled(2)
@@ -1670,6 +1721,7 @@ class RestHomeWardrobeDeviceTest {
                 actualTaggedClick("rest_home_room_living");state(label,"behaviorPose=idle;behaviorProp=none;shortMotion=none")
                 assertEquals(12,calls.get());assertNull(fixtureError.get());assertEquals(saved,runBlocking{store.read()})
                 checkpoint("R80_NATIVE_ROOM_SWITCH_NO_REPLAY_OK")
+                if(localTracks)checkpoint("R85_NATIVE_LOCAL_ROOM_LIFECYCLE_OK")
             }finally{
                 gate.get()?.countDown()
                 if(priorScale=="null")device.executeShellCommand("settings delete global animator_duration_scale")else device.executeShellCommand("settings put global animator_duration_scale "+priorScale)
@@ -1835,18 +1887,37 @@ class RestHomeWardrobeDeviceTest {
                 awaitCondition("theme_daily_destination_"+theme.name,90){stateOf("海岸日报入口列表",freshRoot())?.contains("page=home;phase=ready")==true}
                 enterHome()
                 state("休憩箱页面","theme="+theme.name+";")
-                state("休憩箱画面 living","actors=1")
                 val safe=safeArea()
-                val root=freshRoot()
-                val page=requireNotNull(findNode("rest_home_page",root))
-                val fields=page.stateDescription?.toString().orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
-                val width=requireNotNull(fields["canvasWidth"]?.toIntOrNull())
-                assertEquals(width.toString(),fields["frameWidth"])
-                val canvas=readBounds("休憩箱画面 living")
-                val dims=art.catalog.rooms.getValue("living")
-                assertTrue("actual scene inside system safe area",safe.contains(canvas))
-                assertEquals(width,canvas.width())
-                assertTrue("actual unscaled scene ratio",kotlin.math.abs(canvas.height()-width*dims.height/dims.width)<=2.0)
+                fun inspectRoom(id:String):android.graphics.Rect{
+                    val label="休憩箱画面 "+id
+                    state(label,"actors=1")
+                    val dims=art.catalog.rooms.getValue(id)
+                    val page=requireNotNull(findNode("rest_home_page",freshRoot()))
+                    val fields=page.stateDescription?.toString().orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                    val width=fields.getValue("canvasWidth").toInt()
+                    val height=fields.getValue("canvasHeight").toInt()
+                    val frame=stateOf(label,freshRoot()).orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                    val canvas=readBounds(label)
+                    val pageBounds=android.graphics.Rect().also(page::getBoundsInScreen)
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_theme_geometry","room="+id+";safe="+safe.flattenToString()+";page="+pageBounds.flattenToString()+";ax="+canvas.flattenToString()+";measured="+width+"x"+height+";viewport="+fields["viewportWidth"]+"x"+fields["viewportHeight"]+";header="+fields["headerHeight"]+";master="+dims.width+"x"+dims.height+";frameWidth="+fields["frameWidth"])})
+                    assertEquals(width.toString(),fields["frameWidth"])
+                    assertEquals(width.toString(),frame["canvasWidth"]);assertEquals(height.toString(),frame["canvasHeight"])
+                    assertTrue("actual scene inside system safe area",safe.contains(canvas))
+                    assertTrue("actual scene fully inside scroll viewport",pageBounds.contains(canvas))
+                    assertEquals("actual measured canvas not horizontally clipped",width,canvas.width())
+                    assertEquals("actual measured canvas not vertically clipped",height,canvas.height())
+                    assertTrue("actual unscaled scene ratio",kotlin.math.abs(canvas.height()-width*dims.height/dims.width)<=2.0)
+                    assertTrue("header and complete scene fit measured viewport",fields.getValue("headerHeight").toInt()+height<=fields.getValue("viewportHeight").toInt())
+                    return canvas
+                }
+                var canvas=inspectRoom("living")
+                if(landscapeOnly){
+                    for(id in listOf("study","bedroom","living")){
+                        actualTaggedClick("rest_home_room_"+id)
+                        canvas=inspectRoom(id)
+                    }
+                    checkpoint("R85_NATIVE_THREE_LANDSCAPE_FRAMES_OK")
+                }
                 for(room in listOf("living","study","bedroom")){
                     val button=requireNotNull(findNode("rest_home_room_"+room,freshRoot()))
                     assertTrue(button.isEnabled&&button.isClickable&&button.isVisibleToUser)
