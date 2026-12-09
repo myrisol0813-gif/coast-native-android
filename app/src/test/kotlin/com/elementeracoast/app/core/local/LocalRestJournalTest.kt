@@ -387,8 +387,8 @@ class LocalRestJournalTest{
         val master=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->requireNotNull(javaClass.getResourceAsStream("/rest-home/masters/"+path)).bufferedReader().use{it.readText()}}
         val contract=com.elementeracoast.app.core.model.RestHomeContract
         val catalog=master.catalog
-        val shape=contract.Appearance("model-shape","Synthetic wolf","wolf",catalog.version,catalog.bodies.getValue("wolf").palettes.first())
-        val human=contract.Appearance("human-shape","Synthetic cat","cat",catalog.version,catalog.bodies.getValue("cat").palettes.first())
+        val shape=com.elementeracoast.app.core.model.RestHomeContract.Appearance("model-shape","Synthetic wolf","wolf",catalog.version,catalog.bodies.getValue("wolf").palettes.first())
+        val human=com.elementeracoast.app.core.model.RestHomeContract.Appearance("human-shape","Synthetic cat","cat",catalog.version,catalog.bodies.getValue("cat").palettes.first())
         val household=contract.initial(catalog,shape,human).copy(humanEnabled=true)
         val key=com.elementeracoast.app.feature.daily.resthome.RestHomeHouseholds.KEY
         store.put(key,contract.encode(catalog,household))

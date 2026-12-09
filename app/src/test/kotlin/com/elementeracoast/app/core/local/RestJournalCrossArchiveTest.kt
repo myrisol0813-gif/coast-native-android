@@ -77,8 +77,8 @@ class RestJournalCrossArchiveTest {
             cache.putHistory(cid,RemoteHistory(conversationId=cid,turns=listOf(RemoteTurn(tid,user=RemoteUserBranch(variants=listOf(RemoteVariant(uid,"Synthetic matching user"))),assistant=RemoteAssistantBranches(variantsByUserVariant=mapOf("0" to listOf(RemoteVariant(replyId,"Synthetic matching reply",modelId=model,finishReason="stop",generationSource="chat"))))))))
             val master=com.elementeracoast.app.core.model.RestHomeMasterCatalog.load{path->resource("rest-home/masters/"+path)}
             val c=master.catalog;val contract=com.elementeracoast.app.core.model.RestHomeContract
-            val wolf=contract.Appearance(body.getValue("appearance_id").jsonPrimitive.content,"Synthetic wolf","wolf",c.version,c.bodies.getValue("wolf").palettes.first())
-            val cat=contract.Appearance("r78-human","Synthetic cat","cat",c.version,c.bodies.getValue("cat").palettes.first())
+            val wolf=com.elementeracoast.app.core.model.RestHomeContract.Appearance(body.getValue("appearance_id").jsonPrimitive.content,"Synthetic wolf","wolf",c.version,c.bodies.getValue("wolf").palettes.first())
+            val cat=com.elementeracoast.app.core.model.RestHomeContract.Appearance("r78-human","Synthetic cat","cat",c.version,c.bodies.getValue("cat").palettes.first())
             val household=contract.initial(c,wolf,cat).copy(revision=body.getValue("appearance_revision").jsonPrimitive.int)
             target.put(com.elementeracoast.app.feature.daily.resthome.RestHomeHouseholds.KEY,contract.encode(c,household))
             val journal=LocalRestJournal(target,master)
