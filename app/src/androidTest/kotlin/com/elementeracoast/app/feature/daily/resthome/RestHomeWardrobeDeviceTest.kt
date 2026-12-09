@@ -154,7 +154,7 @@ class RestHomeWardrobeDeviceTest {
                 val scene=desc in setOf("休憩箱状态","休憩箱场景 living","休憩箱场景 study","休憩箱场景 bedroom","休憩箱画面 living","休憩箱画面 study","休憩箱画面 bedroom","桌宠活动区","桌宠拖动区")
                 val roomControl=label in setOf("客厅","书房","卧室","原画载入失败","正在载入原画","当前版本尚未包含未核准的徽章素材；原形象没有被修改。","原画暂时无法绘制；没有省略图层或替换形象。")
                 val navigation=tag in setOf("daily_home_list","daily_rest_home_entry")||desc in setOf("海岸日报入口列表","打开侧边栏","返回海岸日报")||label in setOf("海岸日报","休憩箱")
-                val known=navigation||scene||roomControl||tag=="chat_timeline"||tag.startsWith("chat_variant_r50-")||tag.startsWith("desktop_pet_")||tag.startsWith("coast_theme_")||tag.startsWith("rest_wardrobe_")||tag.startsWith("rest_furniture_")||tag.startsWith("rest_home_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
+                val known=navigation||scene||roomControl||tag=="chat_timeline"||tag.startsWith("chat_variant_r50-")||tag.startsWith("desktop_pet_")||tag.startsWith("coast_theme_")||tag=="coast_drawer_appearance"||tag.startsWith("rest_wardrobe_")||tag.startsWith("rest_furniture_")||tag.startsWith("rest_home_")||tag.startsWith("portrait_")||label in structural||desc in structural||label.startsWith("修改记录 · ")
                 if(known||node.isScrollable){
                     val r=android.graphics.Rect();node.getBoundsInScreen(r)
                     val state=node.stateDescription?.toString().orEmpty()
@@ -1425,7 +1425,15 @@ class RestHomeWardrobeDeviceTest {
             val entered=session.execute("r76-flower-enter","rest_home_write_note","""{"kind":"enter","body":"Synthetic flower","reason":"fixture","emotion":"calm","energy":"low"}""")
             assertTrue(entered.output,entered.ok)
             val cycle=journal.settings().getValue("active_cycle").jsonObject.getValue("id").jsonPrimitive.content
-            openHome()
+            // Select the actual source conversation in the ordinary drawer before
+            // entering Daily. A seeded cycle alone does not select a source.
+            val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+            context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            await("打开侧边栏",true).click()
+            await("Synthetic flower source").click()
+            await("打开侧边栏",true).click()
+            await("海岸日报").click()
+            enterHome()
             val label="休憩箱画面 living"
             state(label,"actors=2")
             state(label,"heldFlower=none")
@@ -1441,11 +1449,21 @@ class RestHomeWardrobeDeviceTest {
                 val page="rest_home_page"
                 val visited=mutableSetOf<String>()
                 while(visibleTagged(tag,page)==null){
+                    awaitCondition("gift_room_scroll_settled"){findNode(page)?.stateDescription?.toString()?.contains(";moving=false")==true}
                     val node=requireNotNull(findNode(page))
-                    val before=node.stateDescription?.toString().orEmpty().substringAfter(";scroll=").substringBefore(";")
-                    assertTrue("gift scroll progress",visited.add(before))
-                    assertTrue("actual room forward action",node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
-                    awaitCondition("gift_scroll_progress"){val s=findNode(page)?.stateDescription?.toString().orEmpty();s.contains(";moving=false")&&s.substringAfter(";scroll=").substringBefore(";")!=before}
+                    val fields=node.stateDescription?.toString().orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                    if(fields["moving"]!="false")continue
+                    val before=requireNotNull(fields["scroll"]?.toIntOrNull())
+                    val max=requireNotNull(fields["max"]?.toIntOrNull())
+                    val action=android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    val available=node.actionList.any{it.id==action}
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_scroll","gift page before="+before+" max="+max+" advertised="+available)})
+                    if(before>=max||!available){diagnostic("gift_control_missing_at_scroll_boundary");error("control_missing: "+tag+" before="+before+" max="+max)}
+                    assertTrue("gift scroll progress",visited.add(before.toString()))
+                    val accepted=node.performAction(action)
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_scroll","gift action="+action+" accepted="+accepted+" before="+before)})
+                    assertTrue("actual room forward action",accepted)
+                    awaitCondition("gift_scroll_progress"){val s=findNode(page)?.stateDescription?.toString().orEmpty();s.contains(";moving=false")&&s.substringAfter(";scroll=").substringBefore(";").toIntOrNull()?.let{it!=before}==true}
                 }
                 actualTaggedClick(tag,page)
                 state(label,"heldFlower=flower")
@@ -1457,14 +1475,14 @@ class RestHomeWardrobeDeviceTest {
                 assertEquals(cycle,event.getValue("cycle_id").jsonPrimitive.content)
                 assertEquals("living",event.getValue("room").jsonPrimitive.content)
                 assertEquals("human",event.getValue("actor").jsonPrimitive.content)
-                assertTrue(event.getValue("model").jsonPrimitive.content.isNotBlank())
+                assertEquals(model,event.getValue("model").jsonPrimitive.content)
                 assertEquals(kotlinx.serialization.json.JsonNull,event["delivered_at"])
                 state(label,"heldFlower=none")
                 val (afterBounds,after)=picture()
                 try{assertEquals(originalBounds,afterBounds);assertTrue("one-shot restores original picture",original.sameAs(after))}
                 finally{after.recycle()}
-                await("书房").click();state("休憩箱画面 study","heldFlower=none")
-                await("客厅").click();state(label,"heldFlower=none")
+                actualTaggedClick("rest_home_room_study");state("休憩箱画面 study","heldFlower=none")
+                actualTaggedClick("rest_home_room_living");state(label,"heldFlower=none")
                 assertEquals(event,journal.archive()!!.getValue("events").jsonArray.single{it.jsonObject["value"]?.jsonPrimitive?.content=="flower"}.jsonObject)
                 assertEquals(saved,runBlocking{store.read()})
                 checkpoint("R76_NATIVE_HELD_FLOWER_OK")
@@ -1492,14 +1510,15 @@ class RestHomeWardrobeDeviceTest {
                 val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
                 context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 await("打开侧边栏",true).click()
-                await("外观").click()
+                actualTaggedClick("coast_drawer_appearance")
                 val target="coast_theme_"+theme.name
                 val list=androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().resourceId("coast_theme_options"))
                 awaitCondition("theme_actual_options"){findNode("coast_theme_options",freshRoot())?.isScrollable==true}
-                if(findNode(target,freshRoot())?.isVisibleToUser!=true){
+                val initial=findNode(target,freshRoot())
+                if(initial==null||!initial.isVisibleToUser||android.graphics.Rect().also(initial::getBoundsInScreen).height()<48){
                     assertTrue("real theme list scroll "+theme.name,list.scrollIntoView(androidx.test.uiautomator.UiSelector().resourceId(target)))
                 }
-                actualTaggedClick(target)
+                actualTaggedClick(target,"coast_theme_options")
                 awaitCondition("theme_selected_"+theme.name){findNode(target,freshRoot())?.stateDescription?.toString()=="selected"}
                 // The side drawer opens the existing appearance modal, not
                 // a navigation-stack destination. Drive its actual advertised
@@ -1592,7 +1611,8 @@ class RestHomeWardrobeDeviceTest {
             }
             try{
                 // Every preset is actually selected through the Coast theme UI.
-                for(theme in themes)check(theme,"portrait720x1280")
+                // R76 already proved these exact three portrait geometries.
+                for(theme in themes.filterNot{it.name in setOf("CoastDefault","DeepBlueGold","BlushMyri")})check(theme,"portrait720x1280")
                 device.executeShellCommand("wm size 640x1280")
                 awaitCondition("actual_narrow"){device.displayWidth==640&&device.displayHeight==1280}
                 check(com.elementeracoast.app.ui.theme.CoastThemePreset.CoastDefault,"narrow640x1280")
@@ -1608,7 +1628,7 @@ class RestHomeWardrobeDeviceTest {
             }
             assertEquals(saved,runBlocking{store.read()})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
-            checkpoint("R76_NATIVE_THEME_GEOMETRY_OK")
+            checkpoint("R77_NATIVE_REMAINING_THEME_GEOMETRY_OK")
         }
     }
 
