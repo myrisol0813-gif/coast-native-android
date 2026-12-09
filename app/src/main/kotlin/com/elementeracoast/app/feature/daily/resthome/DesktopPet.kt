@@ -4,6 +4,14 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.collectAsState
+import com.elementeracoast.app.feature.chat.ToolActivityBus
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,9 +35,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
-internal data class DesktopPetPreferences(val enabled:Boolean=false,val activity:Boolean=true)
+internal data class DesktopPetPreferences(val enabled:Boolean=false,val activity:Boolean=true,val chat:Boolean=true,val pages:Boolean=true,val size:Int=76,val follow:String="near",val stay:Int=8,val output:String="abstract"){
+    fun allows(chatPage:Boolean)=enabled&&(if(chatPage)chat else pages)
+}
 private fun preferences(context:Context)=context.getSharedPreferences("coast_desktop_pet_v1",Context.MODE_PRIVATE)
-private fun SharedPreferences.petValue()=DesktopPetPreferences(getBoolean("enabled",false),getBoolean("activity",true))
+private fun SharedPreferences.petValue()=DesktopPetPreferences(getBoolean("enabled",false),getBoolean("activity",true),
+    getBoolean("chat",true),getBoolean("pages",true),getInt("size",76).takeIf{it in setOf(56,76,100)}?:76,
+    if(getString("follow","near")=="edge")"edge" else "near",getInt("stay",8).takeIf{it in setOf(4,8,15)}?:8,
+    if(getString("output","abstract")=="visible")"visible" else "abstract")
 @Composable internal fun rememberDesktopPetPreferences():DesktopPetPreferences{
     val context=LocalContext.current.applicationContext
     val prefs=remember(context){preferences(context)}
@@ -55,7 +68,18 @@ private fun SharedPreferences.petValue()=DesktopPetPreferences(getBoolean("enabl
         Text("显示真实前台活动",Modifier.weight(1f))
         Switch(value.activity,{prefs.edit().putBoolean("activity",it).apply()})
     }
-    Text("关闭呈现不会修改休憩周期；不读取键入正文。",style=MaterialTheme.typography.labelSmall)
+    for((key,label,checked) in listOf(Triple("chat","聊天页面",value.chat),Triple("pages","其他应用内页面",value.pages))){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(checked,{prefs.edit().putBoolean(key,it).apply()})}
+    }
+    Text("大小")
+    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((size,label) in listOf(56 to "小",76 to "中",100 to "大"))FilterChip(value.size==size,{prefs.edit().putInt("size",size).apply()},{Text(label)})}
+    Text("跟随方式")
+    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((key,label) in listOf("near" to "对话附近","edge" to "沿边"))FilterChip(value.follow==key,{prefs.edit().putString("follow",key).apply()},{Text(label)})}
+    Text("拖动停留")
+    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(s in listOf(4,8,15))FilterChip(value.stay==s,{prefs.edit().putInt("stay",s).apply()},{Text("${s}秒")})}
+    Text("输出呈现")
+    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((key,label) in listOf("abstract" to "抽象字符","visible" to "当前可见回复"))FilterChip(value.output==key,{prefs.edit().putString("output",key).apply()},{Text(label)})}
+    Text("关闭呈现不会修改休憩周期；仅本应用前台，不读取键入正文。原生桌宠在不遮挡正文的保留活动区内移动。",style=MaterialTheme.typography.labelSmall)
 }
 internal fun desktopPetMode(journal:JsonObject):String?{
     if((journal["ok"] as? JsonPrimitive)?.booleanOrNull!=true)return null
@@ -67,14 +91,14 @@ internal fun desktopPetMode(journal:JsonObject):String?{
     val id=((cycle as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
     return if(enabled&&!id.isNullOrBlank())"door" else null
 }
-private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,val door:Bitmap?,val keyboard:Bitmap,val ball:Bitmap,val paper:Bitmap,val humanBall:Boolean,val cache:RestHomeRenderCache)
+private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,val door:Bitmap?,val keyboard:Bitmap,val ball:Bitmap,val paper:Bitmap,val tool:Bitmap,val book:Bitmap,val humanBall:Boolean,val cache:RestHomeRenderCache)
 
 /** Foreground presentation only, from the same owner repositories.
  * Reserved lane avoids covering messages or composer. */
-@Composable internal fun DesktopPetBar(localMode:Boolean,activity:Boolean,typing:Boolean,phase:String?,sourceId:String,model:String,modelBusy:Boolean,onVisit:()->Unit){
+@Composable internal fun DesktopPetBar(localMode:Boolean,prefs:DesktopPetPreferences,typing:Boolean,phase:String?,visibleReply:String,sourceId:String,model:String,modelBusy:Boolean,onVisit:()->Unit){
     val context=LocalContext.current.applicationContext
     val lifecycle=LocalLifecycleOwner.current.lifecycle
-    val pixels=with(LocalDensity.current){64.dp.roundToPx()}.coerceIn(1,256)
+    val pixels=with(LocalDensity.current){prefs.size.dp.roundToPx()}.coerceIn(1,256)
     var frame by remember(localMode,pixels){mutableStateOf<PetFrame?>(null)}
     LaunchedEffect(context,lifecycle,localMode,pixels){
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){
@@ -93,7 +117,7 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
                                 val human=if(household.humanEnabled)household.appearances.first{it.id==household.bindings["human"]}else null
                                 suspend fun draw(a:com.elementeracoast.app.core.model.RestHomeContract.Appearance)=cache.preview(a,"idle",pixels,pixels)
                                 PetFrame(mode,draw(model),human?.let{draw(it)},if(mode=="door")cache.interactionIcon("door",pixels)else null,
-                                    cache.interactionIcon("keyboard",pixels),cache.interactionIcon("ball",pixels),cache.interactionIcon("paper",pixels),
+                                    cache.interactionIcon("keyboard",pixels),cache.interactionIcon("ball",pixels),cache.interactionIcon("paper",pixels),cache.interactionIcon("tool",pixels),cache.interactionIcon("book",pixels),
                                     human?.bodyId in setOf("snake","bird","penguin"),cache)
                             }
                         }catch(e:CancellationException){throw e}catch(_:Exception){frame=null}
@@ -113,17 +137,52 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
             else Text("请先打开自己的普通聊天或无线电波窗口。")
         }
     },confirmButton={TextButton(onClick={menu=false}){Text("关闭")}},dismissButton={TextButton(onClick={menu=false;onVisit()}){Text("回家")}})
-    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal=12.dp),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
-        if(activity&&typing&&f.human!=null){
-            Image((if(f.humanBall)f.ball else f.keyboard).asImageBitmap(),"本应用输入活动",Modifier.size(26.dp),contentScale=ContentScale.Fit)
-        }
-        f.human?.let{Image(it.asImageBitmap(),"我的形象",Modifier.size(58.dp),contentScale=ContentScale.Fit)}
-        if(activity&&f.mode=="pet"&&phase in setOf("waiting","output")){
-            Image(f.paper.asImageBitmap(),if(phase=="output")"正在输出" else "正在等待回复",Modifier.size(26.dp),contentScale=ContentScale.Fit)
-        }
-        Box(Modifier.size(64.dp).clickable{if(f.mode=="door")onVisit() else menu=true},contentAlignment=Alignment.Center){
-            f.door?.let{Image(it.asImageBitmap(),"休憩中 · 点击探望",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
-            Image(f.model.asImageBitmap(),if(f.mode=="door")"箱内形象" else "桌宠 · 回家",Modifier.size(if(f.mode=="door")34.dp else 60.dp),contentScale=ContentScale.Fit)
+    val notice by ToolActivityBus.notice.collectAsState()
+    var observedPhase by remember(sourceId,phase){mutableStateOf<String?>(null)}
+    LaunchedEffect(notice,sourceId,phase){
+        observedPhase=null
+        val n=notice
+        if(phase!=null&&n?.conversationId==sourceId&&n.petPhase!=null){
+            val remaining=1600L-(android.os.SystemClock.elapsedRealtime()-n.at)
+            if(remaining>0){observedPhase=n.petPhase;delay(remaining);observedPhase=null}
         }
     }
+    val activePhase=if(prefs.activity&&f.mode=="pet")observedPhase?:phase else null
+    var position by remember(sourceId,prefs.follow){mutableFloatStateOf(1f)}
+    var held by remember(sourceId){mutableLongStateOf(0L)}
+    var dragging by remember{mutableStateOf(false)}
+    LaunchedEffect(held,prefs.stay){if(held!=0L){delay(prefs.stay*1000L);position=1f;held=0L}}
+    BoxWithConstraints(Modifier.fillMaxWidth().height(prefs.size.dp).padding(horizontal=8.dp),contentAlignment=Alignment.CenterStart){
+      val groupWidth=(prefs.size.dp*(if(f.human!=null)2 else 1)+if(prefs.activity)52.dp else 0.dp).coerceAtMost(maxWidth)
+      val travel=(maxWidth-groupWidth).coerceAtLeast(0.dp)
+      val density=LocalDensity.current
+      Row(Modifier.offset(x=travel*position).width(groupWidth).fillMaxHeight(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
+        if(prefs.activity&&typing&&f.human!=null){
+            Row(Modifier.width(38.dp),verticalAlignment=Alignment.CenterVertically){if(f.humanBall)PetMotionIcon(f.ball,"本应用输入活动",18,"typing");PetMotionIcon(f.keyboard,"本应用输入活动",20,"typing")}
+        }
+        f.human?.let{Image(it.asImageBitmap(),"我的形象",Modifier.size((prefs.size-8).dp),contentScale=ContentScale.Fit)}
+        if(activePhase in setOf("waiting","output","tool","reading")){
+            val activityLabel=when(activePhase){"tool"->"真实工具活动";"reading"->"真实资料读取";"output"->"正在输出";else->"正在等待回复"}
+            Column(Modifier.width(42.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                PetMotionIcon(when(activePhase){"tool"->f.tool;"reading"->f.book;else->f.paper},activityLabel,24,activePhase!!)
+                if(activePhase in setOf("waiting","output"))Text(if(activePhase=="waiting")"· ∙ ✧" else if(prefs.output=="visible")visibleReply.takeLast(36) else "≋ ∴ ·",maxLines=2,style=MaterialTheme.typography.labelSmall)
+            }
+        }
+        Box(Modifier.size(prefs.size.dp).pointerInput(travel,sourceId){
+            detectDragGesturesAfterLongPress(onDragStart={dragging=true;held=0L},onDrag={change,amount->
+                change.consume();val span=with(density){travel.toPx()};if(span>0)position=(position+amount.x/span).coerceIn(0f,1f)
+            },onDragEnd={dragging=false;held=android.os.SystemClock.elapsedRealtime()},onDragCancel={dragging=false;held=android.os.SystemClock.elapsedRealtime()})
+        }.clickable{if(!dragging){if(f.mode=="door")onVisit() else menu=true}},contentAlignment=Alignment.Center){
+            f.door?.let{Image(it.asImageBitmap(),"休憩中 · 点击探望",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
+            Image(f.model.asImageBitmap(),if(f.mode=="door")"箱内形象" else "桌宠 · 回家",Modifier.size(if(f.mode=="door")(prefs.size*.54).dp else (prefs.size-4).dp),contentScale=ContentScale.Fit)
+        }
+    }
+    }
+}
+@Composable private fun PetMotionIcon(bitmap:Bitmap,label:String,size:Int,phase:String){
+    val motion=rememberInfiniteTransition(label="pet activity")
+    val v by motion.animateFloat(0f,1f,infiniteRepeatable(tween(if(phase=="typing")380 else 800,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="pet motion")
+    Image(bitmap.asImageBitmap(),label,Modifier.size(size.dp).graphicsLayer{
+        if(phase=="typing")translationY=-3.dp.toPx()*v else if(phase=="tool"||phase=="reading")rotationZ=-7+14*v else scaleY=.9f+.1f*v
+    },contentScale=ContentScale.Fit)
 }

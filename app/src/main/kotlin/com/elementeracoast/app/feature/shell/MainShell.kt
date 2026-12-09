@@ -258,10 +258,20 @@ fun MainShell(
                 state.activeFeature == FeatureDestination.Daily ||
                 state.activeFeature == FeatureDestination.IslandLetter ||
                 state.activeFeature == FeatureDestination.Wolf
+            val petAllowed=petPreferences.allows(state.activeFeature==null)&&state.authenticated&&!homeVisible&&!drawerState.isOpen&&!state.showModelPicker&&!showWindowContext&&!showThemeWardrobe&&!showOrbit
+            val nearChat=petPreferences.follow=="near"&&state.activeFeature==null
+            val petContent:@Composable ()->Unit={
+                DesktopPetBar(state.localMode,petPreferences,petTypingActive,state.desktopPetActivity,state.desktopPetVisibleTail,
+                    state.activeConversationId.orEmpty().takeIf{state.activeRoomType in setOf(RoomType.Main,RoomType.Radio)}.orEmpty(),state.currentModel.orEmpty(),state.isStreaming||state.isFinalizing||state.backgroundGeneration){
+                    petVisit=true
+                    if(state.activeFeature!=FeatureDestination.Daily)onOpenFeature(FeatureDestination.Daily)
+                }
+            }
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbar) },
+                bottomBar = {if(petAllowed&&nearChat)petContent()},
                 topBar = {
                     Column {
                         if (!ownsPageChrome) {
@@ -275,13 +285,7 @@ fun MainShell(
                                 onMore = { showWindowContext = true }
                             )
                         }
-                        if (petPreferences.enabled && state.authenticated && !homeVisible && !drawerState.isOpen && !state.showModelPicker && !showWindowContext && !showThemeWardrobe && !showOrbit) {
-                            DesktopPetBar(state.localMode, petPreferences.activity, petTypingActive, state.desktopPetActivity,
-                                state.activeConversationId.orEmpty().takeIf{state.activeRoomType in setOf(RoomType.Main,RoomType.Radio)}.orEmpty(),state.currentModel.orEmpty(),state.isStreaming||state.isFinalizing||state.backgroundGeneration) {
-                                petVisit = true
-                                if (state.activeFeature != FeatureDestination.Daily) onOpenFeature(FeatureDestination.Daily)
-                            }
-                        }
+                        if(petAllowed&&!nearChat)petContent()
                         if (canShowRelease) shownRelease?.let { release ->
                             SnowLetterSurface(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -349,7 +353,7 @@ fun MainShell(
                             onUploadAttachment = onUploadAttachment,
                             onRemovePendingAttachment = onRemovePendingAttachment,
                             onComposerDraftChange = { value ->
-                                if (petPreferences.enabled && petPreferences.activity) petTyping = android.os.SystemClock.elapsedRealtimeNanos()
+                                if (petPreferences.allows(true) && petPreferences.activity) petTyping = android.os.SystemClock.elapsedRealtimeNanos()
                                 onComposerDraftChange(value)
                             },
                             onSend = onSend,

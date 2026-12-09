@@ -46,5 +46,6 @@ data class CoastShellState(
     val localMode: Boolean = false,
     val currentImageModel: String = "",
     val imageModels: List<String> = emptyList(),
-    val desktopPetActivity: String? = null
+    val desktopPetActivity: String? = null,
+    val desktopPetVisibleTail:String=""
 )

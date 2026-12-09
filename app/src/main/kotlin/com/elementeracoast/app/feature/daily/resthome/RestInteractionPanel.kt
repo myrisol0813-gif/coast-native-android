@@ -104,7 +104,7 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
     for(e in records){
         Text((if(e.field("actor")=="model")"模型 · " else "小寒 · ")+(gifts[e.field("value")]?:touches[e.field("value")]?:e.field("value"))+
             (if(e.field("body").isNotEmpty())"："+e.field("body") else "")+
-            (if(e.field("actor")=="human")if(e.field("delivered_at").isNotEmpty())" · 已传递" else " · 待传递" else " · 已保存表情"),style=MaterialTheme.typography.bodySmall)
+            (if(e.field("actor")=="human")if(e.field("delivered_at").isNotEmpty())" · 已传递" else if(e["delivery_frozen"]?.jsonPrimitive?.booleanOrNull==true)" · 归档保留，传递未授权" else " · 待传递" else " · 已保存表情"),style=MaterialTheme.typography.bodySmall)
     }
     if(cursor)Text("当前显示最新20条；早期原记录保留。",style=MaterialTheme.typography.labelSmall)
 }

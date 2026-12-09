@@ -104,6 +104,7 @@ class CoastShellViewModel(
         var preparing = true
         var streaming = false
         var petOutput = false
+        var petVisibleTail = ""
         var messageId: Long? = null
         var preview: List<ChatMessage>? = null
     }
@@ -119,7 +120,8 @@ class CoastShellViewModel(
             backgroundGeneration = run != null && !visible,
             streamingMessageId = if (streaming) run?.messageId else null,
             streamingVariantIndex = null,
-            desktopPetActivity = if (streaming) { if (run?.petOutput == true) "output" else "waiting" } else null
+            desktopPetActivity = if (visible&&run?.preparing==true) "waiting" else if (streaming) { if (run?.petOutput == true) "output" else "waiting" } else null,
+            desktopPetVisibleTail=if(streaming&&run?.petOutput==true)run.petVisibleTail else ""
         )
     }
 
@@ -1290,7 +1292,7 @@ class CoastShellViewModel(
                 when (progress) {
                     is ChatProgress.Delta -> {
                         partial += progress.text
-                        if (progress.text.isNotEmpty()) generationRun?.petOutput = true
+                        if (progress.text.isNotEmpty()) generationRun?.apply{petOutput=true;petVisibleTail=partial.takeLast(36)}
                         showStreaming(conversationId, cleared, turnId, modelId, partial)
                     }
                     is ChatProgress.Completed -> {
@@ -1399,8 +1401,8 @@ class CoastShellViewModel(
             sequenceRepository.streamReplyRun(request).collect{event->
                 when(event){
                     is ReplyRunEvent.Start->Unit
-                    is ReplyRunEvent.Begin->{mid=event.messageId;index=event.index;partial="";run?.petOutput=false;preview()}
-                    is ReplyRunEvent.Delta->{partial+=event.content;if(event.content.isNotEmpty())run?.petOutput=true;preview()}
+                    is ReplyRunEvent.Begin->{mid=event.messageId;index=event.index;partial="";run?.apply{petOutput=false;petVisibleTail=""};preview()}
+                    is ReplyRunEvent.Delta->{partial+=event.content;if(event.content.isNotEmpty())run?.apply{petOutput=true;petVisibleTail=partial.takeLast(36)};preview()}
                     is ReplyRunEvent.Committed->{
                         canonical=event.history;tail=event.variant;mid=null;partial=""
                         if(notified.add(event.variant.id))notifyCommitted(cid,event.variant)

@@ -115,7 +115,7 @@ internal class LocalDirectChatRepository(
                         }).collect{event->
                             when(event){
                                 is com.elementeracoast.app.feature.chatgpt.NativeChatEvent.Delta->{content+=event.text;emit(ReplyRunEvent.Delta(mid,event.text))}
-                                is com.elementeracoast.app.feature.chatgpt.NativeChatEvent.Tool->ToolActivityBus.publish(event.id,event.name,event.ok)
+                                is com.elementeracoast.app.feature.chatgpt.NativeChatEvent.Tool->ToolActivityBus.publish(event.id,event.name,event.ok,cid,event.name)
                                 is com.elementeracoast.app.feature.chatgpt.NativeChatEvent.Completed->{
                                     content=event.text
                                     session?.confirmInteractionDelivery()
@@ -135,7 +135,7 @@ internal class LocalDirectChatRepository(
                     LocalSequenceControl(claim.mayContinue,claim.tools,claim.tokens,policy.wireLimit),previous.first).collect{event->
                     when(event){
                         is LocalProviderEvent.Delta->{content+=event.text;emit(ReplyRunEvent.Delta(mid,event.text))}
-                        is LocalProviderEvent.Tool->{runs.addAll(event.result.furnitureRuns);ToolActivityBus.publish(event.id,event.name,event.result.ok)}
+                        is LocalProviderEvent.Tool->{runs.addAll(event.result.furnitureRuns);ToolActivityBus.publish(event.id,event.name,event.result.ok,cid,event.name)}
                         is LocalProviderEvent.Done->{done=event}
                     }
                 }}
@@ -200,7 +200,7 @@ internal class LocalDirectChatRepository(
                 is LocalProviderEvent.Delta -> { content += event.text; emit(ChatProgress.Delta(event.text)) }
                 is LocalProviderEvent.Tool -> {
                     runs.addAll(event.result.furnitureRuns)
-                    ToolActivityBus.publish(event.id,event.name,event.result.ok)
+                    ToolActivityBus.publish(event.id,event.name,event.result.ok,conversationId,event.name)
                 }
                 is LocalProviderEvent.Done -> {
                     if (content.isBlank()&&image?.saved!=true&&session?.stickerSaved!=true) throw CoastApiException(CoastApiErrorKind.Model, "local_empty_reply", "供应商没有返回可显示的文字。")

@@ -232,7 +232,7 @@ class DefaultChatRepository(
                         ToolActivityBus.publish(
                             id = "web-search-$turnId",
                             text = if (sourceCount > 0) "网络搜索完成 · $sourceCount 个来源" else "网络搜索完成",
-                            success = true
+                            success = true,conversationId=conversationId,toolName="web_search"
                         )
                     }
                 }
@@ -241,7 +241,7 @@ class DefaultChatRepository(
                     val id = obj?.get("id")?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { "tool-$turnId-${System.nanoTime()}" }
                     val name = obj?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty()
                     val ok = obj?.get("ok")?.jsonPrimitive?.booleanOrNull ?: true
-                    ToolActivityBus.publish(id, friendlyToolActivity(name, ok), ok)
+                    ToolActivityBus.publish(id, friendlyToolActivity(name, ok), ok,conversationId,name)
                 }
                 is ApiStreamEvent.Done -> {
                     finishReason = event.finishReason

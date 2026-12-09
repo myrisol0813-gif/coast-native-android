@@ -40,7 +40,7 @@ internal class LocalRestJournal(private val store:LocalPersistence){
     data class EventSnapshot(val source:Source,val ids:List<String>,val prompt:String)
     @Serializable private data class Document(val revision:Int=0,val settings:Settings=Settings(),
         val restEpoch:Int=0,val excerptEpoch:Int=0,val activeId:String?=null,val notes:List<Note> = emptyList(),val cycles:List<Cycle> = emptyList(),
-        val grants:List<Source> = emptyList(),val counts:List<Count> = emptyList(),val events:List<Event> = emptyList(),val outsideEligibleIds:Set<String> = emptySet())
+        val grants:List<Source> = emptyList(),val counts:List<Count> = emptyList(),val events:List<Event> = emptyList(),val outsideEligibleIds:Set<String> = emptySet(),val frozenDeliveryIds:Set<String> = emptySet())
     private fun document():Document=store.get(KEY).takeIf{it.isNotEmpty()}?.let{json.decodeFromString(Document.serializer(),it)}
         ?:Document()
     private fun save(d:Document){store.put(KEY,json.encodeToString(Document.serializer(),d))}
@@ -202,8 +202,8 @@ internal class LocalRestJournal(private val store:LocalPersistence){
         val sourceIds=(ns.map{it.conversation_id}+es.map{it.conversation_id}+ts.map{it.cid}).toSet()
         require(RemoteCacheStore(store,strictReads=true).conversations().none{it.id in sourceIds&&it.roomType !in setOf("main","radio")})
         val old=document()
-        val next=Document(revision=1,settings=settings.copy(rest_enabled=false,excerpt_enabled=false,rest_history=false,excerpt_history=false),restEpoch=1,excerptEpoch=1,activeId=active,notes=ns,cycles=cs,counts=ts,events=es)
-        val same=old.copy(revision=1,restEpoch=1,excerptEpoch=1,grants=emptyList(),outsideEligibleIds=emptySet(),cycles=old.cycles.sortedWith(compareBy<Cycle>{it.started_at}.thenBy{it.id}))==next
+        val next=Document(revision=1,settings=settings.copy(rest_enabled=false,excerpt_enabled=false,rest_history=false,excerpt_history=false),restEpoch=1,excerptEpoch=1,activeId=active,notes=ns,cycles=cs,counts=ts,events=es,frozenDeliveryIds=es.filter{it.actor=="human"&&it.delivered_at==null}.map{it.id}.toSet())
+        val same=old.copy(revision=1,restEpoch=1,excerptEpoch=1,grants=emptyList(),outsideEligibleIds=emptySet(),frozenDeliveryIds=next.frozenDeliveryIds,cycles=old.cycles.sortedWith(compareBy<Cycle>{it.started_at}.thenBy{it.id}))==next
         require(same||old==Document()){"目标休憩资料已存在且不同；不覆盖。"}
         val n=1+ns.size+cs.size+es.size+ts.size
         if(write&&!same)save(next)
@@ -365,17 +365,17 @@ internal class LocalRestJournal(private val store:LocalPersistence){
             return@atomic j.eventReceipt(it)
         }
         require(if(cycle==null)d.activeId==null else d.settings.rest_enabled&&d.activeId==cycle){"休憩周期已变化或关闭。"}
-        require(d.events.count{it.actor=="human"&&it.conversation_id==cid&&it.delivered_at==null}<200){"待传递已达200条。"}
+        require(d.events.count{it.actor=="human"&&it.conversation_id==cid&&it.delivered_at==null&&it.id !in d.frozenDeliveryIds}<200){"待传递已达200条。"}
         val event=Event((d.events.lastOrNull()?.seq?:0)+1,id,cid,cycle,model,"human",kind,value,body,room,System.currentTimeMillis())
         j.save(d.copy(events=d.events+event,outsideEligibleIds=if(cycle==null)d.outsideEligibleIds+id else d.outsideEligibleIds));j.eventReceipt(event)
     }
     fun events(cid:String,cycle:String?,model:String,cursor:Long?=null,limit:Int=20):JsonObject{
         require(safeId.matches(cid)&&(cycle==null||safeId.matches(cycle))&&model.isNotBlank()&&model.toByteArray().size<=180&&ordinaryRoom(cid)&&limit in 1..20&&(cursor==null||cursor>0))
-        val rows=document().events.asReversed().filter{it.conversation_id==cid&&it.cycle_id==cycle&&it.model==model&&(cursor==null||it.seq<cursor)}.take(limit+1)
-        return buildJsonObject{put("ok",true);put("items",JsonArray(rows.take(limit).map(::eventJson)));put("next_cursor",if(rows.size>limit)JsonPrimitive(rows[limit-1].seq)else JsonNull)
+        val d=document();val rows=d.events.asReversed().filter{it.conversation_id==cid&&it.cycle_id==cycle&&it.model==model&&(cursor==null||it.seq<cursor)}.take(limit+1)
+        return buildJsonObject{put("ok",true);put("items",JsonArray(rows.take(limit).map{e->val v=eventJson(e);if(e.id in d.frozenDeliveryIds)JsonObject(v+("delivery_frozen" to JsonPrimitive(true)))else v}));put("next_cursor",if(rows.size>limit)JsonPrimitive(rows[limit-1].seq)else JsonNull)
             put("limits",buildJsonObject{put("body_bytes",1000);put("pending",200);put("read",20);put("delivery_bytes",4096)})}
     }
-    private fun jEligible(e:Event,source:Source,d:Document)=if(e.cycle_id==null)source.outside&&e.id in d.outsideEligibleIds else source.read&&d.settings.rest_enabled
+    private fun jEligible(e:Event,source:Source,d:Document)=e.id !in d.frozenDeliveryIds&&if(e.cycle_id==null)source.outside&&e.id in d.outsideEligibleIds else source.read&&d.settings.rest_enabled
     fun prepareEvents(source:Source):EventSnapshot?{
         val d=document();live(source,d)
         val pending=d.events.filter{it.actor=="human"&&it.conversation_id==source.cid&&it.model==source.model&&it.delivered_at==null&&jEligible(it,source,d)}.take(40)

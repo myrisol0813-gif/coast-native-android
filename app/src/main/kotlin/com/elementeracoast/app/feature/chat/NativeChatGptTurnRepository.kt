@@ -96,7 +96,7 @@ internal class NativeChatGptTurnRepository(
                         inference.stream(slug,envelope,context,effort,NativePlanSequence(step.mayContinue,step.toolBudget,step.tokenBudget)).collect{event->
                             when(event){
                                 is NativeChatEvent.Delta->emit(wire.accept(CoastSseEvent("reply_delta",buildJsonObject{put("message_id",mid);put("content",event.text)})))
-                                is NativeChatEvent.Tool->ToolActivityBus.publish(event.id,event.name,event.ok)
+                                is NativeChatEvent.Tool->ToolActivityBus.publish(event.id,event.name,event.ok,request.conversationId,event.name)
                                 is NativeChatEvent.Completed->{if(done!=null)bad();done=event}
                             }
                         }
@@ -230,7 +230,7 @@ internal class NativeChatGptTurnRepository(
                         id = event.id,
                         text = if (event.ok) "ChatGPT 工具完成 · " + event.name
                             else "ChatGPT 工具失败 · " + event.name,
-                        success = event.ok
+                        success = event.ok,conversationId=conversationId,toolName=event.name
                     )
                 }
                 is NativeChatEvent.Completed -> {
