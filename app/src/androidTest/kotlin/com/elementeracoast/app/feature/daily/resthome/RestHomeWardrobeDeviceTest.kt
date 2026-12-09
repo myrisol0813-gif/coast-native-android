@@ -1889,6 +1889,21 @@ class RestHomeWardrobeDeviceTest {
                 assertEquals(saved,runBlocking{store.read()})
                 inst.sendStatus(2,android.os.Bundle().apply{putString("coast_theme_geometry","theme="+theme.name+";geometry="+geometry+";safe="+safe.flattenToString()+";canvas="+canvas.flattenToString()+";preview="+preview.flattenToString()+";options="+listBounds.flattenToString())})
             }
+            val priorAuto=device.executeShellCommand("settings get system accelerometer_rotation").trim()
+            val priorRotation=device.executeShellCommand("settings get system user_rotation").trim()
+            val priorOverride=Regex("Override size: ([0-9]+x[0-9]+)").find(device.executeShellCommand("wm size"))?.groupValues?.get(1)
+            fun actualLandscape(report:Boolean=false):Boolean{
+                val activity=resumedCoastActivity(inst)?:return false
+                var orientation=0;var rotation=-1;var bounds=android.graphics.Rect();var decorWidth=0;var decorHeight=0
+                inst.runOnMainSync{
+                    orientation=activity.resources.configuration.orientation
+                    rotation=activity.display?.rotation?:-1
+                    bounds=android.graphics.Rect(activity.windowManager.currentWindowMetrics.bounds)
+                    decorWidth=activity.window.decorView.width;decorHeight=activity.window.decorView.height
+                }
+                if(report)inst.sendStatus(2,android.os.Bundle().apply{putString("coast_theme_geometry","rotation="+rotation+";orientation="+orientation+";window="+bounds.flattenToString()+";decor="+decorWidth+"x"+decorHeight+";device="+device.displayWidth+"x"+device.displayHeight)})
+                return orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE&&rotation in setOf(android.view.Surface.ROTATION_90,android.view.Surface.ROTATION_270)&&bounds.width()>bounds.height()&&decorWidth>decorHeight&&device.displayWidth>device.displayHeight
+            }
             try{
                 // Every preset is actually selected through the Coast theme UI.
                 // R76 already proved these exact three portrait geometries.
@@ -1901,16 +1916,132 @@ class RestHomeWardrobeDeviceTest {
                 awaitCondition("actual_wide"){device.displayWidth==1000&&device.displayHeight==1280}
                 check(com.elementeracoast.app.ui.theme.CoastThemePreset.CreamPaper,"wide1000x1280")
                 }
+                // An isolated landscape-only run starts on the launcher;
+                // its portrait policy can ignore rotation. First resume the
+                // real Coast Activity, exactly as the earlier R60 device case.
                 device.executeShellCommand("wm size 720x1280")
+                val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+                context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                await("打开侧边栏",true)
+                awaitCondition("coast_foreground_before_rotation",60){resumedCoastActivity(inst)!=null}
+                actualLandscape(true)
                 device.setOrientationLeft()
-                awaitCondition("actual_landscape"){device.displayWidth>device.displayHeight}
+                try{awaitCondition("actual_landscape",60){actualLandscape()}}finally{actualLandscape(true)}
+                checkpoint("R84_NATIVE_LANDSCAPE_ACTIVITY_OK")
                 check(com.elementeracoast.app.ui.theme.CoastThemePreset.AuroraNight,"landscape")
+                assertTrue("actual landscape retained through room and wardrobe",actualLandscape(true))
             }finally{
-                device.setOrientationNatural();device.executeShellCommand("wm size 720x1280");device.unfreezeRotation()
+                device.setOrientationNatural()
+                device.executeShellCommand("wm size "+(priorOverride?:"reset"))
+                device.unfreezeRotation()
+                for((key,value) in listOf("user_rotation" to priorRotation,"accelerometer_rotation" to priorAuto)){
+                    if(value=="null")device.executeShellCommand("settings delete system "+key)
+                    else if(value.matches(Regex("[0-3]")))device.executeShellCommand("settings put system "+key+" "+value)
+                }
             }
             assertEquals(saved,runBlocking{store.read()})
             assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
             checkpoint(if(landscapeOnly)"R82_NATIVE_LANDSCAPE_THEME_GEOMETRY_OK" else if(remainingOnly)"R77_NATIVE_REMAINING_THEME_GEOMETRY_OK" else "R76_NATIVE_THEME_GEOMETRY_OK")
+        }
+    }
+
+    @Test fun actualAuthoredLocalMotionTracks(){
+        with(Fixture()){
+            assertFresh()
+            val human=art.namedAppearance("cat","r84-human","Synthetic human")
+            fun parse(s:String)=javax.xml.parsers.DocumentBuilderFactory.newInstance().apply{isNamespaceAware=true}.newDocumentBuilder().parse(s.byteInputStream())
+            fun node(doc:org.w3c.dom.Document,id:String):org.w3c.dom.Element{
+                val all=doc.getElementsByTagName("*")
+                return (0 until all.length).map{all.item(it) as org.w3c.dom.Element}.single{it.getAttribute("id")==id}
+            }
+            fun serialize(doc:org.w3c.dom.Document)=java.io.StringWriter().also{javax.xml.transform.TransformerFactory.newInstance().newTransformer().transform(javax.xml.transform.dom.DOMSource(doc),javax.xml.transform.stream.StreamResult(it))}.toString()
+            fun render(a:RestHomeContract.Appearance,pose:String,prop:String?,ms:Int?=null):android.graphics.Bitmap{
+                val view=art.bodies.getValue(a.bodyId).getValue("viewBox").jsonPrimitive.content.trim().split(Regex("""\s+""")).map(String::toDouble)
+                return NativeRaster.drawDetailed(art.paintAppearance(a,pose,prop,ms),"whole",view[2].roundToInt(),view[3].roundToInt(),motionMillis=ms).bitmap
+            }
+            val h0=render(human,"idle",null)
+            try{
+                data class Track(val body:String,val pose:String,val prop:String?,val id:String,val attr:String,val first:Int,val last:Int)
+                val cases=listOf(
+                    Track("penguin","cheer","book","wingL","transform",0,125),
+                    Track("penguin","cheer","book","pawR","transform",0,125),
+                    Track("penguin","cheer","book","stars","opacity",0,1375),
+                    Track("wolf","idle","book","eyes","transform",0,2250),
+                    Track("wolf","idle","book","earL","transform",0,1125),
+                    Track("wolf","idle","book","tail","transform",0,1125),
+                    Track("wolf","cheer","book","pawR","transform",0,375),
+                    Track("wolf","sad",null,"tear","opacity",0,1125),
+                    Track("snake","sleep",null,"z1","opacity",0,1750),
+                    Track("snake","sleep",null,"z2","transform",1250,3000),
+                    Track("snake","cling",null,"tongue","transform",0,625)
+                )
+                for(c in cases){
+                    val a=art.namedAppearance(c.body,"r84-model","Synthetic model")
+                    val view=art.bodies.getValue(c.body).getValue("viewBox").jsonPrimitive.content.trim().split(Regex("""\s+""")).map(String::toDouble)
+                    val w=view[2].roundToInt();val h=view[3].roundToInt()
+                    fun prepared(ms:Int)=parse(NativeRaster.prepare(art.paintAppearance(a,c.pose,c.prop,ms),"whole",w,h,motionMillis=ms))
+                    val first=prepared(c.first);val last=prepared(c.last)
+                    val left=node(first,c.id);val right=node(last,c.id)
+                    val v0=left.getAttribute(c.attr);val v1=right.getAttribute(c.attr)
+                    assertTrue("actual local track changed "+c.body+"/"+c.id,v0.isNotBlank()&&v1.isNotBlank()&&v0!=v1)
+                    if(c.body=="penguin"&&c.id=="pawR"){
+                        val children=right.childNodes
+                        assertTrue("held book follows actual right wing joint",(0 until children.length).mapNotNull{children.item(it) as? org.w3c.dom.Element}.any{it.getAttribute("data-audit-mount")=="prop"})
+                    }
+                    if(c.id=="eyes"){
+                        assertTrue("wolf authored eye bounds center",v1.startsWith("translate(160.0 132.0)"))
+                    }
+                    // Positive control: only this local property is frozen at
+                    // the earlier value. All other transforms, including root
+                    // and tail paths, remain byte-identical in both rasters.
+                    val live=render(a,c.pose,c.prop,c.last)
+                    right.setAttribute(c.attr,v0)
+                    val control=NativeRaster.draw(serialize(last),"whole",w,h)
+                    try{assertFalse("local track contributes actual pixels "+c.body+"/"+c.id,live.sameAs(control))}
+                    finally{live.recycle();control.recycle()}
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_local_track",c.body+"/"+c.pose+"/"+c.id+"/"+c.attr+";from="+v0+";to="+v1+";pixels=different")})
+                }
+                // Verify exact phase, default fill, and independent property
+                // sampling on the authored CSS, not an invented curve.
+                val snake=art.source("creatures/snake.svg")
+                val wolf=art.source("creatures/wolf.svg")
+                val s=RestHomeMasterMotion.Tracks(snake)
+                val k=RestHomeMasterMotion.Tracks(wolf)
+                assertNull(s.sample("dream 3.6s infinite","1.2s",null,null,1000))
+                assertEquals(.85,requireNotNull(s.sample("dream 3.6s infinite","1.2s",null,null,3000)).opacity!!,1e-8)
+                assertEquals("scaleY(.07)",k.sample("blink 5s infinite",null,null,null,2300)?.transform)
+                assertEquals("translateY(-10px)",k.sample("raise .4s infinite alternate-reverse",null,null,null,0)?.transform)
+                assertEquals("none",k.sample("raise .4s infinite alternate-reverse",null,null,null,400)?.transform)
+                // Static restoration remains the exact same original-derived
+                // raster; transient sampling must never mutate the asset or
+                // independent human. Check both held and non-held originals.
+                for(body in listOf("penguin","wolf","snake")){
+                    val a=art.namedAppearance(body,"r84-model","Synthetic model")
+                    val before=render(a,"sit","book")
+                    try{
+                        val frames=(0..4).map{render(a,"cheer","book",it*125)}
+                        try{assertTrue("actual consecutive raster frames "+body,frames.zipWithNext().all{(a,b)->!a.sameAs(b)})}
+                        finally{frames.forEach{it.recycle()}}
+                        val restored=render(a,"sit","book")
+                        try{assertTrue("exact original held image restoration "+body,before.sameAs(restored))}
+                        finally{restored.recycle()}
+                    }finally{before.recycle()}
+                }
+                val h1=render(human,"idle",null)
+                try{assertTrue("independent static human unchanged",h0.sameAs(h1))}finally{h1.recycle()}
+                // All 16 original bodies and six declared poses consume
+                // their existing active tracks at a nonzero sampled frame.
+                for(body in art.bodies.keys){
+                    val a=art.namedAppearance(body,"r84-matrix","Synthetic model")
+                    for(pose in listOf("idle","cling","cheer","sad","sit","sleep")){
+                        val raw=art.paintAppearance(a,pose,motionMillis=125)
+                        val cooked=NativeRaster.prepare(raw,"whole",320,320,motionMillis=125)
+                        assertFalse("no executable SVG animation "+body+"/"+pose,cooked.contains("<animate"))
+                    }
+                }
+                assertNull(runBlocking{store.read()})
+                checkpoint("R84_NATIVE_LOCAL_TRACKS_OK")
+            }finally{h0.recycle()}
         }
     }
 

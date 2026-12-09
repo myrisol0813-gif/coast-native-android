@@ -125,6 +125,7 @@ internal object NativeRaster {
             when(m.groupValues[1]){
                 "translateX"->{require(a.size==1);"translate("+a[0]+" 0)"}
                 "translateY"->{require(a.size==1);"translate(0 "+a[0]+")"}
+                "scaleY"->{require(a.size==1);"scale(1 "+a[0]+")"}
                 "translate","scale"->{require(a.size in 1..2);m.groupValues[1]+"("+a.joinToString(" ")+")"}
                 "rotate"->{require(a.size==1);"rotate("+a[0]+")"}
                 else->error("unsupported master transform")
@@ -132,8 +133,31 @@ internal object NativeRaster {
         }
         return "translate("+xy[0]+" "+xy[1]+") "+body+" translate("+(-xy[0])+" "+(-xy[1])+")"
     }
-    fun prepare(source:String,part:String,width:Int,height:Int,filters:Boolean=true):String =
-        serializeSvg(prepareDocument(source,part,width,height,filters))
+    /** Exact fill-box center for the authored eye groups: circles and
+     * ellipses, including nested color groups. Reject unsupported geometry
+     * rather than silently using a guessed pivot. CSS transform replaces
+     * the group's presentation transform, just as in the original SVG. */
+    private fun eyeOrigin(eye:Element):String{
+        require(eye.getAttribute("id")=="eyes"&&eye.localName=="g")
+        var left=Double.POSITIVE_INFINITY;var top=Double.POSITIVE_INFINITY
+        var right=Double.NEGATIVE_INFINITY;var bottom=Double.NEGATIVE_INFINITY
+        fun number(e:Element,k:String)=e.getAttribute(k).toDouble().also{require(it.isFinite())}
+        for(e in elements(eye).drop(1)){
+            require(!e.hasAttribute("transform"))
+            if(e.localName=="g")continue
+            require(e.localName in setOf("circle","ellipse"))
+            val x=number(e,"cx");val y=number(e,"cy")
+            val rx=number(e,if(e.localName=="circle")"r" else "rx")
+            val ry=number(e,if(e.localName=="circle")"r" else "ry")
+            require(rx>0&&ry>0)
+            left=minOf(left,x-rx);right=maxOf(right,x+rx)
+            top=minOf(top,y-ry);bottom=maxOf(bottom,y+ry)
+        }
+        require(left.isFinite()&&top.isFinite()&&right>left&&bottom>top)
+        return "${(left+right)/2} ${(top+bottom)/2}"
+    }
+    fun prepare(source:String,part:String,width:Int,height:Int,filters:Boolean=true,motionMillis:Int?=null):String =
+        serializeSvg(prepareDocument(source,part,width,height,filters,motionMillis=motionMillis))
 
     private fun prepareDocument(source:String,part:String,width:Int,height:Int,filters:Boolean,measure:PrepareMeasure=PrepareMeasure(),motionMillis:Int?=null):Document {
         val validationStart=SystemClock.elapsedRealtimeNanos()
@@ -174,6 +198,7 @@ internal object NativeRaster {
         // then preserve the exact same ordered subset and DOM traversal.
         val masterCss=sheet.joinToString("\n"){it.textContent}
         val css=rules(masterCss).sortedWith(cascadeOrder)
+        val tracks=motionMillis?.let{RestHomeMasterMotion.Tracks(masterCss)}
         measure.selectors=css.size.toLong()
         measure.selectorParts=css.sumOf{it.selector.partCount}.toLong()
         sheet.forEach{it.parentNode.removeChild(it)}
@@ -194,10 +219,14 @@ internal object NativeRaster {
             static.putAll(declarations(e.getAttribute("style")).filterKeys{!it.startsWith("--")})
             for(i in 0 until e.attributes.length){val a=e.attributes.item(i);if("var(" in a.nodeValue)a.nodeValue=resolve(a.nodeValue)}
             val baseTransform=static["transform"]?.removeSuffix("!important")?.trim()
-            val motion=if(motionMillis!=null&&e.getAttribute("id")=="pet")RestHomeMasterMotion.sample(masterCss,static["animation"],baseTransform,motionMillis)?:baseTransform else baseTransform
+            val sampled=if(tracks!=null&&motionMillis!=null&&static["display"]!="none"&&e.getAttribute("display")!="none")
+                tracks.sample(static["animation"],static["animation-delay"],baseTransform?:e.getAttribute("transform").takeIf{it.isNotBlank()},static["opacity"]?:e.getAttribute("opacity").takeIf{it.isNotBlank()},motionMillis) else null
+            val motion=sampled?.transform?:baseTransform
             if(motion!=null){
-                require(static["transform-box"]!="fill-box"){"active fill-box transform not supported"}
-                e.setAttribute("transform",transform(motion,static["transform-origin"].orEmpty()))
+                val origin=if(static["transform-box"]=="fill-box"){
+                    require(static["transform-origin"]=="center");eyeOrigin(e)
+                }else static["transform-origin"].orEmpty()
+                e.setAttribute("transform",transform(motion,origin))
             }
             for((k,value) in static){
                 val v=resolve(value.removeSuffix("!important").trim())
@@ -208,6 +237,7 @@ internal object NativeRaster {
                     else->error("unsupported master static property: "+k)
                 }
             }
+            sampled?.opacity?.let{e.setAttribute("opacity",it.toString())}
             if(!filters)e.removeAttribute("filter")
             e.removeAttribute("style")
             measure.apply+=SystemClock.elapsedRealtimeNanos()-applyStart
