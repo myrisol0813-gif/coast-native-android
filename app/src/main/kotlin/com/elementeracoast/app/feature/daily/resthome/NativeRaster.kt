@@ -81,6 +81,12 @@ internal object NativeRaster {
         if(raw.isBlank())null else raw.substringBefore(':').trim() to raw.substringAfter(':').trim()
     }.toMap()
     private data class Rule(val selector:StaticSelector,val props:Map<String,String>,val weight:Int,val order:Int)
+    private val cascadeOrder=compareBy<Rule>{it.weight}.thenBy{it.order}
+    private val colorSlot=Regex("var\\((--[A-Za-z0-9_-]+)(?:,\\s*([^)]*))?\\)")
+    private val svgName=Regex("[A-Za-z_][A-Za-z0-9_.-]*")
+    private val attributeName=Regex("[A-Za-z_][A-Za-z0-9_.:-]*")
+    private val staticProperties=setOf("display","fill","stroke","opacity","color","stroke-width","stroke-linecap","stroke-linejoin")
+    private val forbiddenElements=setOf("script","foreignObject","image","animate","animateTransform","animateMotion","set")
     private fun rules(css:String):List<Rule> {
         val out=mutableListOf<Rule>()
         val s=css.replace(Regex("/\\*[\\s\\S]*?\\*/"),"")
@@ -148,7 +154,7 @@ internal object NativeRaster {
         val svg=doc.documentElement
         require(svg.localName=="svg"&&svg.namespaceURI=="http://www.w3.org/2000/svg")
         for(e in elements(svg)){
-            require(e.localName !in setOf("script","foreignObject","image","animate","animateTransform","animateMotion","set"))
+            require(e.localName !in forbiddenElements)
             for(i in 0 until e.attributes.length){
                 val a=e.attributes.item(i);require(!a.nodeName.startsWith("on",true))
                 if(a.localName in setOf("href","src"))require(a.nodeValue.startsWith("#"))
@@ -164,13 +170,15 @@ internal object NativeRaster {
         val ruleStart=SystemClock.elapsedRealtimeNanos()
         val all=elements(svg)
         val sheet=all.filter{it.localName=="style"}
-        val css=rules(sheet.joinToString("\n"){it.textContent})
+        // Cascade order is independent of the matched element. Sort once,
+        // then preserve the exact same ordered subset and DOM traversal.
+        val css=rules(sheet.joinToString("\n"){it.textContent}).sortedWith(cascadeOrder)
         measure.selectors=css.size.toLong()
         measure.selectorParts=css.sumOf{it.selector.partCount}.toLong()
         sheet.forEach{it.parentNode.removeChild(it)}
         val scene=all.firstOrNull{it.getAttribute("id")=="scene"}
         val palette=declarations(scene?.getAttribute("style").orEmpty()).filterKeys{it.startsWith("--")}
-        fun resolve(v:String)=Regex("var\\((--[A-Za-z0-9_-]+)(?:,\\s*([^)]*))?\\)").replace(v){m->
+        fun resolve(v:String)=colorSlot.replace(v){m->
             palette[m.groupValues[1]]?:m.groupValues[2].takeIf{it.isNotBlank()}?:error("unresolved master color slot")
         }
         measure.rules=SystemClock.elapsedRealtimeNanos()-ruleStart
@@ -178,7 +186,7 @@ internal object NativeRaster {
             measure.elements++
             val static=linkedMapOf<String,String>()
             val matchStart=SystemClock.elapsedRealtimeNanos()
-            for(r in css.filter{it.selector.matches(e)}.sortedWith(compareBy<Rule>{it.weight}.thenBy{it.order}))static.putAll(r.props)
+            for(r in css)if(r.selector.matches(e))static.putAll(r.props)
             measure.match+=SystemClock.elapsedRealtimeNanos()-matchStart
             measure.matchChecks+=css.size.toLong()
             val applyStart=SystemClock.elapsedRealtimeNanos()
@@ -194,7 +202,7 @@ internal object NativeRaster {
                 when {
                     k=="transform"||k=="transform-origin"||k=="transform-box"||k.startsWith("animation")||k.startsWith("transition")->Unit
                     k=="filter"->{if(filters)e.setAttribute(k,v)else e.removeAttribute(k)}
-                    k in setOf("display","fill","stroke","opacity","color","stroke-width","stroke-linecap","stroke-linejoin")->e.setAttribute(k,v)
+                    k in staticProperties->e.setAttribute(k,v)
                     else->error("unsupported master static property: "+k)
                 }
             }
@@ -232,7 +240,7 @@ internal object NativeRaster {
         }
         fun emit(e:Element){
             require(e.namespaceURI==namespace&&e.prefix.isNullOrEmpty()){"SVG_ELEMENT_NAMESPACE"}
-            require(Regex("[A-Za-z_][A-Za-z0-9_.-]*").matches(e.nodeName))
+            require(svgName.matches(e.nodeName))
             out.append('<').append(e.nodeName)
             // Declare SVG exactly once at the root. Any nested redundant SVG
             // declarations are semantically identical; xlink and xml prefixes
@@ -247,7 +255,7 @@ internal object NativeRaster {
                     (a.namespaceURI.isNullOrEmpty()&&!name.contains(':')||
                      a.namespaceURI==xlink&&name.startsWith("xlink:")||
                      a.namespaceURI==xml&&name.startsWith("xml:"))){"SVG_ATTRIBUTE_NAMESPACE"}
-                require(Regex("[A-Za-z_][A-Za-z0-9_.:-]*").matches(name))
+                require(attributeName.matches(name))
                 out.append(' ').append(name).append("=\"");escape(a.nodeValue,true);out.append('"')
             }
             out.append('>')

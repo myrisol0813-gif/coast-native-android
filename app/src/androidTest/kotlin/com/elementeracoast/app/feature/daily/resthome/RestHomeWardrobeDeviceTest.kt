@@ -685,6 +685,22 @@ class RestHomeWardrobeDeviceTest {
         }
     }
 
+    @Test fun actualStaticCascadePreservesPixels(){
+        // Independent explicit drawing, not a second invocation of the
+        // same CSS cascade. Check specificity, equal-weight source order,
+        // descendants, inline override, variable fallback and local filter.
+        val prefix="""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><defs><filter id="blur"><feGaussianBlur stdDeviation="1"/></filter></defs>"""
+        val styled=prefix+"""<style>.mark{fill:#ff0000}.mark{fill:#00ff00}#scene .mark{fill:var(--tone);stroke:var(--outline,#202020);stroke-width:2}rect.mark{opacity:.8}</style><g id="scene" style="--tone:#405080"><rect class="mark" x="10" y="10" width="40" height="40" style="fill:#e0a020;filter:url(#blur)"/><rect class="mark" x="50" y="50" width="20" height="20"/></g><rect class="mark" x="10" y="60" width="15" height="10"/></svg>"""
+        val explicit=prefix+"""<g id="scene"><rect class="mark" x="10" y="10" width="40" height="40" fill="#e0a020" stroke="#202020" stroke-width="2" opacity=".8" filter="url(#blur)"/><rect class="mark" x="50" y="50" width="20" height="20" fill="#405080" stroke="#202020" stroke-width="2" opacity=".8"/></g><rect class="mark" x="10" y="60" width="15" height="10" fill="#00ff00" opacity=".8"/></svg>"""
+        val a=NativeRaster.draw(styled,"whole",160,160)
+        val b=NativeRaster.draw(explicit,"whole",160,160)
+        try{assertTrue("exact RGBA cascade pixels",a.sameAs(b))}
+        finally{a.recycle();b.recycle()}
+        assertTrue(runCatching{NativeRaster.prepare(styled.replace("url(#blur)","url(https://example.invalid/a)"),"whole",160,160)}.isFailure)
+        assertTrue(runCatching{NativeRaster.prepare(styled.replace("opacity:.8","unsupported-property:1"),"whole",160,160)}.isFailure)
+        InstrumentationRegistry.getInstrumentation().sendStatus(2,android.os.Bundle().apply{putString("coast_checkpoint","R64_NATIVE_CASCADE_PIXELS_OK")})
+    }
+
     @Test fun actualLandscapeDesktopPetKeyboardAndReturn(){
         with(Fixture()){
             assertFresh()
@@ -712,9 +728,13 @@ class RestHomeWardrobeDeviceTest {
                 state(label,"mode=pet;actors=2")
                 awaitCondition("landscape_one_loop"){DesktopPetLifecycleObservation.activeLoops()==1}
                 checkpoint("R60_NATIVE_LANDSCAPE_READY_OK")
+                fun defaultAnchor(lane:android.graphics.Rect,handle:android.graphics.Rect):Boolean=
+                    lane.contains(handle)&&handle.width()>0&&handle.height()>0&&
+                        kotlin.math.abs(lane.right-handle.right)<=1&&
+                        kotlin.math.abs((lane.top+lane.bottom)-(handle.top+handle.bottom))<=1
                 val start=await("桌宠拖动区",true).visibleBounds
                 val lane=await(label,true).visibleBounds
-                assertTrue(lane.contains(start))
+                assertTrue("initial default anchor in its actual lane",defaultAnchor(lane,start))
                 val from=android.graphics.Point(start.centerX(),start.centerY())
                 val to=android.graphics.Point((from.x-lane.width()/4).coerceAtLeast(lane.left+start.width()/2),from.y)
                 assertTrue("real landscape drag",device.swipe(arrayOf(from,from,to),120))
@@ -815,7 +835,18 @@ class RestHomeWardrobeDeviceTest {
                 inst.sendStatus(2,android.os.Bundle().apply{putString("coast_window_metrics","scenario=landscape_real_input_animation;animatorScale="+animationScale+";"+samples.summary())})
                 verifyAvoidance()
                 checkpoint("R60_NATIVE_LANDSCAPE_ACTIVITY_OK")
-                awaitCondition("landscape_drag_return",prefs.getInt("stay",8).toLong()+5){stateOf(label,appRoot())?.contains(";position=1.0;vertical=0.5;held=false")==true}
+                fun returnedToCurrentLane():Boolean{
+                    val root=appRoot()
+                    val laneNode=visibleNode(root,label)?:return false
+                    val handleNode=visibleNode(root,"桌宠拖动区")?:return false
+                    if(!laneNode.refresh()||!handleNode.refresh())return false
+                    return laneNode.stateDescription?.toString()?.contains(";position=1.0;vertical=0.5;held=false")==true&&
+                        defaultAnchor(bounds(laneNode),bounds(handleNode))
+                }
+                try{awaitCondition("landscape_drag_return",prefs.getInt("stay",8).toLong()+5){returnedToCurrentLane()}}
+                catch(e:Exception){reportIme("drag_return_failed");throw e}
+                reportIme("drag_return")
+                verifyAvoidance()
                 checkpoint("R60_NATIVE_LANDSCAPE_DRAG_RETURN_OK")
                 assertTrue(device.pressBack())
                 awaitCondition("landscape_keyboard_closed"){imeBounds()==null&&actualInsetBounds()==null}
@@ -824,7 +855,7 @@ class RestHomeWardrobeDeviceTest {
                 state(label,"mode=pet;actors=2")
                 awaitCondition("portrait_one_quiet_loop"){DesktopPetLifecycleObservation.activeLoops()==1&&DesktopPetLifecycleObservation.activeMotions()==0&&stateOf(label,inst.uiAutomation.rootInActiveWindow)?.contains(";position=1.0;vertical=0.5;held=false")==true}
                 val portraitHandle=await("桌宠拖动区",true).visibleBounds
-                assertTrue(await(label,true).visibleBounds.contains(portraitHandle))
+                assertTrue("portrait default anchor in current lane",defaultAnchor(await(label,true).visibleBounds,portraitHandle))
                 assertEquals(saved,runBlocking{store.read()})
                 assertFalse(prefs.getBoolean("shareInputDuration",false))
                 assertNull(com.elementeracoast.app.core.local.LocalRestJournal(NativeWorkspace.persistence(context)).archive())
