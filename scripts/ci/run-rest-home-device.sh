@@ -43,7 +43,7 @@ with zipfile.ZipFile("app/build/outputs/apk/debug/app-debug.apk") as z:
     assert not any("rest-home-private-png" in n or "R95-synthetic" in n or "R95-invalid" in n or n.endswith("/badges.json") for n in names)
     print("R95_NATIVE_RUNTIME_ONLY_PNG_APK_SCOPE_OK")
 PY
-  methods=(actualPrivateBadgePickerSaveCancelAndScope)
+  methods=(actualPrivateBadgePickerSaveCancelAndScope actualWardrobeSaveReopenCancel)
 elif [[ "${1:-}" == --r90 ]]; then
   methods=(actualFourFeatureOrdinaryMatrixAndCancellation)
 elif [[ "${1:-}" == --r86 ]]; then

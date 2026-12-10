@@ -267,10 +267,17 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                         item(key="palette-reset"){TextButton(enabled=!saving&&a.colors.isNotEmpty(),onClick={update(a.copy(colors=emptyMap()))}){Text("恢复预设颜色")}}
                     }
                     else->{
+                        item(key="private-badge-info"){
+                            Column{
+                                Text("私人徽章",style=MaterialTheme.typography.titleSmall)
+                                Text("仅此设备 · 不上传、不随形象导出。透明 PNG ≤256 KiB，最长边≤1024像素；总空间4 MiB。",style=MaterialTheme.typography.labelSmall)
+                                if(!badgeAvailable)Text("请先进入本机工作区或已登录会话。",style=MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        // Independently measured action row: never bury the
+                        // picker behind a multi-placeable lazy item taller than
+                        // the compact portrait options viewport.
                         item(key="private-badge-import"){
-                            Text("私人徽章",style=MaterialTheme.typography.titleSmall)
-                            Text("仅此设备 · 不上传、不随形象导出。透明 PNG ≤256 KiB，最长边≤1024像素；总空间4 MiB。",style=MaterialTheme.typography.labelSmall)
-                            if(!badgeAvailable)Text("请先进入本机工作区或已登录会话。",style=MaterialTheme.typography.labelSmall)
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                 TextButton(modifier=Modifier.testTag("rest_wardrobe_badge_import").semantics{testTagsAsResourceId=true},enabled=!saving&&importTarget==null&&badgeAvailable,onClick={
                                     importTarget=a.id

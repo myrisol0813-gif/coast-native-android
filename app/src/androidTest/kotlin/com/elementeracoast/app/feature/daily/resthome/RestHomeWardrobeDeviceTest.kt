@@ -217,6 +217,10 @@ class RestHomeWardrobeDeviceTest {
                 clipped(list)?:return null
             }else android.graphics.Rect(0,0,device.displayWidth,device.displayHeight)
             if(!area.contains(visible))return null
+            if(tag.startsWith("rest_wardrobe_badge_")){
+                val raw=android.graphics.Rect().also(node::getBoundsInScreen)
+                if(!area.contains(raw)||raw!=visible)return null
+            }
             return VisibleControl(node,area,visible)
         }
         fun visibleTagged(tag:String,listTag:String):UiObject2?{
@@ -234,15 +238,24 @@ class RestHomeWardrobeDeviceTest {
             }
             fun field(s:String,name:String)=s.substringAfter(";$name=","").substringBefore(';').toIntOrNull()
             fun range():String{
-                val state=stateOf(desc,inst.uiAutomation.rootInActiveWindow).orEmpty()
+                val state=stateOf(desc,if(fullyVisible)freshRoot() else inst.uiAutomation.rootInActiveWindow).orEmpty()
                 return listOf("first","offset","last","total").joinToString(":"){field(state,it)?.toString()?:"?"}
             }
             fun awaitProgress(before:String):Boolean{
                 val end=SystemClock.elapsedRealtime()+5_000
+                var stableRange:String?=null
+                var stableSamples=0
                 while(SystemClock.elapsedRealtime()<end){
-                    val moving=fullyVisible&&stateOf(desc,inst.uiAutomation.rootInActiveWindow)?.contains(";scrolling=true")==true
-                    if(!moving&&(visible()!=null||range()!=before))return true
-                    SystemClock.sleep(50)
+                    if(fullyVisible){
+                        val current=stateOf(desc,freshRoot()).orEmpty()
+                        val position=listOf("first","offset","last","total").joinToString(":"){field(current,it)?.toString()?:"?"}
+                        if(current.contains(";scrolling=false")&&(position!=before||visible()!=null)){
+                            stableSamples=if(stableRange==position)stableSamples+1 else 1
+                            stableRange=position
+                            if(stableSamples>=3)return true
+                        }else{stableRange=null;stableSamples=0}
+                    }else if(visible()!=null||range()!=before)return true
+                    SystemClock.sleep(75)
                 }
                 return false
             }
@@ -273,7 +286,8 @@ class RestHomeWardrobeDeviceTest {
             val total=field(stateOf(desc,inst.uiAutomation.rootInActiveWindow).orEmpty(),"total")?:error("missing list range")
             repeat(total+1){
                 visible()?.let{return it}
-                val state=stateOf(desc,inst.uiAutomation.rootInActiveWindow).orEmpty()
+                if(fullyVisible)awaitCondition("settled_step_"+listTag){stateOf(desc,freshRoot())?.contains(";scrolling=false")==true}
+                val state=stateOf(desc,if(fullyVisible)freshRoot() else inst.uiAutomation.rootInActiveWindow).orEmpty()
                 val before=range()
                 if(!seen.add(before)){diagnostic("repeated_range_"+listTag);error("control_missing: "+label+" state="+state)}
                 val backwards=index<(field(state,"first")?:0)
@@ -361,8 +375,8 @@ class RestHomeWardrobeDeviceTest {
                 context.contentResolver.update(uri,android.content.ContentValues().apply{put(android.provider.MediaStore.Downloads.IS_PENDING,0)},null,null)
             }
             fun choose(name:String){
-                option(if(privateStore.read().isEmpty())"导入 PNG" else "替换 PNG",4,"rest_wardrobe_badge_import")
-                awaitCondition("actual_system_document_picker",15){device.currentPackageName!=context.packageName}
+                option(if(privateStore.read().isEmpty())"导入 PNG" else "替换 PNG",5,"rest_wardrobe_badge_import")
+                awaitCondition("actual_system_document_picker",15){device.currentPackageName in setOf("com.android.documentsui","com.google.android.documentsui")}
                 if(!device.hasObject(By.text(name))){
                     val menu=device.findObject(By.desc("Show roots"))?:device.findObject(By.desc("Show navigation drawer"))
                     if(menu!=null){menu.click();await("Downloads",seconds=10).click()}
@@ -381,8 +395,11 @@ class RestHomeWardrobeDeviceTest {
                 return try{IntArray(bounds.width()*bounds.height()).also{screen.getPixels(it,0,bounds.width(),bounds.left,bounds.top,bounds.width(),bounds.height())}}finally{screen.recycle()}
             }
             fun slider(tag:String,index:Int,value:Float){
-                listControl("rest_wardrobe_options","衣帽间选项",index,By.res(tag).enabled(true),tag)
+                listControl("rest_wardrobe_options","衣帽间选项",index,By.res(tag).enabled(true),tag,fullyVisible=true,actionTag=tag)
                 val node=requireNotNull(findNode(tag,freshRoot()))
+                val area=android.graphics.Rect().also(requireNotNull(findNode("rest_wardrobe_options"))::getBoundsInScreen)
+                val raw=android.graphics.Rect().also(node::getBoundsInScreen)
+                assertTrue("actual slider inside options viewport",area.contains(raw)&&!raw.isEmpty)
                 val action=android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id
                 assertTrue(node.isVisibleToUser&&node.isEnabled&&node.actionList.any{it.id==action})
                 assertTrue(node.performAction(action,android.os.Bundle().apply{
@@ -400,10 +417,10 @@ class RestHomeWardrobeDeviceTest {
                 val imported=shot("衣帽间预览")
                 assertFalse("actual preview pixels change",bare.contentEquals(imported))
                 assertTrue(privateStore.read().isEmpty())
-                slider("rest_wardrobe_badge_size",5,160f)
+                slider("rest_wardrobe_badge_size",6,160f)
                 state("衣帽间预览","privateBadge=true;badgeSize=160;badgeY=0")
                 val scaled=shot("衣帽间预览");assertFalse(imported.contentEquals(scaled))
-                slider("rest_wardrobe_badge_y",6,-22f)
+                slider("rest_wardrobe_badge_y",7,-22f)
                 state("衣帽间预览","privateBadge=true;badgeSize=160;badgeY=-22")
                 val shifted=shot("衣帽间预览");assertFalse(scaled.contentEquals(shifted))
                 assertTrue(privateStore.read().isEmpty())
@@ -479,7 +496,7 @@ class RestHomeWardrobeDeviceTest {
                     assertTrue(runCatching{NativeRaster.draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"><image href=\"data:image/png;base64,AAAA\"/></svg>","whole",1,1)}.isFailure)
                 }finally{cache.close()}
                 openWardrobe();state("衣帽间预览","privateBadge=true;badgeSize=160;badgeY=-22")
-                option("移除私人徽章",4,"rest_wardrobe_badge_remove")
+                option("移除私人徽章",5,"rest_wardrobe_badge_remove")
                 state("衣帽间预览","privateBadge=false;badgeSize=0;badgeY=0")
                 await("保存形象库").click();state("休憩箱画面 living","actors=1")
                 assertTrue(PrivateBadgeStore.production(context).read().isEmpty())
@@ -531,7 +548,7 @@ class RestHomeWardrobeDeviceTest {
             checkpoint("R56_NATIVE_WARDROBE_PALETTE_CLICK_OK")
             await("配饰").click()
             state("衣帽间选项","panel=accessory;selected=bound")
-            option("眼镜：无",4,"rest_wardrobe_glasses")
+            option("眼镜：无",6,"rest_wardrobe_glasses")
             val glasses=tagged("rest_wardrobe_glasses_choice_round")
             assertTrue(glasses.text=="圆框"||glasses.findObject(By.text("圆框"))!=null)
             actualTaggedClick("rest_wardrobe_glasses_choice_round")
