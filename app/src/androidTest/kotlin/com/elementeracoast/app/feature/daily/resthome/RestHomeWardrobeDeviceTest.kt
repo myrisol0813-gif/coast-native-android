@@ -407,6 +407,15 @@ class RestHomeWardrobeDeviceTest {
                 }
             }
             val pickerPackages=setOf("com.android.documentsui","com.google.android.documentsui")
+            fun syntheticLabels(value:CharSequence?):Set<String>{
+                val text=value?.toString().orEmpty()
+                fun filenameChar(c:Char)=c.isLetterOrDigit()||c in "._-"
+                return syntheticNames.filterTo(mutableSetOf()){name->
+                    val start=text.indexOf(name)
+                    start>=0&&(start==0||!filenameChar(text[start-1]))&&
+                        (start+name.length==text.length||!filenameChar(text[start+name.length]))
+                }
+            }
             // Only allowlisted synthetic filenames and system navigation
             // labels are emitted; all other labels are length-only.
             fun pickerSnapshot(phase:String){
@@ -417,7 +426,8 @@ class RestHomeWardrobeDeviceTest {
                 val allowed=syntheticNames+setOf("Downloads","Recent","Images","Open from","Show roots","Hide roots","Show navigation drawer","Close navigation drawer","List view","Grid view","Switch to list view","Switch to grid view","No items","No files","Open","Cancel")
                 fun safe(value:CharSequence?):String{
                     val s=value?.toString().orEmpty()
-                    return if(s in allowed)s else "len:"+s.length
+                    val names=syntheticLabels(s)
+                    return if(s in allowed)s else "len:"+s.length+(if(names.isEmpty())"" else ";synthetic="+names.sorted().joinToString(","))
                 }
                 var count=0
                 fun visit(node:android.view.accessibility.AccessibilityNodeInfo?,depth:Int){
@@ -434,61 +444,101 @@ class RestHomeWardrobeDeviceTest {
                 visit(root,0)
                 pickerEvidence("phase="+phase+" nodes="+count)
             }
-            // DocumentsUI replaces its window tree as Recent/Downloads load.
-            // Query and act in the same fresh snapshot; never retain a
-            // UiObject2 across a picker transition or retry an accepted click.
-            fun pickerClick(label:String,description:Boolean=false):Boolean{
-                val root=freshRoot()?:return false
-                if(root.packageName?.toString() !in pickerPackages)return false
-                val click=android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK
-                fun target(node:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo?{
-                    if(node==null||node.packageName?.toString() !in pickerPackages)return null
-                    val match=if(description)node.contentDescription?.toString()==label else node.text?.toString()==label||
-                        (label in syntheticNames&&node.contentDescription?.toString()==label)
-                    if(match&&node.isVisibleToUser&&node.isEnabled){
-                        val bounds=android.graphics.Rect().also(node::getBoundsInScreen)
-                        if(!bounds.isEmpty&&android.graphics.Rect.intersects(bounds,android.graphics.Rect(0,0,device.displayWidth,device.displayHeight))){
-                            var row:android.view.accessibility.AccessibilityNodeInfo?=node
-                            while(row!=null){
-                                val candidate=row
-                                if(candidate.packageName?.toString() !in pickerPackages)break
-                                val area=android.graphics.Rect().also(candidate::getBoundsInScreen)
-                                // DocumentsUI's recycler accessibility router
-                                // may advertise ACTION_CLICK independently of
-                                // View.isClickable. Require the real action on
-                                // the named row/ancestor, not on the list itself.
-                                if(candidate.isScrollable)break
-                                if(candidate.isVisibleToUser&&candidate.isEnabled&&area.contains(bounds.centerX(),bounds.centerY())&&candidate.actionList.any{it.id==click})return candidate
-                                row=candidate.parent
+            // The R98 device tree proves the Downloads toolbar and breadcrumb
+            // are present, but grid cards expose compound descriptions rather
+            // than independent filename text. Use the real system list view,
+            // and only choose a uniquely identified row of the directory.
+            fun pickerRoot():android.view.accessibility.AccessibilityNodeInfo?=
+                freshRoot()?.takeIf{it.packageName?.toString() in pickerPackages}
+            fun pickerNodes(node:android.view.accessibility.AccessibilityNodeInfo?):List<android.view.accessibility.AccessibilityNodeInfo>{
+                if(node==null||node.packageName?.toString() !in pickerPackages)return emptyList()
+                val out=mutableListOf(node)
+                for(i in 0 until node.childCount)out.addAll(pickerNodes(node.getChild(i)))
+                return out
+            }
+            fun pickerId(node:android.view.accessibility.AccessibilityNodeInfo)=node.viewIdResourceName.orEmpty().substringAfterLast('/')
+            fun pickerBounds(node:android.view.accessibility.AccessibilityNodeInfo):android.graphics.Rect?{
+                if(!node.isVisibleToUser||!node.isEnabled)return null
+                val b=android.graphics.Rect().also(node::getBoundsInScreen)
+                if(b.isEmpty||!android.graphics.Rect(0,0,device.displayWidth,device.displayHeight).contains(b))return null
+                return b
+            }
+            fun pickerControl(root:android.view.accessibility.AccessibilityNodeInfo?,id:String)=
+                pickerNodes(root).singleOrNull{pickerId(it)==id&&it.isVisibleToUser}
+            fun downloadsReady(root:android.view.accessibility.AccessibilityNodeInfo?):Boolean{
+                if(root==null||pickerControl(root,"drawer_roots")!=null)return false
+                val toolbar=pickerControl(root,"toolbar")?:return false
+                val breadcrumb=pickerControl(root,"horizontal_breadcrumb")?:return false
+                return pickerNodes(toolbar).any{it.text?.toString()=="Downloads"&&it.isVisibleToUser}&&
+                    pickerNodes(breadcrumb).any{pickerId(it)=="breadcrumb_text"&&it.text?.toString()=="Downloads"&&it.isVisibleToUser}&&
+                    pickerControl(root,"dir_list")!=null
+            }
+            // Derive the touch point from two consecutive fresh, identical
+            // control bounds. Do not click a moving or clipped drawer row.
+            fun pickerTouch(label:String,seconds:Long,locate:(android.view.accessibility.AccessibilityNodeInfo)->android.view.accessibility.AccessibilityNodeInfo?){
+                var previous:android.graphics.Rect?=null
+                awaitCondition("picker_touch_"+label,seconds){
+                    val root=pickerRoot()
+                    val node=root?.let(locate)
+                    val bounds=node?.let(::pickerBounds)
+                    if(bounds==null){previous=null;false}
+                    else if(previous!=bounds){previous=bounds;false}
+                    else{
+                        assertTrue("actual picker touch "+label,device.click(bounds.centerX(),bounds.centerY()))
+                        pickerEvidence("touch="+label+" bounds="+bounds.flattenToString())
+                        true
+                    }
+                }
+            }
+            fun choose(name:String){
+                require(name in syntheticNames)
+                option(if(privateStore.read().isEmpty())"导入 PNG" else "替换 PNG",5,"rest_wardrobe_badge_import")
+                awaitCondition("actual_system_document_picker",15){device.currentPackageName in pickerPackages&&pickerRoot()!=null}
+                pickerSnapshot("opened")
+                try{
+                    if(!downloadsReady(pickerRoot())){
+                        if(pickerControl(pickerRoot(),"drawer_roots")==null){
+                            pickerTouch("show_roots",15){root->
+                                pickerNodes(pickerControl(root,"toolbar")).singleOrNull{it.contentDescription?.toString() in setOf("Show roots","Show navigation drawer")}
+                            }
+                        }
+                        pickerTouch("downloads_root",20){root->
+                            val drawer=pickerControl(root,"drawer_roots")?:return@pickerTouch null
+                            val area=pickerBounds(drawer)?:return@pickerTouch null
+                            pickerNodes(drawer).singleOrNull{node->
+                                pickerId(node)=="title"&&node.text?.toString()=="Downloads"&&pickerBounds(node)?.let{area.contains(it)}==true
                             }
                         }
                     }
-                    for(i in 0 until node.childCount)target(node.getChild(i))?.let{return it}
-                    return null
-                }
-                val node=target(root)?:return false
-                if(!node.refresh()||!node.isVisibleToUser||!node.isEnabled||node.packageName?.toString() !in pickerPackages||node.actionList.none{it.id==click})return false
-                if(!node.performAction(click))return false
-                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_navigation","documentsui action="+click+" accepted=true target="+label)})
-                return true
-            }
-            fun choose(name:String){
-                option(if(privateStore.read().isEmpty())"导入 PNG" else "替换 PNG",5,"rest_wardrobe_badge_import")
-                awaitCondition("actual_system_document_picker",15){device.currentPackageName in pickerPackages&&freshRoot()?.packageName?.toString() in pickerPackages}
-                require(name in syntheticNames)
-                pickerSnapshot("opened")
-                try{
-                    var selected=false
-                    var openedRoots=false
-                    awaitCondition("actual_picker_file_or_roots",20){
-                        selected=pickerClick(name)
-                        if(!selected)openedRoots=pickerClick("Show roots",true)||pickerClick("Show navigation drawer",true)
-                        selected||openedRoots
+                    awaitCondition("actual_downloads_toolbar_breadcrumb",20){downloadsReady(pickerRoot())}
+                    pickerEvidence("directory=Downloads toolbar=true breadcrumb=true drawerClosed=true")
+                    if(pickerControl(pickerRoot(),"sub_menu_list")!=null){
+                        pickerTouch("list_view",15){root->
+                            if(downloadsReady(root))pickerControl(root,"sub_menu_list") else null
+                        }
                     }
-                    if(openedRoots){
-                        awaitCondition("actual_picker_downloads",15){pickerClick("Downloads")}
-                        pickerSnapshot("downloads_clicked")
-                        awaitCondition("actual_picker_file",20){pickerClick(name)}
+                    awaitCondition("actual_downloads_list_view",20){
+                        val root=pickerRoot()
+                        downloadsReady(root)&&pickerControl(root,"sub_menu_list")==null&&
+                            (pickerControl(root,"sub_menu_grid")!=null||pickerControl(root,"dir_list")?.className?.toString()?.endsWith("ListView")==true)
+                    }
+                    pickerSnapshot("list_ready")
+                    awaitCondition("actual_picker_file",20){
+                        val root=pickerRoot()
+                        if(!downloadsReady(root))return@awaitCondition false
+                        val list=pickerControl(root,"dir_list")?:return@awaitCondition false
+                        val rows=(0 until list.childCount).mapNotNull{list.getChild(it)}.filter{row->
+                            val labels=pickerNodes(row).flatMap{node->
+                                (syntheticLabels(node.text)+syntheticLabels(node.contentDescription)).toList()
+                            }.toSet()
+                            labels==setOf(name)&&pickerBounds(row)!=null
+                        }
+                        val row=rows.singleOrNull()?:return@awaitCondition false
+                        val click=android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK
+                        if(!row.refresh()||pickerBounds(row)==null||row.actionList.none{it.id==click})return@awaitCondition false
+                        val accepted=row.performAction(click)
+                        if(accepted)pickerEvidence("file="+name+" uniqueRow=true action="+click+" accepted=true")
+                        accepted
                     }
                     awaitCondition("actual_picker_return",20){device.currentPackageName==context.packageName&&freshRoot()?.packageName?.toString()==context.packageName}
                 }catch(e:IllegalStateException){
