@@ -35,7 +35,7 @@ elif [[ "${1:-}" == --r76 ]]; then
   methods=(actualAllCreatureRasterMatrix actualRoomWardrobeThemeGeometry actualHeldFlower)
 elif [[ "${1:-}" == --r77 ]]; then
   methods=(actualRemainingRoomWardrobeThemeGeometry actualHeldFlower)
-elif [[ "${1:-}" == --r95 ]]; then
+elif [[ "${1:-}" == --r95 || "${1:-}" == --r97 ]]; then
   python3 - <<'PY'
 import zipfile
 with zipfile.ZipFile("app/build/outputs/apk/debug/app-debug.apk") as z:
@@ -43,7 +43,10 @@ with zipfile.ZipFile("app/build/outputs/apk/debug/app-debug.apk") as z:
     assert not any("rest-home-private-png" in n or "R95-synthetic" in n or "R95-invalid" in n or n.endswith("/badges.json") for n in names)
     print("R95_NATIVE_RUNTIME_ONLY_PNG_APK_SCOPE_OK")
 PY
-  methods=(actualPrivateBadgePickerSaveCancelAndScope actualWardrobeSaveReopenCancel)
+  methods=(actualPrivateBadgePickerSaveCancelAndScope)
+  if [[ "${1:-}" == --r95 ]]; then
+    methods+=(actualWardrobeSaveReopenCancel)
+  fi
 elif [[ "${1:-}" == --r90 ]]; then
   methods=(actualFourFeatureOrdinaryMatrixAndCancellation)
 elif [[ "${1:-}" == --r86 ]]; then
@@ -98,7 +101,7 @@ done
 test "$failed" = 0
 echo REST_HOME_SELECTED_DEVICE_CASES_OK "${methods[*]}"
 # Never present the prior branded boundary as a new visual acceptance.
-if [[ "${1:-}" == --r60 || "${1:-}" == --r63 || "${1:-}" == --r64 || "${1:-}" == --r66 || "${1:-}" == --r68 || "${1:-}" == --r70 || "${1:-}" == --r71 || "${1:-}" == --r72 || "${1:-}" == --r73 || "${1:-}" == --r74 || "${1:-}" == --r76 || "${1:-}" == --r77 || "${1:-}" == --r78 || "${1:-}" == --r80 || "${1:-}" == --r82 || "${1:-}" == --r84 || "${1:-}" == --r85 || "${1:-}" == --r86 || "${1:-}" == --r90 || "${1:-}" == --r95 ]]; then
+if [[ "${1:-}" == --r60 || "${1:-}" == --r63 || "${1:-}" == --r64 || "${1:-}" == --r66 || "${1:-}" == --r68 || "${1:-}" == --r70 || "${1:-}" == --r71 || "${1:-}" == --r72 || "${1:-}" == --r73 || "${1:-}" == --r74 || "${1:-}" == --r76 || "${1:-}" == --r77 || "${1:-}" == --r78 || "${1:-}" == --r80 || "${1:-}" == --r82 || "${1:-}" == --r84 || "${1:-}" == --r85 || "${1:-}" == --r86 || "${1:-}" == --r90 || "${1:-}" == --r95 || "${1:-}" == --r97 ]]; then
   echo R60_PRIOR_BRANDED_VISUAL_GATE_UNCHANGED_NOT_RUN
 else
   echo R59_NATIVE_BRANDED_RENDER_NOT_ACCEPTED

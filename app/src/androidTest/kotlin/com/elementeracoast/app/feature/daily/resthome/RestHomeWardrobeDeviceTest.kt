@@ -374,15 +374,54 @@ class RestHomeWardrobeDeviceTest {
                 requireNotNull(context.contentResolver.openOutputStream(uri)).use{it.write(raw)}
                 context.contentResolver.update(uri,android.content.ContentValues().apply{put(android.provider.MediaStore.Downloads.IS_PENDING,0)},null,null)
             }
+            val pickerPackages=setOf("com.android.documentsui","com.google.android.documentsui")
+            // DocumentsUI replaces its window tree as Recent/Downloads load.
+            // Query and act in the same fresh snapshot; never retain a
+            // UiObject2 across a picker transition or retry an accepted click.
+            fun pickerClick(label:String,description:Boolean=false):Boolean{
+                val root=freshRoot()?:return false
+                if(root.packageName?.toString() !in pickerPackages)return false
+                val click=android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK
+                fun target(node:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo?{
+                    if(node==null||node.packageName?.toString() !in pickerPackages)return null
+                    val match=if(description)node.contentDescription?.toString()==label else node.text?.toString()==label
+                    if(match&&node.isVisibleToUser&&node.isEnabled){
+                        val bounds=android.graphics.Rect().also(node::getBoundsInScreen)
+                        if(!bounds.isEmpty&&android.graphics.Rect.intersects(bounds,android.graphics.Rect(0,0,device.displayWidth,device.displayHeight))){
+                            var row:android.view.accessibility.AccessibilityNodeInfo?=node
+                            while(row!=null){
+                                val candidate=row
+                                if(candidate.packageName?.toString() !in pickerPackages)break
+                                val area=android.graphics.Rect().also(candidate::getBoundsInScreen)
+                                if(candidate.isVisibleToUser&&candidate.isEnabled&&candidate.isClickable&&area.contains(bounds.centerX(),bounds.centerY())&&candidate.actionList.any{it.id==click})return candidate
+                                row=candidate.parent
+                            }
+                        }
+                    }
+                    for(i in 0 until node.childCount)target(node.getChild(i))?.let{return it}
+                    return null
+                }
+                val node=target(root)?:return false
+                if(!node.refresh()||!node.isVisibleToUser||!node.isEnabled||!node.isClickable||node.packageName?.toString() !in pickerPackages)return false
+                if(!node.performAction(click))return false
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_navigation","documentsui action="+click+" accepted=true target="+label)})
+                return true
+            }
             fun choose(name:String){
                 option(if(privateStore.read().isEmpty())"导入 PNG" else "替换 PNG",5,"rest_wardrobe_badge_import")
-                awaitCondition("actual_system_document_picker",15){device.currentPackageName in setOf("com.android.documentsui","com.google.android.documentsui")}
-                if(!device.hasObject(By.text(name))){
-                    val menu=device.findObject(By.desc("Show roots"))?:device.findObject(By.desc("Show navigation drawer"))
-                    if(menu!=null){menu.click();await("Downloads",seconds=10).click()}
+                awaitCondition("actual_system_document_picker",15){device.currentPackageName in pickerPackages&&freshRoot()?.packageName?.toString() in pickerPackages}
+                var selected=false
+                var openedRoots=false
+                awaitCondition("actual_picker_file_or_roots",20){
+                    selected=pickerClick(name)
+                    if(!selected)openedRoots=pickerClick("Show roots",true)||pickerClick("Show navigation drawer",true)
+                    selected||openedRoots
                 }
-                await(name,seconds=20).click()
-                awaitCondition("actual_picker_return",20){device.currentPackageName==context.packageName}
+                if(openedRoots){
+                    awaitCondition("actual_picker_downloads",15){pickerClick("Downloads")}
+                    awaitCondition("actual_picker_file",20){pickerClick(name)}
+                }
+                awaitCondition("actual_picker_return",20){device.currentPackageName==context.packageName&&freshRoot()?.packageName?.toString()==context.packageName}
             }
             fun openWardrobe(){
                 await("动物形象").click();await("我的形象").click()
