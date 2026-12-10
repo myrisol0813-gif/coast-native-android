@@ -1183,6 +1183,7 @@ class CoastShellViewModel(
     }
 
     fun setContextSettings(value: ConversationContextSettings) {
+        if(historyWrites>0){showPlaceholder("正在保存聊天，请完成后再修改窗口注入。");return}
         if(recoveryBlocked(_state.value.activeConversationId))return
         if (_state.value.isStreaming || generationJob?.isActive == true) {
             showPlaceholder("当前回复仍在生成，完成后再修改窗口注入。")
@@ -1199,17 +1200,35 @@ class CoastShellViewModel(
         if (next == previous) return
         historyWrites++
         _state.update(::generationUi)
-        backend.chat.cacheHistory(conversationId, next)
-        showHistory(conversationId, next)
         viewModelScope.launch(workDispatcher) {
             try {
+                // Optimistic cache/display and canonical submission belong to
+                // the same guarded write; a local cache failure must not strand it.
+                try {
+                    backend.chat.cacheHistory(conversationId, next)
+                    showHistory(conversationId, next)
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) {
+                    runCatching { backend.chat.cacheHistory(conversationId, previous) }
+                    showHistory(conversationId, previous)
+                    showPlaceholder("窗口注入设置未提交：本机缓存写入失败。请检查存储后重试。")
+                    return@launch
+                }
                 val persisted = backend.chat.persistHistory(conversationId, next)
                 showHistory(conversationId, persisted)
                 _state.update { it.copy(backendOffline = false) }
-            } catch (error: CoastApiException) {
-                backend.chat.cacheHistory(conversationId, previous)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: CoastApiException) {
+                runCatching { backend.chat.cacheHistory(conversationId, previous) }
                 showHistory(conversationId, previous)
                 handleBackendError(error, "窗口注入设置保存失败", keepAuthenticatedOnNetworkError = true)
+            } catch (_: Exception) {
+                // Submission may already have reached authority. Do not send
+                // another write or restore a potentially stale full history.
+                try { showHistory(conversationId, backend.chat.loadHistory(conversationId)) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* pending history guard remains authoritative */ }
+                showPlaceholder("窗口注入设置未能确认，请重新打开窗口检查已保存记录；不会自动重试。")
             } finally { historyWrites--;_state.update(::generationUi);refreshHistoryRecovery(_state.value.activeConversationId) }
         }
     }
@@ -1644,6 +1663,7 @@ class CoastShellViewModel(
         explicitDeletion:Boolean=false,
         transform: (RemoteHistory) -> RemoteHistory
     ) {
+        if(historyWrites>0){showPlaceholder("正在保存聊天，请完成后再修改消息。");return}
         if (_state.value.isStreaming || generationJob?.isActive == true) {
             showPlaceholder("当前回复仍在生成，完成后再修改消息。")
             return
@@ -1660,18 +1680,34 @@ class CoastShellViewModel(
         if (next == previous) return
         historyWrites++
         _state.update(::generationUi)
-        backend.chat.cacheHistory(conversationId, next)
-        showHistory(conversationId, next)
         viewModelScope.launch(workDispatcher) {
             try {
+                try {
+                    backend.chat.cacheHistory(conversationId, next)
+                    showHistory(conversationId, next)
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) {
+                    runCatching { backend.chat.cacheHistory(conversationId, previous) }
+                    showHistory(conversationId, previous)
+                    showPlaceholder("$failureLabel：本机缓存写入失败，本次未提交。")
+                    return@launch
+                }
                 val persisted = if(explicitDeletion)backend.chat.deleteFromHistory(conversationId,next,previous.updatedAt)else backend.chat.persistHistory(conversationId,next)
                 showHistory(conversationId, persisted)
                 _state.update { it.copy(backendOffline = false, snackbarMessage = successMessage) }
-            } catch (error: CoastApiException) {
-                val restored=runCatching{backend.chat.loadHistory(conversationId)}.getOrElse{previous}
-                backend.chat.cacheHistory(conversationId, restored)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: CoastApiException) {
+                val restored=try{backend.chat.loadHistory(conversationId)}
+                    catch(cancelled:CancellationException){throw cancelled}
+                    catch(_:Exception){previous}
+                runCatching { backend.chat.cacheHistory(conversationId, restored) }
                 showHistory(conversationId, restored)
                 handleBackendError(error, failureLabel, keepAuthenticatedOnNetworkError = true)
+            } catch (_: Exception) {
+                try { showHistory(conversationId, backend.chat.loadHistory(conversationId)) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* pending history guard remains authoritative */ }
+                showPlaceholder("$failureLabel：未能确认保存，请重新打开窗口检查；不会自动重试。")
             } finally { historyWrites--;_state.update(::generationUi);refreshHistoryRecovery(_state.value.activeConversationId) }
         }
     }

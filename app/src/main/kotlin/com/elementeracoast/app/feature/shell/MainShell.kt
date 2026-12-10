@@ -455,6 +455,7 @@ fun MainShell(
             WindowContextSheet(
                 conversationId = state.activeConversationId,
                 settings = state.contextSettings,
+                settingsBusy = state.isStreaming || state.isFinalizing || state.historyLoading,
                 thoughtSoilEnabled = state.thoughtSoil?.autoRefreshEnabled ?: true,
                 dreamApi = dreamApi,
                 onSettingsChange = onSetContextSettings,
