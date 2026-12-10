@@ -61,6 +61,15 @@ object ArchiveV2Manifests {
         validate(result)
         return result
     }
+    /** Use the server's existing manifest capability contract. Never drop a record to fit it. */
+    fun forCloud(m:ArchiveV2Manifest,advertised:List<String>):ArchiveV2Manifest {
+        require(advertised.distinct().size==advertised.size&&advertised.all{it in modules}){"在线归档模块声明未确认。"}
+        require(m.records.all{it.module in advertised}){"当前在线工作区不支持所选资料；原归档保留，未上传。"}
+        val existing=m.modules.associateBy{it.module}
+        val result=m.copy(modules=advertised.map{existing[it]?:ArchiveV2Coverage(it,"unavailable",0)})
+        validate(result)
+        return result
+    }
     fun validate(m: ArchiveV2Manifest,maxBytes: Long=3L*1024*1024*1024,maxObjects: Int=8192,maxRecords: Int=100000): ArchiveV2ManifestSummary {
         require(m.format=="elementera-coast-archive" && m.version==2 && m.workspace in setOf("local","backend") &&
             m.applicationId in setOf("com.elementeracoast.app","com.elementeracoast.source"))

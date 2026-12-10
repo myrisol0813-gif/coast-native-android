@@ -66,6 +66,9 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
         val m=input.manifest;val objects=m.objects.associateBy { it.objectSha256 }
         buildList {
             for(r in m.records){
+                if(r.module=="notebook"){
+                    add(Choice("notebook",r.id,"全局摘录 · 本机工作区",blocked="当前版本仅本机支持全局摘录；原归档保留，不上传。"));continue
+                }
                 if(r.module=="rest_furniture"){
                     if(r.id in setOf("living","study","bedroom")&&m.applicationId==BuildConfig.APPLICATION_ID){
                         val d=objects.getValue(r.recordObject);add(Choice("rest_furniture",r.id,"家具布置 · "+mapOf("living" to "客厅","study" to "书房","bedroom" to "卧室").getValue(r.id),m.workspace=="local",blocked=if(d.size>1800000)"超过云端恢复容量；保留原包" else null))
@@ -86,8 +89,8 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
                     };continue
                 }
                 if(r.module=="chat_layout"){if(r.id=="owner")add(Choice("chat_layout",r.id,"聊天组织 · 请先恢复所属聊天窗口",m.workspace=="local"));continue}
-                if(m.workspace=="local"&&((r.module !in ArchiveV2Local.localModules||r.module in setOf("attachments","appearance"))||r.module in setOf("notebook","custom_instructions","memory_entries","memory_pockets","user_portrait","self_portrait","thinking_soil","thinking_soil_history","tools","vault","dogtalk_records","dogtalk_snapshots")&&m.applicationId!=BuildConfig.APPLICATION_ID))continue
-                if(m.workspace=="backend"&&!(r.module=="chat"&&m.applicationId==BuildConfig.APPLICATION_ID)&&!(r.module=="library"&&r.id.startsWith("library_books:"))&&r.module !in setOf("calendar","worldbook","model_profile")&&!(m.applicationId==BuildConfig.APPLICATION_ID&&r.module in setOf("notebook","memory_entries","memory_pockets","user_portrait","self_portrait","daily","vault","custom_instructions","thinking_soil","thinking_soil_history","tools","dogtalk_records")))continue
+                if(m.workspace=="local"&&((r.module !in ArchiveV2Local.localModules||r.module in setOf("attachments","appearance"))||r.module in setOf("custom_instructions","memory_entries","memory_pockets","user_portrait","self_portrait","thinking_soil","thinking_soil_history","tools","vault","dogtalk_records","dogtalk_snapshots")&&m.applicationId!=BuildConfig.APPLICATION_ID))continue
+                if(m.workspace=="backend"&&!(r.module=="chat"&&m.applicationId==BuildConfig.APPLICATION_ID)&&!(r.module=="library"&&r.id.startsWith("library_books:"))&&r.module !in setOf("calendar","worldbook","model_profile")&&!(m.applicationId==BuildConfig.APPLICATION_ID&&r.module in setOf("memory_entries","memory_pockets","user_portrait","self_portrait","daily","vault","custom_instructions","thinking_soil","thinking_soil_history","tools","dogtalk_records")))continue
                 val d=objects.getValue(r.recordObject)
                 if(d.size>1800000){add(Choice(r.module,r.id,r.module+" · "+r.id,blocked="记录超过当前云端恢复容量，请保留原归档"));continue}
                 val value=Json.parseToJsonElement(input.stage.verify(d,1800000).readText()).jsonObject
@@ -97,8 +100,8 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
                 if(m.workspace=="local"){
                     if(r.module=="library"&&kind=="library_books")add(Choice("book",data.getValue("id").jsonPrimitive.content,data.getValue("title").jsonPrimitive.content,true))
                     if(r.module=="vault"&&kind in setOf("vault_treasures","vault_media_labels"))add(Choice("vault",r.id,(data["display_name"]?.jsonPrimitive?.contentOrNull?:data["excerpt"]?.jsonPrimitive?.contentOrNull?:"拾潮").take(80),true))
-                    val kinds=mapOf("notebook" to "notebook","local_chat" to "chat","local_calendar" to "calendar","local_moment" to "daily","local_diary" to "daily","local_daily_profile" to "daily","local_model_profile" to "model_profile","worldbook" to "worldbook","custom_instructions" to "custom_instructions","memory_entries" to "memory_entries","memory_pockets" to "memory_pockets","user_portrait" to "user_portrait","self_portrait" to "self_portrait","thinking_soil" to "thinking_soil","thinking_soil_history" to "thinking_soil_history","tools" to "tools")
-                    if(kinds[kind]==r.module){val grouped=r.module=="chat"&&m.records.any{it.module in setOf("attachments","voice","dogtalk_records","dogtalk_snapshots","thinking_soil","thinking_soil_history")&&"chat/"+r.id in it.dependencies};if(grouped&&m.applicationId!=BuildConfig.APPLICATION_ID)continue;val title=((data["conversation"] as? JsonObject)?.get("title")?.jsonPrimitive?.contentOrNull?:data["title"]?.jsonPrimitive?.contentOrNull?:data["text"]?.jsonPrimitive?.contentOrNull?:when(r.module){"notebook"->"全局摘录";"user_portrait"->"用户画像及历史";"self_portrait"->"自我画像及历史";else->r.module}).take(100);add(Choice(r.module,r.id,title,true,grouped))}
+                    val kinds=mapOf("local_chat" to "chat","local_calendar" to "calendar","local_moment" to "daily","local_diary" to "daily","local_daily_profile" to "daily","local_model_profile" to "model_profile","worldbook" to "worldbook","custom_instructions" to "custom_instructions","memory_entries" to "memory_entries","memory_pockets" to "memory_pockets","user_portrait" to "user_portrait","self_portrait" to "self_portrait","thinking_soil" to "thinking_soil","thinking_soil_history" to "thinking_soil_history","tools" to "tools")
+                    if(kinds[kind]==r.module){val grouped=r.module=="chat"&&m.records.any{it.module in setOf("attachments","voice","dogtalk_records","dogtalk_snapshots","thinking_soil","thinking_soil_history")&&"chat/"+r.id in it.dependencies};if(grouped&&m.applicationId!=BuildConfig.APPLICATION_ID)continue;val title=((data["conversation"] as? JsonObject)?.get("title")?.jsonPrimitive?.contentOrNull?:data["title"]?.jsonPrimitive?.contentOrNull?:data["text"]?.jsonPrimitive?.contentOrNull?:when(r.module){"user_portrait"->"用户画像及历史";"self_portrait"->"自我画像及历史";else->r.module}).take(100);add(Choice(r.module,r.id,title,true,grouped))}
                     continue
                 }
                 if(r.module=="chat"&&kind=="chat"){
@@ -108,8 +111,8 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
                     val id=data.getValue("id").jsonPrimitive.content
                     val identity="library_books:"+ArchiveV2Chunks.digest(JsonArray(listOf(JsonPrimitive(id))).toString().encodeToByteArray())
                     if(r.id==identity&&Regex("[A-Za-z0-9_.:-]{1,160}").matches(id))add(Choice("book",id,data.getValue("title").jsonPrimitive.content))
-                }else if(r.module in setOf("notebook","calendar","worldbook","model_profile","memory_entries","memory_pockets","user_portrait","self_portrait","custom_instructions","thinking_soil","thinking_soil_history","tools")&&kind==r.module){
-                    add(Choice(r.module,r.id,data["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?:when(r.module){"notebook"->"全局摘录";"custom_instructions"->"自定义指令";"user_portrait"->"用户画像及历史";"self_portrait"->"自我画像及历史";"memory_pockets"->"待确认候选";"memory_entries"->"记忆";else->"模型资料"}))
+                }else if(r.module in setOf("calendar","worldbook","model_profile","memory_entries","memory_pockets","user_portrait","self_portrait","custom_instructions","thinking_soil","thinking_soil_history","tools")&&kind==r.module){
+                    add(Choice(r.module,r.id,data["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?:when(r.module){"custom_instructions"->"自定义指令";"user_portrait"->"用户画像及历史";"self_portrait"->"自我画像及历史";"memory_pockets"->"待确认候选";"memory_entries"->"记忆";else->"模型资料"}))
                 }else if(m.applicationId==BuildConfig.APPLICATION_ID&&r.module=="daily"&&kind in setOf("daily_moments","daily_diaries","daily_profile")){
                     val title=if(kind=="daily_profile")"日常资料" else (data["date"]?.jsonPrimitive?.contentOrNull.orEmpty()+" · "+data["text"]?.jsonPrimitive?.contentOrNull.orEmpty()).take(80)
                     add(Choice("daily",r.id,title))
@@ -120,7 +123,12 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
             }
         }
     }
-    fun cloudManifest(input:Imported,choice:Choice):ArchiveV2Manifest=ArchiveV2Manifests.forRestore(input.manifest,choice.kind,choice.id)
+    suspend fun cloudManifest(input:Imported,choice:Choice):ArchiveV2Manifest {
+        require(!local&&choice.blocked==null&&choice.kind!="notebook")
+        val selected=ArchiveV2Manifests.forRestore(input.manifest,choice.kind,choice.id)
+        val advertised=api.archiveV2Capabilities().getValue("manifest_modules").jsonArray.map{it.jsonPrimitive.content}
+        return ArchiveV2Manifests.forCloud(selected,advertised)
+    }
     suspend fun acquireSession(input:Imported,choice:Choice):Pair<String,Boolean> {
         require(!local && choice.blocked==null)
         val manifest=cloudManifest(input,choice)

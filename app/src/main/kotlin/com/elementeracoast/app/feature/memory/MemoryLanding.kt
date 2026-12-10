@@ -26,9 +26,10 @@ fun MemoryLanding(
     onBackToChat: () -> Unit,
     onActionLogged: (String, String, String) -> Unit,
     onSnackbar: (String) -> Unit,
-    onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={}
+    onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},
+    notebookAvailable:Boolean=false
 ) {
-    var tab by remember { mutableStateOf(MemoryTab.Memory) }
+    var tab by remember(notebookAvailable) { mutableStateOf(MemoryTab.Memory) }
     var pendingCreate by remember { mutableStateOf<MemoryTab?>(null) }
     var pendingOpen by remember { mutableStateOf(false) }
 
@@ -97,7 +98,7 @@ fun MemoryLanding(
         Box(Modifier.weight(1f)) {
             when (tab) {
                 MemoryTab.Memory -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     MemoryLibraryScreen(
                         repository = repository,
                         createRequested = pendingCreate == MemoryTab.Memory,
@@ -111,7 +112,7 @@ fun MemoryLanding(
                     )
                 }
                 MemoryTab.Seed -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     SeedLibraryScreen(
                         repository = repository,
                         createRequested = pendingCreate == MemoryTab.Seed,
@@ -124,11 +125,11 @@ fun MemoryLanding(
                     )
                 }
                 MemoryTab.UserPortrait -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     UserPortraitScreen(repository = repository, onSnackbar = onSnackbar)
                 }
                 MemoryTab.Worldbook -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     WorldbookScreen(
                         repository = repository,
                         createRequested = pendingCreate == MemoryTab.Worldbook,
@@ -137,15 +138,15 @@ fun MemoryLanding(
                     )
                 }
                 MemoryTab.GlobalExcerpt -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     GlobalExcerptScreen(repository = repository, onSnackbar = onSnackbar,onOpenSource=onOpenSource)
                 }
                 MemoryTab.Notebook -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     NotebookScreen(repository,onSnackbar,modifier=Modifier.weight(1f))
                 }
                 MemoryTab.Instructions -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     Spacer(Modifier.height(4.dp))
                     CustomInstructionsScreen(repository, onSnackbar)
                 }

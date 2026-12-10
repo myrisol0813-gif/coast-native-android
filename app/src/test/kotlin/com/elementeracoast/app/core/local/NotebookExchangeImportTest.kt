@@ -10,8 +10,8 @@ class NotebookExchangeImportTest {
     @Test fun restoreActualWebZip(){
         val dir=Files.createTempDirectory("web-notebook-exchange").toFile()
         try{
-            val fixture=File(requireNotNull(System.getenv("COAST_WEB_EXCHANGE_FILE")))
-            val bytes=Base64.getMimeDecoder().decode(fixture.readText())
+            val encoded=requireNotNull(javaClass.getResourceAsStream("/synthetic-web-notebook.zip.b64")).bufferedReader().use{it.readText()}
+            val bytes=Base64.getMimeDecoder().decode(encoded)
             val file=File(dir,"web.zip");file.writeBytes(bytes)
             val stage=ArchiveV2Stage(dir,"verified");val m=ArchiveV2ZipReader.stage(file,stage)
             assertEquals(3,m.records.count{it.module=="notebook"})

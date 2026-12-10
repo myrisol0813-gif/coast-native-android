@@ -187,10 +187,10 @@ fun ChatWindow(
     val avatarSource = state.myriAvatarDataUrl
     val persistedDeskReceipt = state.messages.lastOrNull()?.takeIf { it.role == MessageRole.Assistant }?.deskReceipt
     val deskReceipt = persistedDeskReceipt ?: state.turnDeskReceipt
-    var notebookOpen by remember(state.activeConversationId){mutableStateOf(false)}
-    var notebookSnapshot by remember(state.activeConversationId){mutableStateOf<com.elementeracoast.app.core.remote.RemoteDeskNotebook?>(null)}
+    var notebookOpen by remember(state.activeConversationId,state.localMode){mutableStateOf(false)}
+    var notebookSnapshot by remember(state.activeConversationId,state.localMode){mutableStateOf<com.elementeracoast.app.core.remote.RemoteDeskNotebook?>(null)}
     val notebookShortcut = state.localMode && state.activeRoomType!=com.elementeracoast.app.core.model.RoomType.Lighthouse && state.searchFocus==null && notebookRepository!=null && com.elementeracoast.app.feature.memory.NotebookShortcut.enabled(context)
-    if(notebookOpen&&notebookRepository!=null)com.elementeracoast.app.feature.memory.NotebookPopup(notebookRepository,notebookSnapshot,onPlaceholder,{notebookOpen=false})
+    if(notebookOpen&&notebookShortcut&&notebookRepository!=null)com.elementeracoast.app.feature.memory.NotebookPopup(notebookRepository,notebookSnapshot,onPlaceholder,{notebookOpen=false})
 
     LaunchedEffect(toolNotice?.id) {
         val id = toolNotice?.id ?: return@LaunchedEffect

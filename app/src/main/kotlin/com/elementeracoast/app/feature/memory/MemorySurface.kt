@@ -54,7 +54,7 @@ enum class MemoryFilterKind(val label: String, val allLabel: String, val emptyLa
 }
 
 @Composable
-fun MemoryTabs(active: MemoryTab, onSelect: (MemoryTab) -> Unit) {
+fun MemoryTabs(active: MemoryTab, onSelect: (MemoryTab) -> Unit, notebookAvailable:Boolean=false) {
     SnowLetterSurface(
         modifier = Modifier
             .fillMaxWidth()
@@ -78,7 +78,7 @@ fun MemoryTabs(active: MemoryTab, onSelect: (MemoryTab) -> Unit) {
                 MemoryTabCell(MemoryTab.GlobalExcerpt, active, Modifier.weight(1f), onSelect)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                MemoryTabCell(MemoryTab.Notebook, active, Modifier.weight(1f), onSelect)
+                if(notebookAvailable)MemoryTabCell(MemoryTab.Notebook, active, Modifier.weight(1f), onSelect)
                 MemoryTabCell(MemoryTab.Worldbook, active, Modifier.weight(1f), onSelect)
                 MemoryTabCell(MemoryTab.Instructions, active, Modifier.weight(1f), onSelect)
             }
