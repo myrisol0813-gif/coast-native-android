@@ -21,8 +21,15 @@ jobs:
           gradle-version: '8.9'
       - name: Prepare pinned renderer
         run: bash scripts/ci/prepare-renderer-ndk.sh
-      - name: New notebook archive and device build
-        run: gradle :app:testDebugUnitTest --tests '*NotebookArchiveTest' :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true
+      - name: New notebook context matrix and device build
+        env:
+          COAST_NOTEBOOK_EXCHANGE: /tmp/coast-notebook-native-exchange.zip
+        run: gradle :app:testDebugUnitTest --tests '*NotebookAcceptanceTest' :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true
+      - name: Synthetic exchange bytes only
+        run: |
+          test -s /tmp/coast-notebook-native-exchange.zip
+          sha256sum /tmp/coast-notebook-native-exchange.zip
+          printf 'NOTEBOOK_NATIVE_EXCHANGE_BASE64='; base64 -w0 /tmp/coast-notebook-native-exchange.zip; printf '\n'
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
