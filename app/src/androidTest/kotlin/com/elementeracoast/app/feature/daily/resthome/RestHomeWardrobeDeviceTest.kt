@@ -12,6 +12,7 @@ import com.elementeracoast.app.core.local.NativeWorkspace
 import com.elementeracoast.app.core.model.RestHomeContract
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import okio.buffer
 import kotlin.math.roundToInt
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -1495,6 +1496,263 @@ class RestHomeWardrobeDeviceTest {
             }finally{original.recycle()}
         }
     }
+
+    @Test fun actualFourFeatureOrdinaryMatrixAndLongStream(){
+        with(Fixture()){
+            assertFresh()
+            val saved=runBlocking{store.saveLocal(0,RestHomeContract.initial(art.catalog,art.namedAppearance("penguin","r89-model","Synthetic model"),art.namedAppearance("cat","r89-human","Synthetic human")).copy(humanEnabled=true))}
+            val persistence=NativeWorkspace.persistence(context)
+            val cache=com.elementeracoast.app.core.remote.RemoteCacheStore(persistence,strictReads=true)
+            val cid="r89-chat";val other="r89-reference";val model="local:fixture/model"
+            val old="R89_REFERENCE_VISIBLE";val hidden="R89_REFERENCE_HIDDEN";val dual="R89_DUAL_NOTE";val extra="R89_REST_ONLY"
+            val journal=com.elementeracoast.app.core.local.LocalRestJournal(persistence,art.loaded)
+            val portrait=com.elementeracoast.app.core.local.LocalPortraitStore(persistence)
+            val prefs=context.getSharedPreferences("coast_desktop_pet_v1",android.content.Context.MODE_PRIVATE)
+            val providers=com.elementeracoast.app.core.local.LocalProviderStore(context)
+            assertTrue(providers.load().isEmpty())
+            providers.upsert(com.elementeracoast.app.core.local.LocalProviderConfig("fixture","Synthetic model","https://example.com/v1","offline-fixture-only",listOf("model")))
+            cache.putProfile(com.elementeracoast.app.core.remote.RemoteProfile(currentChatModel=model))
+            val cfg=com.elementeracoast.app.core.model.ConversationContextSettings(localModelToolsEnabled=true,localModelWriteEnabled=true)
+            fun turn(id:String,text:String,done:Boolean=false,hide:Boolean=false):com.elementeracoast.app.core.remote.RemoteTurn{
+                val t=com.elementeracoast.app.core.remote.RemoteTurn(id,user=com.elementeracoast.app.core.remote.RemoteUserBranch(variants=listOf(com.elementeracoast.app.core.remote.RemoteVariant(id+"-user",text,hidden=hide))))
+                return if(!done)t else t.copy(assistant=com.elementeracoast.app.core.remote.RemoteAssistantBranches(variantsByUserVariant=mapOf("0" to listOf(com.elementeracoast.app.core.remote.RemoteVariant(id+"-reply","Synthetic previous reply",modelId=model,finishReason="stop",generationSource="chat",hidden=hide)))))
+            }
+            cache.putConversations(listOf(com.elementeracoast.app.core.remote.RemoteConversation(cid,"Synthetic R89 ordinary"),com.elementeracoast.app.core.remote.RemoteConversation(other,"Synthetic R89 reference")))
+            cache.putHistory(cid,com.elementeracoast.app.core.remote.RemoteHistory(conversationId=cid,contextSettings=cfg))
+            cache.putHistory(other,com.elementeracoast.app.core.remote.RemoteHistory(conversationId=other,contextSettings=cfg,turns=listOf(turn("r89-old",old,true),turn("r89-hidden",hidden,true,true))))
+            // Keep ordinary excerpt tool authorization enabled, with the
+            // existing manual soil lock suppressing unrelated auto-organizer
+            // requests. No special test-only production authorization.
+            com.elementeracoast.app.core.local.LocalSoilStore(persistence).patch(cid,buildJsonObject{put("auto_refresh_enabled",true);put("manual_locked",true)})
+            fun settings(rest:Boolean,cross:Boolean){
+                val s=journal.settings()
+                val before=com.elementeracoast.app.core.local.LocalRestJournal.json.decodeFromJsonElement(com.elementeracoast.app.core.local.LocalRestJournal.Settings.serializer(),s.getValue("settings"))
+                journal.saveSettings(s.getValue("revision").jsonPrimitive.int,before.copy(rest_enabled=rest,excerpt_enabled=cross,rest_history=false,excerpt_history=false,excerpt_min=1))
+            }
+            fun mode(m:String){
+                portrait.patch("self_portrait",buildJsonObject{put("write_mode",m);if(m=="autonomous")put("confirm_autonomous",true)})
+            }
+            data class Scenario(val index:Int,val mode:String,val cross:Boolean,val rest:Boolean,val desk:Boolean,val stream:Boolean=false){
+                val input=if(stream)"R89 long ordinary stream" else "R89 ordinary matrix "+index
+                val calls=java.util.concurrent.atomic.AtomicInteger()
+                var names:List<String> = emptyList()
+            }
+            val current=java.util.concurrent.atomic.AtomicReference<Scenario>()
+            val fixtureError=java.util.concurrent.atomic.AtomicReference<Throwable?>()
+            val completionCalls=java.util.concurrent.atomic.AtomicInteger()
+            val prefix="R89_PUBLIC_STREAM_SEGMENT_"
+            val longText=(0..31).joinToString(""){prefix+it.toString().padStart(2,'0')+" "}.trimEnd()
+            fun delta(content:String,finish:String?=null)= "data: "+buildJsonObject{put("choices",buildJsonArray{add(buildJsonObject{
+                put("index",0);put("delta",buildJsonObject{put("content",content)});put("finish_reason",finish?.let(::JsonPrimitive)?:JsonNull)
+            })})}.toString()+"\n\n"
+            fun textBody(text:String)=okhttp3.ResponseBody.create(null,text)
+            fun longBody():okhttp3.ResponseBody{
+                val chunks=(0..31).map{delta(prefix+it.toString().padStart(2,'0')+if(it==31)"" else " ")}+listOf(delta("","stop"),"data: [DONE]\n\n")
+                val source=object:okio.Source{
+                    var index=0;val pending=okio.Buffer();var closed=false
+                    override fun read(sink:okio.Buffer,byteCount:Long):Long{
+                        if(closed)return -1
+                        if(byteCount==0L)return 0L
+                        if(pending.size==0L){
+                            if(index>=chunks.size)return -1L
+                            Thread.sleep(125)
+                            if(closed)return -1L
+                            pending.writeUtf8(chunks[index++])
+                        }
+                        return pending.read(sink,byteCount)
+                    }
+                    override fun timeout()=okio.Timeout.NONE
+                    override fun close(){closed=true}
+                }.buffer()
+                return object:okhttp3.ResponseBody(){
+                    override fun contentType():okhttp3.MediaType?=null
+                    override fun contentLength():Long=-1L
+                    override fun source():okio.BufferedSource=source
+                }
+            }
+            fun toolChunk(calls:List<Pair<String,JsonObject>>,index:Int):String{
+                val value=buildJsonObject{put("choices",buildJsonArray{add(buildJsonObject{put("index",0);put("delta",buildJsonObject{
+                    put("tool_calls",buildJsonArray{calls.forEachIndexed{i,(name,args)->add(buildJsonObject{put("index",i);put("id","r89-"+index+"-"+i);put("type","function");put("function",buildJsonObject{put("name",name);put("arguments",args.toString())})})}})
+                });put("finish_reason","tool_calls")})})}
+                return "data: "+value+"\n\ndata: [DONE]\n\n"
+            }
+            val http=okhttp3.OkHttpClient.Builder().addInterceptor{chain->
+                try{
+                    val req=chain.request();assertEquals("example.com",req.url.host)
+                    val response=if(req.url.encodedPath.endsWith("/models"))textBody("""{"data":[{"id":"model","context_length":65536,"architecture":{"input_modalities":["text"]},"supported_parameters":["tools"]}]}""")
+                    else{
+                        assertTrue(req.url.encodedPath.endsWith("/chat/completions"))
+                        val s=requireNotNull(current.get());completionCalls.incrementAndGet();val call=s.calls.incrementAndGet()
+                        val buf=okio.Buffer();requireNotNull(req.body).writeTo(buf)
+                        val p=Json.parseToJsonElement(buf.readUtf8()).jsonObject
+                        val source=requireNotNull(cache.history(cid)).turns.last()
+                        assertEquals(s.input,source.user.variants[source.user.active].content)
+                        assertNull(source.user.variants[source.user.active].restHomeIntent)
+                        val names=(p["tools"] as? JsonArray).orEmpty().map{it.jsonObject.getValue("function").jsonObject.getValue("name").jsonPrimitive.content}.toSet()
+                        if(s.stream){assertEquals(1,call);longBody()}
+                        else if(call==1){
+                            assertEquals(s.mode!="read_only","global_excerpt_propose" in names)
+                            assertEquals(s.cross,"cross_window_read_recent" in names)
+                            assertEquals(s.cross||s.rest,"rest_home_read_notes" in names)
+                            assertEquals(s.cross||s.rest,"rest_home_write_note" in names)
+                            assertEquals(s.rest,"rest_home_behavior" in names)
+                            val requested=buildList<Pair<String,JsonObject>>{
+                                if(s.cross)add("cross_window_read_recent" to buildJsonObject{put("conversation_id",other);put("turns",4)})
+                                if(s.cross||s.rest)add("rest_home_read_notes" to buildJsonObject{put("query","R89_");put("limit",20)})
+                                if(s.mode!="read_only")add("global_excerpt_propose" to buildJsonObject{put("proposed_body","R89 portrait "+s.index);put("reason","Synthetic authorized revision");put("change_kind","rewrite")})
+                            }
+                            s.names=requested.map{it.first}
+                            if(requested.isEmpty())textBody(delta("R89 ordinary reply "+s.index,"stop")+"data: [DONE]\n\n")else textBody(toolChunk(requested,s.index))
+                        }else{
+                            assertEquals(2,call)
+                            val results=p.getValue("messages").jsonArray.map{it.jsonObject}.filter{it["role"]==JsonPrimitive("tool")}.takeLast(s.names.size)
+                            assertEquals(s.names.size,results.size)
+                            for((i,result) in results.withIndex()){
+                                val raw=result.getValue("content").jsonPrimitive.content
+                                val value=Json.parseToJsonElement(raw).jsonObject
+                                assertEquals(JsonPrimitive(true),value["ok"])
+                                when(s.names[i]){
+                                    "cross_window_read_recent"->{assertTrue(raw.contains(old));assertFalse(raw.contains(hidden))}
+                                    "rest_home_read_notes"->{assertEquals(s.cross&&s.rest,raw.contains(dual));assertEquals(s.rest,raw.contains(extra))}
+                                    "global_excerpt_propose"->assertEquals(JsonPrimitive(if(s.mode=="candidate")"pending" else "applied"),value["status"])
+                                }
+                            }
+                            textBody(delta("R89 ordinary reply "+s.index,"stop")+"data: [DONE]\n\n")
+                        }
+                    }
+                    okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("fixture").body(response).build()
+                }catch(t:Throwable){fixtureError.compareAndSet(null,t);throw java.io.IOException("synthetic provider assertion",t)}
+            }.build()
+            val priorScale=device.executeShellCommand("settings get global animator_duration_scale").trim()
+            device.executeShellCommand("settings put global animator_duration_scale 1")
+            try{
+                val launch=requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+                context.startActivity(Intent(launch).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                await("打开侧边栏",true)
+                val activity=requireNotNull(resumedCoastActivity(inst)) as com.elementeracoast.app.MainActivity
+                lateinit var vm:com.elementeracoast.app.feature.shell.CoastShellViewModel
+                inst.runOnMainSync{
+                    vm=androidx.lifecycle.ViewModelProvider(activity,com.elementeracoast.app.feature.shell.CoastShellViewModel.factory(activity.applicationContext))[com.elementeracoast.app.feature.shell.CoastShellViewModel::class.java]
+                    val backend=vm.javaClass.getDeclaredField("backend").apply{isAccessible=true}.get(vm) as com.elementeracoast.app.feature.shell.CoastBackendGraph
+                    val repo=backend.chat;assertEquals("LocalDirectChatRepository",repo.javaClass.simpleName)
+                    val field=repo.javaClass.getDeclaredField("client").apply{isAccessible=true}
+                    val fixture=com.elementeracoast.app.core.local.LocalProviderClient(http)
+                    field.set(repo,fixture);assertSame(fixture,field.get(repo))
+                    vm.selectConversation(cid)
+                }
+                awaitCondition("r89_actual_chat_source",60){vm.state.value.activeConversationId==cid&&!vm.state.value.historyLoading&&vm.state.value.currentModel==model}
+                val lane="桌宠活动区"
+                fun setDesk(value:Boolean){
+                    assertTrue(prefs.edit().putBoolean("enabled",value).putBoolean("activity",true).putString("output","abstract").putBoolean("shareInputDuration",false).commit())
+                }
+                fun send(s:Scenario){
+                    current.set(s)
+                    fixtureError.get()?.let{throw AssertionError("synthetic provider assertion",it)}
+                    val field=requireNotNull(device.findObjects(By.clazz("android.widget.EditText").enabled(true)).singleOrNull())
+                    field.setText(s.input)
+                    await("发送",true).click()
+                    awaitCondition("r89_provider_started_"+s.index,45){s.calls.get()>0||fixtureError.get()!=null}
+                    fixtureError.get()?.let{throw AssertionError("synthetic provider assertion",it)}
+                }
+                fun settle(s:Scenario,expected:String):com.elementeracoast.app.core.remote.RemoteTurn{
+                    awaitCondition("r89_history_"+s.index,60){
+                        fixtureError.get()?.let{throw AssertionError("synthetic provider assertion",it)}
+                        val t=cache.history(cid)?.turns?.lastOrNull()
+                        val a=t?.assistant?.variantsByUserVariant?.get(t.user.active.toString())?.lastOrNull()
+                        !vm.state.value.isStreaming&&t?.user?.variants?.getOrNull(t.user.active)?.content==s.input&&a?.finishReason=="stop"
+                    }
+                    val t=requireNotNull(cache.history(cid)).turns.last()
+                    val a=t.assistant.variantsByUserVariant.getValue(t.user.active.toString()).last()
+                    assertEquals(expected,a.content.trimEnd())
+                    awaitCondition("r89_visible_reply_"+s.index){vm.state.value.messages.any{it.remoteVariantId==a.id&&it.text.trimEnd()==expected}}
+                    assertEquals(if(s.names.isEmpty())1 else 2,s.calls.get())
+                    return t
+                }
+                // Real slow SSE on the ordinary chat page, with the actual
+                // outside-cycle pet active. No AX or screenshots in quiet interval.
+                mode("read_only");settings(false,false);setDesk(true)
+                state(lane,"mode=pet;actors=2")
+                val slow=Scenario(-1,"read_only",false,false,true,true)
+                send(slow)
+                awaitCondition("r89_actual_pet_output",30){stateOf(lane,freshRoot())?.contains(";phase=output;")==true&&DesktopPetLifecycleObservation.activeMotions()>0}
+                val startText=vm.state.value.messages.last().text
+                assertTrue(startText.contains(prefix))
+                val measured=RestHomeWindowFrameSample(inst)
+                try{SystemClock.sleep(1750)}finally{
+                    measured.close()
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_window_metrics","scenario=r89_native_long_quiet;"+measured.summary())})
+                }
+                assertTrue("visible stream advanced",vm.state.value.messages.last().text.length>startText.length)
+                assertTrue("actual foreground pet motion remains active",DesktopPetLifecycleObservation.activeMotions()>0)
+                assertTrue("abstract activity is not copying reply text",device.findObject(By.text("≋ ∴ ·"))!=null)
+                settle(slow,longText)
+                awaitCondition("r89_actual_pet_restored"){stateOf(lane,freshRoot())?.contains(";phase=idle;")==true&&DesktopPetLifecycleObservation.activeMotions()==0}
+                checkpoint("R89_NATIVE_LONG_STREAM_OK")
+                setDesk(false)
+                // Use a different source for seed-only notes so the actual
+                // currently displayed ordinary history is not rewritten.
+                settings(true,true)
+                fun seed(id:String,body:String,kind:String,ordinary:Boolean=false){
+                    val h=requireNotNull(cache.history(other));cache.putHistory(other,h.copy(turns=h.turns+turn(id,"Synthetic "+id)))
+                    val session=requireNotNull(com.elementeracoast.app.core.local.LocalToolSession.open(persistence,other,id,com.elementeracoast.app.core.remote.RemoteCrossWindowRequest("off"),com.elementeracoast.app.core.remote.RemoteDeskSlip(contextBudget=com.elementeracoast.app.core.remote.RemoteDeskContextBudget(comfortCeiling=16000)),model,restMaster=art.loaded))
+                    if(kind!="none"){
+                        val result=session.execute(id,"rest_home_write_note",buildJsonObject{put("kind",kind);put("body",body);if(ordinary){put("ordinary",true);put("reason","fixture");put("emotion","calm");put("energy","low")}}.toString())
+                        assertTrue("authoritative fixture seed",result.ok)
+                    }
+                    val done=h.copy(turns=h.turns+turn(id,"Synthetic "+id,true))
+                    cache.putHistory(other,done);journal.observe(other,done)
+                }
+                seed("r89-warm","","none")
+                seed("r89-enter",dual,"enter",true)
+                seed("r89-extra",extra,"extra")
+                val active=journal.settings().getValue("active_cycle")
+                assertTrue(active is JsonObject)
+                val notes=journal.notes(buildJsonObject{put("limit",20)}).getValue("items").jsonArray.map{it.jsonObject.getValue("id")}.toSet()
+                for((mi,m) in listOf("read_only","candidate","autonomous").withIndex())for(mask in 0..7){
+                    val s=Scenario(mi*8+mask,m,mask and 1!=0,mask and 2!=0,mask and 4!=0)
+                    mode(m);settings(s.rest,s.cross);setDesk(s.desk)
+                    inst.runOnMainSync{vm.setContextSettings(cfg.copy(crossWindowAuto=s.cross))}
+                    awaitCondition("r89_context_"+s.index){vm.state.value.contextSettings.crossWindowAuto==s.cross&&cache.history(cid)?.contextSettings?.crossWindowAuto==s.cross}
+                    if(s.desk&&s.rest)state(lane,"mode=door;actors=2")
+                    else awaitCondition("r89_desk_hidden_"+s.index,20){stateOf(lane,freshRoot())==null}
+                    assertEquals(active,journal.settings().getValue("active_cycle"))
+                    val before=requireNotNull(portrait.read("self_portrait"))
+                    send(s);val done=settle(s,"R89 ordinary reply "+s.index)
+                    val after=requireNotNull(portrait.read("self_portrait"))
+                    val revision=before.root.getValue("revision").jsonPrimitive.int
+                    when(m){
+                        "read_only"->{assertEquals(before.root,after.root);assertEquals(before.candidates,after.candidates);assertEquals(before.revisions,after.revisions)}
+                        "candidate"->{
+                            assertEquals(before.root,after.root);assertEquals(before.revisions,after.revisions)
+                            val candidate=after.candidates.single{it["proposed_body"]==JsonPrimitive("R89 portrait "+s.index)}
+                            assertEquals(before.candidates.size+1,after.candidates.size)
+                            portrait.confirm("self_portrait",candidate.getValue("id").jsonPrimitive.content,com.elementeracoast.app.core.remote.RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
+                            assertEquals(revision+1,portrait.read("self_portrait")!!.root.getValue("revision").jsonPrimitive.int)
+                        }
+                        else->{
+                            assertEquals(revision+1,after.root.getValue("revision").jsonPrimitive.int)
+                            assertEquals("R89 portrait "+s.index,portrait.body("self_portrait"))
+                            assertEquals(before.candidates,after.candidates);assertEquals(before.revisions.size+1,after.revisions.size)
+                            val row=after.revisions.last();assertEquals(JsonPrimitive("autonomous"),row["confirmation_mode"]);assertEquals(JsonPrimitive(done.id),row["source_message_id"])
+                        }
+                    }
+                    assertEquals(active,journal.settings().getValue("active_cycle"))
+                    assertEquals(notes,journal.notes(buildJsonObject{put("limit",20)}).getValue("items").jsonArray.map{it.jsonObject.getValue("id")}.toSet())
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_matrix","r89="+s.index+";mode="+m+";cross="+s.cross+";rest="+s.rest+";desk="+s.desk+";requests="+s.calls.get()+";cycle=frozen;visibleHistory=ok")})
+                }
+                setDesk(false)
+                assertEquals(saved,runBlocking{store.read()});assertFalse(prefs.getBoolean("shareInputDuration",false))
+                assertNull(fixtureError.get())
+                // 24 ordinary sends plus one long stream. A matrix send uses
+                // one completion, or exactly two when requested tools run.
+                assertEquals(47,completionCalls.get())
+                checkpoint("R89_NATIVE_ORDINARY_MATRIX_OK")
+            }finally{
+                if(priorScale=="null")device.executeShellCommand("settings delete global animator_duration_scale")else device.executeShellCommand("settings put global animator_duration_scale "+priorScale)
+            }
+        }
+    }
+
     @Test fun actualOrdinaryModelBehaviorMotion()=checkOrdinaryModelBehaviorMotion(false)
     @Test fun actualLocalTracksInOrdinaryRoom()=checkOrdinaryModelBehaviorMotion(true)
     @Test fun actualRoomPerformanceProfile()=checkOrdinaryModelBehaviorMotion(true,profile=true)
