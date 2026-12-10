@@ -30,6 +30,17 @@ internal class RestHomeWindowFrameSample(private val inst:Instrumentation):Close
     private val window=requireNotNull(resumedCoastActivity(inst)).window
     private val lock=Any()
     private val values=ArrayList<Long>(1024)
+    private val stages=linkedMapOf(
+        "unknownDelay" to FrameMetrics.UNKNOWN_DELAY_DURATION,
+        "input" to FrameMetrics.INPUT_HANDLING_DURATION,
+        "animation" to FrameMetrics.ANIMATION_DURATION,
+        "layout" to FrameMetrics.LAYOUT_MEASURE_DURATION,
+        "draw" to FrameMetrics.DRAW_DURATION,
+        "sync" to FrameMetrics.SYNC_DURATION,
+        "command" to FrameMetrics.COMMAND_ISSUE_DURATION,
+        "swap" to FrameMetrics.SWAP_BUFFERS_DURATION
+    ).apply{if(Build.VERSION.SDK_INT>=31)put("gpu",FrameMetrics.GPU_DURATION)}
+    private val stageValues=stages.mapValues{ArrayList<Long>(1024)}
     private var callbacks=0
     private var dropped=0
     private var invalid=0
@@ -45,7 +56,13 @@ internal class RestHomeWindowFrameSample(private val inst:Instrumentation):Close
             callbacks++;dropped+=lost
             val total=metric.getMetric(FrameMetrics.TOTAL_DURATION)
             if(total<=0L)invalid++ else{
-                if(values.size<2048)values.add(total)else omitted++
+                if(values.size<2048){
+                    values.add(total)
+                    for((name,key) in stages){
+                        val value=metric.getMetric(key)
+                        if(value>=0)stageValues.getValue(name).add(value)
+                    }
+                }else omitted++
                 if(metric.getMetric(FrameMetrics.FIRST_DRAW_FRAME)==1L)firstDraw++
                 if(Build.VERSION.SDK_INT>=31){
                     val deadline=metric.getMetric(FrameMetrics.DEADLINE)
@@ -64,17 +81,21 @@ internal class RestHomeWindowFrameSample(private val inst:Instrumentation):Close
         duration=SystemClock.elapsedRealtime()-started
         thread.quitSafely();thread.join(3000)
     }
-    fun summary():String{
+    fun summary(allowEmpty:Boolean=false):String{
         close()
         return synchronized(lock){
             val sorted=values.sorted()
-            check(sorted.isNotEmpty()){"actual Window FrameMetrics callbacks unavailable"}
-            fun percentile(p:Double):Long=if(sorted.isEmpty())0 else sorted[(kotlin.math.ceil(sorted.size*p).toInt()-1).coerceIn(0,sorted.lastIndex)]/1000
+            check(allowEmpty||sorted.isNotEmpty()){"actual Window FrameMetrics callbacks unavailable"}
+            fun percentile(list:List<Long>,p:Double):String=if(list.isEmpty())"NA" else (list[(kotlin.math.ceil(list.size*p).toInt()-1).coerceIn(0,list.lastIndex)]/1000).toString()
             "durationMs="+duration+";callbacks="+callbacks+";samples="+sorted.size+
                 ";droppedCallbacks="+dropped+";invalid="+invalid+";omitted="+omitted+
-                ";firstDraw="+firstDraw+";p50Us="+percentile(.50)+";p95Us="+percentile(.95)+
-                ";maxUs="+(sorted.lastOrNull()?.div(1000)?:0)+";over16667Us="+sorted.count{it>16667000L}+
-                ";deadlineSamples="+deadlineSamples+";deadlineMisses="+deadlineMisses
+                ";firstDraw="+firstDraw+";p50Us="+percentile(sorted,.50)+";p95Us="+percentile(sorted,.95)+
+                ";maxUs="+(sorted.lastOrNull()?.div(1000)?.toString()?:"NA")+";over16667Us="+sorted.count{it>16667000L}+
+                ";deadlineSamples="+deadlineSamples+";deadlineMisses="+deadlineMisses+
+                stageValues.entries.joinToString(""){(name,raw)->
+                    val sortedStage=raw.sorted()
+                    ";"+name+"N="+sortedStage.size+";"+name+"P50Us="+percentile(sortedStage,.50)+";"+name+"P95Us="+percentile(sortedStage,.95)
+                }
         }
     }
 }

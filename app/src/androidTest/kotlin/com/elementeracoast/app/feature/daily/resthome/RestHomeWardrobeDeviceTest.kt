@@ -1497,8 +1497,9 @@ class RestHomeWardrobeDeviceTest {
     }
     @Test fun actualOrdinaryModelBehaviorMotion()=checkOrdinaryModelBehaviorMotion(false)
     @Test fun actualLocalTracksInOrdinaryRoom()=checkOrdinaryModelBehaviorMotion(true)
-    private fun checkOrdinaryModelBehaviorMotion(localTracks:Boolean){
-        with(Fixture()){
+    @Test fun actualRoomPerformanceProfile()=checkOrdinaryModelBehaviorMotion(true,profile=true)
+    private fun checkOrdinaryModelBehaviorMotion(localTracks:Boolean,profile:Boolean=false){
+        with(Fixture(if(profile)"com.elementeracoast.app.resthomevalidation" else "com.elementeracoast.app")){
             assertFresh()
             val saved=if(!localTracks)seedHousehold() else runBlocking{
                 store.saveLocal(0,RestHomeContract.initial(art.catalog,art.namedAppearance("penguin","r85-model","Synthetic model"),art.namedAppearance("cat","r85-human","Synthetic human")).copy(humanEnabled=true))
@@ -1562,14 +1563,14 @@ class RestHomeWardrobeDeviceTest {
                             1->{
                                 val read=Json.parseToJsonElement(payload.getValue("messages").jsonArray.last().jsonObject.getValue("content").jsonPrimitive.content).jsonObject
                                 assertEquals(JsonPrimitive(true),read["ok"])
-                                200 to tool("r80-use-"+round,buildJsonObject{put("action","use");put("room","living");for(k in listOf("appearance_revision","base_event_id","anchor_event_id","layout_revision"))put(k,read.getValue(k));put("pose",if(round==0||round==2)"sit" else "idle");put("prop",if(round==0||round==2)"book" else "none");put("short",if(round==0||round==2)"cheer" else "sad")})
+                                200 to tool("r80-use-"+round,buildJsonObject{put("action","use");put("room","living");for(k in listOf("appearance_revision","base_event_id","anchor_event_id","layout_revision"))put(k,read.getValue(k));put("pose",if(profile||round==0||round==2)"sit" else "idle");put("prop",if(profile||round==0||round==2)"book" else "none");put("short",if(profile||round==0||round==2)"cheer" else "sad")})
                             }
                             else->{
                                 val result=Json.parseToJsonElement(payload.getValue("messages").jsonArray.last().jsonObject.getValue("content").jsonPrimitive.content).jsonObject
                                 assertEquals(JsonPrimitive(true),result["created"])
                                 assertEquals(if(round==0)JsonNull else JsonPrimitive("sit"),(journal.settings(cid,model,"living")["model_behavior"] as? JsonObject)?.get("pose")?:JsonNull)
                                 assertTrue("fixture final gated",requireNotNull(gate.get()).await(45,java.util.concurrent.TimeUnit.SECONDS))
-                                if(round==1)503 to """{"error":{"message":"Synthetic provider failure"}}"""
+                                if(round==1&&!profile)503 to """{"error":{"message":"Synthetic provider failure"}}"""
                                 else 200 to "data: {\"choices\":[{\"delta\":{\"content\":\"Synthetic motion reply\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
                             }
                         }
@@ -1657,10 +1658,76 @@ class RestHomeWardrobeDeviceTest {
                         event?.get("source_user_id")==JsonPrimitive(user.id)&&event?.get("model")==JsonPrimitive(model)
                     // A 503 before any assistant text is persisted on the actual
                     // user variant by failedHistory, not as an invented assistant reply.
-                    exact&&(if(round==1)user.errorDetail.orEmpty().contains("local_provider_http")&&user.errorDetail.orEmpty().contains("HTTP 503")&&replies.isEmpty()
+                    exact&&(if(round==1&&!profile)user.errorDetail.orEmpty().contains("local_provider_http")&&user.errorDetail.orEmpty().contains("HTTP 503")&&replies.isEmpty()
                         else user.errorDetail.isNullOrBlank()&&replies.size==1&&replies.single().finishReason=="stop"&&replies.single().content=="Synthetic motion reply")
                 }
-                    checkpoint(if(round==1)"R82_NATIVE_ORDINARY_FAILURE_HISTORY_OK" else "R82_NATIVE_ORDINARY_SUCCESS_HISTORY_OK")
+                    checkpoint(if(round==1&&!profile)"R82_NATIVE_ORDINARY_FAILURE_HISTORY_OK" else "R82_NATIVE_ORDINARY_SUCCESS_HISTORY_OK")
+                }
+                if(profile){
+                    // All windows are fixed-length and use the same real room
+                    // and ordinary provider/tool settlement. No AX, screenshot,
+                    // shell command, or polling is done in the quiet intervals.
+                    fun reportWindow(name:String,measured:RestHomeWindowFrameSample,allowEmpty:Boolean=false){
+                        measured.close()
+                        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_window_metrics","scenario="+name+";"+measured.summary(allowEmpty))})
+                    }
+                    fun rasterReport(name:String,since:Long):List<RestHomeObservation.Event>{
+                        val events=RestHomeObservation.snapshot().filter{it.ms>=since&&it.stage=="MOTION_RASTER"}
+                        val scene=RestHomeObservation.snapshot().filter{it.ms>=since&&it.stage=="RENDER_START"}
+                        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_perf_profile","scenario="+name+";rasterCount="+events.size+";roomRenderStarts="+scene.size)})
+                        for(event in events)inst.sendStatus(2,android.os.Bundle().apply{putString("coast_perf_raster","scenario="+name+";"+event.detail)})
+                        return events
+                    }
+                    fun idle(name:String){
+                        state(label,"shortMotion=none")
+                        SystemClock.sleep(600)
+                        val since=SystemClock.elapsedRealtime()
+                        val measured=RestHomeWindowFrameSample(inst)
+                        try{SystemClock.sleep(4500)}finally{reportWindow(name,measured,true)}
+                        assertTrue("no authored animation raster during idle",rasterReport(name,since).isEmpty())
+                    }
+                    idle("static_before")
+                    var persistent:String?=null
+                    for(round in 0..2){
+                        send(round)
+                        val name=when(round){0->"cold_quiet";1->"warm_quiet";else->"warm_observed"}
+                        val since=SystemClock.elapsedRealtime()
+                        val measured=RestHomeWindowFrameSample(inst)
+                        val shots=linkedSetOf<String>()
+                        try{
+                            gate.get()!!.countDown()
+                            if(round<2)SystemClock.sleep(4500)
+                            else{
+                                state(label,"shortMotion=master")
+                                repeat(5){shots.add(shot());SystemClock.sleep(125)}
+                                SystemClock.sleep((since+4500-SystemClock.elapsedRealtime()).coerceAtLeast(0))
+                            }
+                        }finally{reportWindow(name,measured)}
+                        val raster=rasterReport(name,since)
+                        assertTrue("actual authored motion samples "+name,raster.size>=3)
+                        state(label,"behaviorPose=sit;behaviorProp=book;shortMotion=none")
+                        settled(round)
+                        val final=shot()
+                        if(persistent==null)persistent=final else assertEquals("persistent pixel restoration across same action",persistent,final)
+                        if(round==2)assertTrue("actual observed full scene frame diversity",shots.size>=3)
+                        val fields=stateOf(label,freshRoot()).orEmpty().split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                        assertEquals("penguin",fields["modelBody"])
+                        assertTrue(fields.getValue("liveCacheBytes").toLong() in 1..(48L*1024*1024))
+                        inst.sendStatus(2,android.os.Bundle().apply{putString("coast_perf_profile","scenario="+name+";observedDistinct="+shots.size+";persistentHash="+final+";"+fields.filterKeys{it in setOf("layers","actors","hits","misses","canvasWidth","canvasHeight","cacheBytes","liveCacheBytes")}.entries.joinToString(";"){it.key+"="+it.value})})
+                    }
+                    idle("static_after")
+                    val closedBefore=RestHomeRenderCache.closedPages.get()
+                    assertTrue(device.pressHome())
+                    awaitCondition("profile_background_cache_closed"){RestHomeRenderCache.closedPages.get()>closedBefore}
+                    val since=SystemClock.elapsedRealtime()
+                    SystemClock.sleep(4500)
+                    assertTrue("background emits no motion raster",rasterReport("background",since).isEmpty())
+                    context.startActivity(Intent(launch).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                    state(label,"behaviorPose=sit;behaviorProp=book;shortMotion=none")
+                    assertEquals(persistent,shot())
+                    assertEquals(9,calls.get());assertNull(fixtureError.get());assertEquals(saved,runBlocking{store.read()})
+                    checkpoint("R87_NATIVE_ROOM_PERF_PROFILE_OK")
+                    return@with
                 }
                 send(0)
                 val windowSample=if(localTracks)RestHomeWindowFrameSample(inst) else null

@@ -89,10 +89,18 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
         require(width in 1..2048&&height in 1..2048)
         val visual=a.copy(id="preview",name="preview")
         val key=Key(art.bodies.getValue(a.bodyId).str("file"),"whole",width,height,visual,pose,propId=propId,motionMillis=motionMillis)
+        val queued=SystemClock.elapsedRealtimeNanos()
         renderer.withLock{
-            synchronized(lock){check(!closed);cache.get(key)}?.let{return@withLock it}
+            val began=SystemClock.elapsedRealtimeNanos()
+            synchronized(lock){check(!closed);cache.get(key)}?.let{
+                if(motionMillis!=null)RestHomeObservation.record(0,"none","MOTION_RASTER","phase="+motionMillis+";hit=1;queueUs="+(began-queued)/1000+";paintUs=0;prepareUs=0;jniUs=0;decodeUs=0;totalUs="+(SystemClock.elapsedRealtimeNanos()-queued)/1000+";cacheBytes="+retainedBytes())
+                return@withLock it
+            }
             currentCoroutineContext().ensureActive()
-            val bitmap=NativeRaster.drawDetailed(art.paintAppearance(visual,pose,propId,motionMillis),"whole",width,height,motionMillis=motionMillis).bitmap
+            val source=art.paintAppearance(visual,pose,propId,motionMillis)
+            val painted=SystemClock.elapsedRealtimeNanos()
+            val rendered=NativeRaster.drawDetailed(source,"whole",width,height,motionMillis=motionMillis)
+            val bitmap=rendered.bitmap
             try{
                 currentCoroutineContext().ensureActive()
                 synchronized(lock){
@@ -100,6 +108,7 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
                     cache.put(key,bitmap)
                 }
             }catch(e:CancellationException){bitmap.recycle();throw e}
+            if(motionMillis!=null)RestHomeObservation.record(0,"none","MOTION_RASTER","phase="+motionMillis+";hit=0;queueUs="+(began-queued)/1000+";paintUs="+(painted-began)/1000+";prepareUs="+rendered.timings.prepare/1000+";jniUs="+rendered.timings.jni/1000+";decodeUs="+rendered.timings.decode/1000+";totalUs="+(SystemClock.elapsedRealtimeNanos()-queued)/1000+";cacheBytes="+retainedBytes())
             bitmap
         }
     }

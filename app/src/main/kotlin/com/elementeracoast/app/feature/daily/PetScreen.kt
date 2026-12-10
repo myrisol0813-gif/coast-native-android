@@ -1,7 +1,7 @@
 package com.elementeracoast.app.feature.daily
 
 import android.os.SystemClock
-import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.geometry.Offset
@@ -444,7 +444,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             .onSizeChanged{width=it.width;canvasHeight=it.height;RestHomeObservation.record(pageId,room,"CANVAS_SIZE","width="+it.width+" height="+it.height)}.clipToBounds(),contentAlignment=Alignment.Center){
             if(current!=null&&artworkMessage==null&&foreground){
                 val drew=remember(current){java.util.concurrent.atomic.AtomicBoolean(false)}
-                Canvas(Modifier.fillMaxSize().pointerInput(current,furniture){detectTapGestures{tap->
+                Spacer(Modifier.fillMaxSize().pointerInput(current,furniture){detectTapGestures{tap->
                     val x=tap.x/size.width*current.plan.width;val y=tap.y/size.height*current.plan.height
                     val hit=current.layers.asReversed().map{it.plan}.firstOrNull{it.assetId!=null&&x>=it.x&&x<=it.x+it.width&&y>=it.y&&y<=it.y+it.height}
                     association=(furniture?.layout?.instances?:active?.art?.defaultInstances(room).orEmpty()).firstOrNull{it.visible&&it.id==hit?.id&&(it.association!=null||(visibleHousehold?.humanEnabled==true&&active?.art?.catalog?.furniture?.get(it.assetId)?.anchors?.isNotEmpty()==true))};associationError=null
@@ -461,23 +461,32 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                         ";nativeParseUs="+current.timings.parse/1000+";nativeRasterUs="+current.timings.raster/1000+
                         ";nativeEncodeUs="+current.timings.encode/1000+";heldFlower="+(if(heldFlower!=null)"flower" else "none")+";behaviorPose="+(modelBehaviorPose?:"none")+";behaviorProp="+(modelBehaviorProp?:"none")+";shortMotion="+shortMotion+";motionFrame="+motionFrame+";motionSampleMs="+motionSampleMs+";modelBody="+(modelActor?.appearance?.bodyId?:"none")+
                         current.layers.mapNotNull{layer->layer.plan.actor?.let{actor->";"+actor.role+"="+layer.plan.instanceId+"/"+actor.anchorId}}.joinToString("")
-                }){
+                }.drawWithCache{
+                    // Geometry is invariant for a measured room frame. Keep
+                    // the authored draw order and original bitmap sampling.
                     val sx=size.width/current.plan.width;val sy=size.height/current.plan.height
-                    drawRect(Color.White)
-                    drawIntoCanvas{canvas->
-                        val native=canvas.nativeCanvas
-                        for(layer in current.layers){
-                            val p=layer.plan
-                            val rect=android.graphics.RectF((p.x*sx).toFloat(),(p.y*sy).toFloat(),
-                                ((p.x+p.width)*sx).toFloat(),((p.y+p.height)*sy).toFloat())
-                            val save=native.save()
-                            if(p.mirror)native.scale(-1f,1f,rect.centerX(),rect.centerY())
-                            native.drawBitmap(if(layer===humanLayer)heldFlower?:layer.bitmap else if(layer===modelLayer)modelBehaviorBitmap?:layer.bitmap else layer.bitmap,null,rect,paint)
-                            native.restoreToCount(save)
-                        }
+                    val targets=current.layers.map{layer->
+                        val p=layer.plan
+                        layer to android.graphics.RectF((p.x*sx).toFloat(),(p.y*sy).toFloat(),
+                            ((p.x+p.width)*sx).toFloat(),((p.y+p.height)*sy).toFloat())
                     }
-                    if(drew.compareAndSet(false,true))RestHomeObservation.record(pageId,current.plan.room,"CANVAS_DRAWN","layers="+current.layers.size)
-                }
+                    onDrawBehind{
+                        drawRect(Color.White)
+                        drawIntoCanvas{canvas->
+                            val native=canvas.nativeCanvas
+                            for((layer,rect) in targets){
+                                val bitmap=if(layer===humanLayer)heldFlower?:layer.bitmap else if(layer===modelLayer)modelBehaviorBitmap?:layer.bitmap else layer.bitmap
+                                if(layer.plan.mirror){
+                                    val save=native.save()
+                                    native.scale(-1f,1f,rect.centerX(),rect.centerY())
+                                    native.drawBitmap(bitmap,null,rect,paint)
+                                    native.restoreToCount(save)
+                                }else native.drawBitmap(bitmap,null,rect,paint)
+                            }
+                        }
+                        if(drew.compareAndSet(false,true))RestHomeObservation.record(pageId,current.plan.room,"CANVAS_DRAWN","layers="+current.layers.size)
+                    }
+                })
                 val target=current.layers.firstOrNull{it.plan.actor?.role=="model"}?.plan
                 val effect=feedback
                 if(target!=null&&effect!=null&&active!=null)RestInteractionFeedback(active.cache,effect,Modifier.align(Alignment.TopStart).offset(x=maxWidth*((target.x+target.width/2)/current.plan.width).toFloat()-16.dp,y=maxHeight*(target.y/current.plan.height).toFloat())){if(feedback==effect)feedback=null}
