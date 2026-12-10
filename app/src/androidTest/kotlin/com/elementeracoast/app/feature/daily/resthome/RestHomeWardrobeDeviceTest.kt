@@ -1691,8 +1691,9 @@ class RestHomeWardrobeDeviceTest {
                     for(round in 0..2){
                         send(round)
                         val name=when(round){0->"cold_quiet";1->"warm_quiet";else->"warm_observed"}
-                        val since=SystemClock.elapsedRealtime()
                         val measured=RestHomeWindowFrameSample(inst)
+                        val since=SystemClock.elapsedRealtime()
+                        val gateNano=System.nanoTime()
                         val shots=linkedSetOf<String>()
                         try{
                             gate.get()!!.countDown()
@@ -1705,6 +1706,19 @@ class RestHomeWardrobeDeviceTest {
                         }finally{reportWindow(name,measured)}
                         val raster=rasterReport(name,since)
                         assertTrue("actual authored motion samples "+name,raster.size>=3)
+                        val events=RestHomeObservation.snapshot().filter{it.nano>=gateNano}
+                        val began=events.single{it.stage=="MOTION_BEGIN"}.nano
+                        val ended=events.single{it.stage=="MOTION_END"}.nano
+                        val firstDraw=events.first{it.stage=="MOTION_DRAW"&&it.detail.contains("mode=master")}.nano
+                        val restoredDraw=events.first{it.nano>=ended&&it.stage=="MOTION_DRAW"&&it.detail.contains("mode=none")}.nano
+                        assertTrue(gateNano<=began&&began<=firstDraw&&firstDraw<ended&&ended<=restoredDraw)
+                        assertTrue("actual animation duration",ended-began in 2_900_000_000L..4_000_000_000L)
+                        for((phase,range) in listOf("commit_first_draw" to (gateNano to firstDraw),"stable_motion" to (firstDraw to ended),"restore_draw" to (ended to restoredDraw),"settled_tail" to (restoredDraw to System.nanoTime()))){
+                            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_window_metrics","scenario="+name+";window="+phase+";"+measured.phaseSummary(range.first,range.second,events))})
+                        }
+                        for(e in events.filter{it.stage in setOf("ORDINARY_ACCEPTED","JOURNAL_REFRESH_BEGIN","JOURNAL_REFRESH_READY","RENDER_START","FRAME_READY","MOTION_PREPARE","MOTION_BEGIN","MOTION_PUBLISH","MOTION_DRAW","MOTION_END","MOTION_RASTER")}){
+                            inst.sendStatus(2,android.os.Bundle().apply{putString("coast_perf_timeline","scenario="+name+";offsetUs="+(e.nano-gateNano)/1000+";stage="+e.stage+";"+e.detail)})
+                        }
                         state(label,"behaviorPose=sit;behaviorProp=book;shortMotion=none")
                         settled(round)
                         val final=shot()
@@ -1716,6 +1730,11 @@ class RestHomeWardrobeDeviceTest {
                         inst.sendStatus(2,android.os.Bundle().apply{putString("coast_perf_profile","scenario="+name+";observedDistinct="+shots.size+";persistentHash="+final+";"+fields.filterKeys{it in setOf("layers","actors","hits","misses","canvasWidth","canvasHeight","cacheBytes","liveCacheBytes")}.entries.joinToString(";"){it.key+"="+it.value})})
                     }
                     idle("static_after")
+                    device.executeShellCommand("settings put global animator_duration_scale 0")
+                    awaitCondition("profile_reduced_setting"){!android.animation.ValueAnimator.areAnimatorsEnabled()}
+                    send(3);gate.get()!!.countDown()
+                    state(label,"shortMotion=reduced")
+                    val reduced=shot();SystemClock.sleep(250);assertEquals(reduced,shot())
                     val closedBefore=RestHomeRenderCache.closedPages.get()
                     assertTrue(device.pressHome())
                     awaitCondition("profile_background_cache_closed"){RestHomeRenderCache.closedPages.get()>closedBefore}
@@ -1725,8 +1744,25 @@ class RestHomeWardrobeDeviceTest {
                     context.startActivity(Intent(launch).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                     state(label,"behaviorPose=sit;behaviorProp=book;shortMotion=none")
                     assertEquals(persistent,shot())
-                    assertEquals(9,calls.get());assertNull(fixtureError.get());assertEquals(saved,runBlocking{store.read()})
-                    checkpoint("R87_NATIVE_ROOM_PERF_PROFILE_OK")
+                    settled(3)
+                    actualTaggedClick("rest_home_room_study");state("休憩箱画面 study","shortMotion=none")
+                    actualTaggedClick("rest_home_room_living");state(label,"behaviorPose=sit;behaviorProp=book;shortMotion=none")
+                    assertEquals(persistent,shot())
+                    assertEquals(12,calls.get());assertNull(fixtureError.get());assertEquals(saved,runBlocking{store.read()})
+                    // Verify the narrow source-reuse premise directly against
+                    // all locked non-snake painter outputs, not a new pose curve.
+                    for(body in art.bodies.keys.filter{it!="snake"}){
+                        val appearance=art.namedAppearance(body,"r88-source","Synthetic source")
+                        for(pose in listOf("idle","cling","cheer","sad","sit","sleep")){
+                            val a=art.paintAppearance(appearance,pose,"book",0)
+                            val b=art.paintAppearance(appearance,pose,"book",2875)
+                            assertEquals("phase-invariant painter output "+body+"/"+pose,a,b)
+                        }
+                    }
+                    val snake=art.namedAppearance("snake","r88-snake","Synthetic snake")
+                    assertNotEquals(art.paintAppearance(snake,"cheer","book",0),art.paintAppearance(snake,"cheer","book",125))
+                    checkpoint("R88_NATIVE_PAINTER_SOURCE_CONTRACT_OK")
+                    checkpoint("R88_NATIVE_ROOM_PERF_PROFILE_OK")
                     return@with
                 }
                 send(0)

@@ -178,8 +178,9 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         if(!foreground||editing||busy)return@LaunchedEffect
         // A failed online read must never leave the previous cycle actionable.
         // Clearing this page snapshot does not change the authoritative journal.
+        RestHomeObservation.record(pageId,room,"JOURNAL_REFRESH_BEGIN")
         journalState=null;journalFailed=false
-        try{val x=journalRepo.state(sourceId,selectedModel,room);require(x["ok"]?.jsonPrimitive?.booleanOrNull==true);journalState=x}
+        try{val x=journalRepo.state(sourceId,selectedModel,room);require(x["ok"]?.jsonPrimitive?.booleanOrNull==true);journalState=x;RestHomeObservation.record(pageId,room,"JOURNAL_REFRESH_READY")}
         catch(e:CancellationException){throw e}catch(e:Exception){journalState=null;currentLogs=emptyList();journalFailed=true}
     }
     val cycle=journalState?.get("active_cycle") as? JsonObject
@@ -228,13 +229,13 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         if(active==null||width<=0||!foreground||editing)return@LaunchedEffect
         renderError=null;renderCategory=null
         val requestRoom=room;val requestWidth=width
-        RestHomeObservation.record(pageId,requestRoom,"RENDER_START","width="+requestWidth)
+        if(RestHomeObservation.enabled)RestHomeObservation.record(pageId,requestRoom,"RENDER_START","width="+requestWidth+";modelPresent="+modelPresent+";journalConfirmed="+(journalState!=null))
         try{
             val rendered=active.cache.render(requestRoom,visibleHousehold,requestWidth,modelPresent=modelPresent,layout=furniture?.layout?.instances,humanAnchor=humanAnchor,modelAnchor=modelAnchor){stage,index->
-                RestHomeObservation.record(pageId,requestRoom,stage,"index="+index)
+                if(RestHomeObservation.enabled)RestHomeObservation.record(pageId,requestRoom,stage,"index="+index)
             }
             frame=HomeFrame(rendered,visibleHousehold,modelPresent,modelAnchor,humanAnchor,furniture?.revision,requestWidth)
-            RestHomeObservation.record(pageId,requestRoom,"FRAME_READY","catalogMs="+active.catalogMs+";householdMs="+householdMs+";"+rendered.metrics())
+            if(RestHomeObservation.enabled)RestHomeObservation.record(pageId,requestRoom,"FRAME_READY","catalogMs="+active.catalogMs+";householdMs="+householdMs+";hits="+rendered.hits+";misses="+rendered.misses+";"+rendered.metrics())
         }catch(e:CancellationException){RestHomeObservation.record(pageId,requestRoom,"RENDER_CANCELLED");throw e}
         catch(e:Exception){renderCategory=RestHomeObservation.category(e)
             RestHomeObservation.record(pageId,requestRoom,"RENDER_ERROR","category="+renderCategory)
@@ -334,9 +335,11 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             modelBehaviorBitmap=persistent;modelBehaviorPose=pose;modelBehaviorProp=prop
             if(short!=null&&freshBehaviorTurn!=null&&freshBehaviorTurn==behavior["source_turn_id"]?.jsonPrimitive?.contentOrNull&&consumedBehaviorId!=behavior["id"]?.jsonPrimitive?.contentOrNull){
                 consumedBehaviorId=behavior["id"]?.jsonPrimitive?.contentOrNull
+                RestHomeObservation.record(pageId,room,"MOTION_PREPARE")
                 val reduced=!android.animation.ValueAnimator.areAnimatorsEnabled()
                 val transient=active.cache.preview(modelActor.appearance,short,base.width,base.height,prop,if(reduced)null else 0)
                 modelBehaviorBitmap=transient;modelBehaviorPose=short;shortMotion=if(reduced)"reduced" else "master";motionFrame=1
+                if(RestHomeObservation.enabled)RestHomeObservation.record(pageId,room,"MOTION_BEGIN","mode="+shortMotion)
                 try{
                     if(reduced)delay(3000)else{
                         val start=SystemClock.elapsedRealtime()
@@ -350,11 +353,12 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                                 val frame=active.cache.preview(modelActor.appearance,short,base.width,base.height,prop,next)
                                 if(SystemClock.elapsedRealtime()-start>=3000)break
                                 modelBehaviorBitmap=frame;motionSampleMs=next;motionFrame++;sample=next
+                                if(RestHomeObservation.enabled)RestHomeObservation.record(pageId,room,"MOTION_PUBLISH","phase="+next)
                             }
                         }
                         delay((start+3000-SystemClock.elapsedRealtime()).coerceAtLeast(0))
                     }
-                }finally{modelBehaviorBitmap=persistent;modelBehaviorPose=pose;shortMotion="none";motionFrame=0;motionSampleMs=0;freshBehaviorTurn=null}
+                }finally{modelBehaviorBitmap=persistent;modelBehaviorPose=pose;shortMotion="none";motionFrame=0;motionSampleMs=0;freshBehaviorTurn=null;RestHomeObservation.record(pageId,room,"MOTION_END")}
             }
         }catch(e:CancellationException){throw e}catch(_:Exception){behaviorIssue=true;freshBehaviorTurn=null}
     }
@@ -444,6 +448,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             .onSizeChanged{width=it.width;canvasHeight=it.height;RestHomeObservation.record(pageId,room,"CANVAS_SIZE","width="+it.width+" height="+it.height)}.clipToBounds(),contentAlignment=Alignment.Center){
             if(current!=null&&artworkMessage==null&&foreground){
                 val drew=remember(current){java.util.concurrent.atomic.AtomicBoolean(false)}
+                val observedDraw=remember(current){if(RestHomeObservation.enabled)arrayOf("")else null}
                 Spacer(Modifier.fillMaxSize().pointerInput(current,furniture){detectTapGestures{tap->
                     val x=tap.x/size.width*current.plan.width;val y=tap.y/size.height*current.plan.height
                     val hit=current.layers.asReversed().map{it.plan}.firstOrNull{it.assetId!=null&&x>=it.x&&x<=it.x+it.width&&y>=it.y&&y<=it.y+it.height}
@@ -484,7 +489,14 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                                 }else native.drawBitmap(bitmap,null,rect,paint)
                             }
                         }
-                        if(drew.compareAndSet(false,true))RestHomeObservation.record(pageId,current.plan.room,"CANVAS_DRAWN","layers="+current.layers.size)
+                        if(drew.compareAndSet(false,true)&&RestHomeObservation.enabled)RestHomeObservation.record(pageId,current.plan.room,"CANVAS_DRAWN","layers="+current.layers.size)
+                        if(observedDraw!=null){
+                            val signature=shortMotion+":"+motionSampleMs+":"+(modelBehaviorPose?:"none")
+                            if(observedDraw[0]!=signature){
+                                observedDraw[0]=signature
+                                RestHomeObservation.record(pageId,current.plan.room,"MOTION_DRAW","mode="+shortMotion+";phase="+motionSampleMs+";pose="+(modelBehaviorPose?:"none"))
+                            }
+                        }
                     }
                 })
                 val target=current.layers.firstOrNull{it.plan.actor?.role=="model"}?.plan
@@ -655,7 +667,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     }
                         .testTag("rest_home_composer").semantics{testTagsAsResourceId=true})
                 Text("沿来源窗口正常模型调用；召回不会由人直接关闭周期。",style=MaterialTheme.typography.labelSmall)
-                Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit"){acceptedTurn->freshBehaviorTurn=acceptedTurn}},modifier=Modifier.testTag("rest_home_send").semantics{testTagsAsResourceId=true}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
+                Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit"){acceptedTurn->freshBehaviorTurn=acceptedTurn;RestHomeObservation.record(pageId,room,"ORDINARY_ACCEPTED")}},modifier=Modifier.testTag("rest_home_send").semantics{testTagsAsResourceId=true}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
                 if(busy)Text("正在沿来源窗口正常聊天；完成后显示已保存的回复。",style=MaterialTheme.typography.labelSmall)
                 if(foreground&&!journalFailed&&active!=null&&current?.layers?.any{it.plan.actor?.role=="model"}==true&&sourceId.isNotBlank()&&selectedModel.isNotBlank())
                     RestInteractionPanel(journalRepo,active.cache,sourceId,selectedModel,cid,room,busy,canHoldFlower=canHoldFlower,onHeldFlower={flowerIssue=null;flowerReceipt=it}){feedback=it}

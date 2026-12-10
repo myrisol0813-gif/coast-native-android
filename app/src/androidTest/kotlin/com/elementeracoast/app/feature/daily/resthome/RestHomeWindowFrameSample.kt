@@ -41,6 +41,8 @@ internal class RestHomeWindowFrameSample(private val inst:Instrumentation):Close
         "swap" to FrameMetrics.SWAP_BUFFERS_DURATION
     ).apply{if(Build.VERSION.SDK_INT>=31)put("gpu",FrameMetrics.GPU_DURATION)}
     private val stageValues=stages.mapValues{ArrayList<Long>(1024)}
+    private data class Timed(val vsync:Long,val total:Long,val deadline:Long,val stages:Map<String,Long>)
+    private val timeline=ArrayList<Timed>(256)
     private var callbacks=0
     private var dropped=0
     private var invalid=0
@@ -58,6 +60,8 @@ internal class RestHomeWindowFrameSample(private val inst:Instrumentation):Close
             if(total<=0L)invalid++ else{
                 if(values.size<2048){
                     values.add(total)
+                    val vsync=if(Build.VERSION.SDK_INT>=26)metric.getMetric(FrameMetrics.VSYNC_TIMESTAMP) else -1L
+                    if(vsync>0)timeline.add(Timed(vsync,total,if(Build.VERSION.SDK_INT>=31)metric.getMetric(FrameMetrics.DEADLINE) else -1L,stages.mapValues{metric.getMetric(it.value)}))
                     for((name,key) in stages){
                         val value=metric.getMetric(key)
                         if(value>=0)stageValues.getValue(name).add(value)
@@ -80,6 +84,30 @@ internal class RestHomeWindowFrameSample(private val inst:Instrumentation):Close
         check(drain.await(3,TimeUnit.SECONDS)){"frame metrics callback drain failed"}
         duration=SystemClock.elapsedRealtime()-started
         thread.quitSafely();thread.join(3000)
+    }
+    fun phaseSummary(start:Long,end:Long,events:List<RestHomeObservation.Event>):String{
+        check(finished);require(end>=start)
+        return synchronized(lock){
+            val frames=timeline.filter{it.vsync>=start&&it.vsync<end}
+            fun pct(raw:List<Long>,p:Double):String{
+                val sorted=raw.filter{it>=0}.sorted()
+                return if(sorted.isEmpty())"NA" else (sorted[(kotlin.math.ceil(sorted.size*p).toInt()-1).coerceIn(0,sorted.lastIndex)]/1000).toString()
+            }
+            val rasters=events.filter{it.stage=="MOTION_RASTER"}.map{e->
+                val f=e.detail.split(';').associate{it.substringBefore('=') to it.substringAfter('=')}
+                Triple(e.nano-f.getValue("totalUs").toLong()*1000,e.nano,f.getValue("hit")=="1")
+            }
+            fun overlap(frame:Timed,hit:Boolean)=rasters.any{it.third==hit&&it.first<frame.vsync+frame.total&&it.second>frame.vsync}
+            val long=frames.filter{it.total>16667000L}
+            val durations=frames.map{it.total}
+            "durationUs="+(end-start)/1000+";samples="+frames.size+";timestamped="+timeline.size+";allValid="+values.size+
+                ";p50Us="+pct(durations,.5)+";p95Us="+pct(durations,.95)+";maxUs="+(durations.maxOrNull()?.div(1000)?.toString()?:"NA")+
+                ";over16667Us="+long.size+";deadlineSamples="+frames.count{it.deadline>0}+";deadlineMisses="+frames.count{it.deadline>0&&it.total>it.deadline}+
+                ";overlapHit="+frames.count{overlap(it,true)}+";overlapMiss="+frames.count{overlap(it,false)}+
+                ";longOverlapHit="+long.count{overlap(it,true)}+";longOverlapMiss="+long.count{overlap(it,false)}+
+                ";longNoRasterOverlap="+long.count{!overlap(it,true)&&!overlap(it,false)}+
+                stages.keys.joinToString(""){name->val raw=frames.mapNotNull{it.stages[name]};";"+name+"P50Us="+pct(raw,.5)+";"+name+"P95Us="+pct(raw,.95)}
+        }
     }
     fun summary(allowEmpty:Boolean=false):String{
         close()
