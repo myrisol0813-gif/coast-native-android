@@ -26,7 +26,8 @@ internal fun MessageItem(
     onPlayVoice: (String) -> Unit,
     onEdit: (ChatMessage) -> Unit,
     onAction: (MessageAction) -> Unit,
-    onFootprint: (ChatMessage) -> Unit
+    onFootprint: (ChatMessage) -> Unit,
+    onOpenNotebook:(()->Unit)?=null
 ) {
     when (message.role) {
         MessageRole.User -> UserMessage(
@@ -50,6 +51,7 @@ internal fun MessageItem(
             attachmentPreviewSource = attachmentPreviewSource,
             onAvatarClick = onAvatarClick,
             onOpenThoughtSoil = onOpenThoughtSoil,
+            onOpenNotebook = onOpenNotebook,
             onCopy = { onCopy(message) },
             voiceClips = voiceClips,
             onVoice = { onVoice(message) },

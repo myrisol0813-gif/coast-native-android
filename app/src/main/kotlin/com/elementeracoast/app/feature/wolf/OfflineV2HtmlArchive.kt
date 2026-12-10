@@ -15,7 +15,7 @@ internal object OfflineV2HtmlArchive {
     private fun JsonElement?.arr()=this as? JsonArray ?: JsonArray(emptyList())
     private fun JsonObject.s(k:String)=(this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun esc(s:String)=s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&#39;")
-    private val labels=mapOf("rest_furniture" to "房间布置","rest_journal" to "休憩札记、周期与互动","chat" to "聊天","attachments" to "附件","voice" to "语音","vault" to "拾潮","library" to "书房","calendar" to "日历","daily" to "日常","thinking_soil" to "思维壤","thinking_soil_history" to "思维壤历史","user_portrait" to "用户画像","self_portrait" to "自我画像","tools" to "工具历史")
+    private val labels=mapOf("notebook" to "全局摘录","rest_furniture" to "房间布置","rest_journal" to "休憩札记、周期与互动","chat" to "聊天","attachments" to "附件","voice" to "语音","vault" to "拾潮","library" to "书房","calendar" to "日历","daily" to "日常","thinking_soil" to "思维壤","thinking_soil_history" to "思维壤历史","user_portrait" to "用户画像","self_portrait" to "自我画像","tools" to "工具历史")
     private val extensions=mapOf("image/png" to "png","image/jpeg" to "jpg","image/webp" to "webp","image/gif" to "gif","audio/mpeg" to "mp3","audio/wav" to "wav","audio/ogg" to "ogg","audio/mp4" to "m4a","video/mp4" to "mp4","text/plain" to "txt","application/pdf" to "pdf")
     private val style="body{font:15px/1.75 system-ui,sans-serif;background:#f6f4ef;color:#3d454b;margin:0}main{max-width:780px;margin:auto;padding:22px 16px}article,section{background:#fffdf9;padding:16px;margin:13px 0;border-radius:7px;box-shadow:0 2px 8px #3331}article.user{background:#eef3f5}p,pre{white-space:pre-wrap;overflow-wrap:anywhere}pre{font:12px/1.6 monospace}small{color:#737a80}a{color:#496c82}img,audio,video{display:block;max-width:100%;margin:10px 0}img{max-height:65vh;object-fit:contain}.cover{width:110px;aspect-ratio:2/3;object-fit:cover;box-shadow:3px 3px 0 #ded7c7}.book{display:flex;gap:16px;align-items:start}blockquote{margin:8px 0;padding-left:12px;border-left:2px solid #b7a784}summary{cursor:pointer}li{margin:6px 0}"
     private fun page(title:String,body:String)= "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' file:; media-src 'self' file:\"><title>"+esc(title)+"</title><style>"+style+"</style></head><body><main>"+body+"</main></body></html>"
@@ -205,6 +205,7 @@ internal object OfflineV2HtmlArchive {
                             chatLinks[data.s("conversation_id")]?.let{append("<a href=\""+it.index+".html\">回到来源窗口</a>")}
                             append("</article>")
                         }
+                        "notebook"->"<section><small>"+esc(data.s("model")+" · "+data.s("window_title")+" · "+time(data.s("created_at"))+" · "+data.s("status")+" · #"+data.s("seq"))+"</small><p>"+esc(data.s("body"))+"</p></section>"
                         else->"<section><pre>"+esc(data.toString())+"</pre>"+mediaByRecord[key(item)].orEmpty().joinToString(""){media(it)}+"</section>"
                     }
                     val deps=item.row.dependencies.mapNotNull{byRecord[it]}.joinToString(""){"<li><a href=\""+it.index+".html\">"+esc(title(it))+"</a></li>"}

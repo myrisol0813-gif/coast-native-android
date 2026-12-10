@@ -50,6 +50,7 @@ internal object TurnDeskMapper {
     fun toUi(value: RemoteDeskSlip): TurnDeskReceipt = value.wakeReceipt?.let { wakeToUi(value,it) } ?: TurnDeskReceipt(
         summary = value.summary.ifBlank { "本轮递给模型" },
         comfort = value.comfort,
+        notebook = value.notebook,
         sections = listOf(
             section(
                 title = value.currentMessage.label.ifBlank { "当前消息" },

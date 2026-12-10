@@ -24,3 +24,10 @@ data class RemoteDeskNotebook(
     @SerialName("estimated_tokens") val estimatedTokens:Int=0,@SerialName("budget_tokens") val budgetTokens:Int=0,
     @SerialName("omitted_budget") val omittedBudget:Int=0,val reason:String="no_selection",val writes:List<RemoteNotebookPaper> = emptyList()
 )
+
+@Serializable
+data class RemoteNotebookPage(val ok:Boolean=false,val settings:RemoteNotebookSettings,val items:List<RemoteNotebookPaper> = emptyList(),@SerialName("next_cursor") val nextCursor:Int?=null)
+@Serializable
+data class RemoteNotebookPatch(val ok:Boolean=false,val settings:RemoteNotebookSettings)
+@Serializable
+data class RemoteNotebookResolution(val ok:Boolean=false,val paper:RemoteNotebookPaper,val changed:Boolean=false)

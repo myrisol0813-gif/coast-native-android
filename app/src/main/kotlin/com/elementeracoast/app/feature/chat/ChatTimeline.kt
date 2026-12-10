@@ -86,7 +86,8 @@ internal fun ChatTimeline(
     modifier: Modifier = Modifier,
     onOpenHistoryDesk:(ChatMessage)->Unit={},
     returnFocus: ChatSearchFocus?=null,
-    historyLoading:Boolean=false
+    historyLoading:Boolean=false,
+    onOpenNotebook:(()->Unit)?=null
 ) {
     val listState = rememberLazyListState()
     val streamingIndex = messages.indexOfFirst { it.id == streamingMessageId }
@@ -201,6 +202,7 @@ internal fun ChatTimeline(
                         attachmentPreviewSource = attachmentPreviewSource,
                         onAvatarClick = onAvatarClick,
                         onOpenThoughtSoil = { inlineSoil?.let(onOpenThoughtSoil) },
+                        onOpenNotebook = onOpenNotebook.takeIf{isLatestAssistant&&!streamingTail&&index==messages.lastIndex},
                         onCopy = onCopy,
                         voiceClips = voiceClips.filter { it.messageId == message.remoteVariantId || (it.messageId.isBlank() && it.turnId == message.turnId) },
                         onVoice = onVoice,

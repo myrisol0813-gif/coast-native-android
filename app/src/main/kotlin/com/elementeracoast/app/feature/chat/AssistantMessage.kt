@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -61,7 +62,8 @@ internal fun AssistantMessage(
     onVoice: () -> Unit,
     onPlayVoice: (String) -> Unit,
     onAction: (MessageAction) -> Unit,
-    onFootprint: () -> Unit
+    onFootprint: () -> Unit,
+    onOpenNotebook:(()->Unit)?=null
 ) {
     val metadataTraceState = metadataMessageId
         ?.takeIf { it.isNotBlank() }
@@ -96,6 +98,12 @@ internal fun AssistantMessage(
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1
                     )
+                }
+            }
+            if(onOpenNotebook!=null){
+                Spacer(Modifier.weight(1f))
+                androidx.compose.material3.IconButton(onClick=onOpenNotebook,modifier=Modifier.size(36.dp)){
+                    androidx.compose.material3.Icon(Icons.Filled.Description,contentDescription="小本子",modifier=Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

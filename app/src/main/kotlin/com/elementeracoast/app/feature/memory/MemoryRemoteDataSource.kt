@@ -46,6 +46,10 @@ class MemoryRemoteDataSource(
     private val client: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = false }
 ) {
+    suspend fun notebook(before:Int?=null,limit:Int=20)=request(Request.Builder().url(config.url("/api/memory/notebook?limit=$limit"+(before?.let{"&before=$it"}?:""))).get().build(),com.elementeracoast.app.core.remote.RemoteNotebookPage.serializer())
+    suspend fun patchNotebook(value:JsonObject)=request(Request.Builder().url(config.url("/api/memory/notebook")).patch(body(value.toString())).build(),com.elementeracoast.app.core.remote.RemoteNotebookPatch.serializer()).settings
+    suspend fun resolveNotebook(id:String,action:String)=request(Request.Builder().url(config.url("/api/memory/notebook/"+path(id))).patch(body(kotlinx.serialization.json.buildJsonObject{put("action",kotlinx.serialization.json.JsonPrimitive(action))}.toString())).build(),com.elementeracoast.app.core.remote.RemoteNotebookResolution.serializer()).paper
+
     suspend fun listEntries(entryType: String): List<RemoteMemoryEntry> = request(
         Request.Builder().url(config.url("/api/memory/entries?entry_type=${query(entryType)}&library=1&limit=100")).get().build(),
         RemoteMemoryEntryListResponse.serializer()

@@ -10,6 +10,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -19,5 +21,29 @@ jobs:
           gradle-version: '8.9'
       - name: Prepare pinned renderer
         run: bash scripts/ci/prepare-renderer-ndk.sh
-      - name: Targeted notebook and portrait tests
-        run: gradle :app:testDebugUnitTest --tests '*LocalNotebookTest' --tests '*ExcerptModesTest' --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true
+      - name: New notebook archive and device build
+        run: gradle :app:testDebugUnitTest --tests '*NotebookArchiveTest' :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual offline notebook entry
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: false
+          script: >-
+            set -eu;
+            adb shell svc wifi disable;
+            adb shell svc data disable;
+            adb shell wm size 720x1280;
+            adb shell wm density 320;
+            adb install -r "$(find app/build/outputs/apk/debug -name '*.apk' -type f)";
+            adb install -r "$(find app/build/outputs/apk/androidTest/debug -name '*.apk' -type f)";
+            result="$(adb shell am instrument -w -r -e class com.elementeracoast.app.feature.shell.NotebookDeviceTest com.elementeracoast.app.resthomevalidation.test/androidx.test.runner.AndroidJUnitRunner)";
+            printf '%s\n' "$result";
+            printf '%s\n' "$result" | grep -F 'OK (1 test)';
+            printf '%s\n' "$result" | grep -F 'NOTEBOOK_NATIVE_REAL_MEMORY_ENTRY_OK'
