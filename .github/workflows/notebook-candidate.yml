@@ -15,7 +15,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
       - name: Prepare pinned renderer
         run: bash scripts/ci/prepare-renderer-ndk.sh
       - name: Targeted notebook and portrait tests
-        run: ./gradlew :app:testDebugUnitTest --tests '*LocalNotebookTest' --tests '*ExcerptModesTest' --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true
+        run: gradle :app:testDebugUnitTest --tests '*LocalNotebookTest' --tests '*ExcerptModesTest' --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true

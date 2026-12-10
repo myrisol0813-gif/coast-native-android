@@ -99,7 +99,7 @@ internal class LocalKnowledgeStore(private val store:LocalPersistence,private va
         val notebook=if(surface in setOf("main_chat","radio")&&user!=null&&!user.hidden&&notebookModelId.isNotBlank()&&cache.conversations().any{it.id==conversationId&&it.deletedAt==null&&it.roomType in setOf("main","radio")}){
             notebookSnapshot?:store.readConsistent{LocalNotebookStore(it).select((baseComfort.ceiling-baseComfort.estimated-2).coerceAtLeast(0))}
         }else null
-        val paperPrompt=notebook?.let(LocalNotebookStore::prompt).orEmpty()
+        val paperPrompt=notebook?.let{LocalNotebookStore.prompt(it)}.orEmpty()
         val comfort=if(paperPrompt.isEmpty())baseComfort else {
             val first=baseComfort.messages.first()
             require(first.role=="system")
