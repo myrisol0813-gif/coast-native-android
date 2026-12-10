@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.jsonObject
 
 /** Retain only bounded, actual-density static layer pixels in memory.
  * A native render already inside JNI finishes one layer; cancellation prevents
@@ -23,6 +24,10 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
     private val cache=object:LruCache<Key,Bitmap>(48*1024*1024){
         override fun sizeOf(key:Key,value:Bitmap)=value.allocationByteCount
     }
+    // At most one verified, phase-invariant painted source per page.
+    // Snake geometry is phase-dependent and never takes this path.
+    private data class MotionSource(val key:Key,val source:String)
+    private var motionSource:MotionSource?=null
     private var closed=false
     private val lock=Any()
     data class Layer(val plan:RestHomeArtwork.PaintLayer,val bitmap:Bitmap)
@@ -32,7 +37,7 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
             ";"+timings.summary()+";cacheBytes="+cacheBytes
     }
     fun close(){synchronized(lock){
-        if(!closed){closed=true;cache.evictAll();check(cache.size()==0);closedPages.incrementAndGet()}
+        if(!closed){closed=true;motionSource=null;cache.evictAll();check(cache.size()==0);closedPages.incrementAndGet()}
     }}
     internal fun retainedBytes():Int=synchronized(lock){cache.size()}
     suspend fun render(room:String,household:RestHomeContract.Household?,width:Int,modelPresent:Boolean=true,layout:List<RestHomeContract.Instance>?=null,humanAnchor:Pair<String,String>?=null,modelAnchor:Pair<String,String>?=null,onProgress:(String,Int)->Unit={_,_->}):Frame=withContext(Dispatchers.Default){
@@ -98,7 +103,14 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
                 return@withLock it
             }
             currentCoroutineContext().ensureActive()
-            val source=art.paintAppearance(visual,pose,propId,motionMillis)
+            val sourceKey=if(motionMillis!=null&&art.bodies.getValue(a.bodyId).getValue("config").jsonObject.str("kind")!="snake")key.copy(motionMillis=0) else null
+            val previous=if(sourceKey!=null)synchronized(lock){check(!closed);motionSource?.takeIf{it.key==sourceKey}?.source}else null
+            val source=previous?:art.paintAppearance(visual,pose,propId,motionMillis).also{paintedSource->
+                if(sourceKey!=null&&paintedSource.length<=131072)synchronized(lock){
+                    if(closed)throw CancellationException("rest home cache closed")
+                    motionSource=MotionSource(sourceKey,paintedSource)
+                }
+            }
             val painted=if(observing)System.nanoTime() else 0L
             val rendered=NativeRaster.drawDetailed(source,"whole",width,height,motionMillis=motionMillis)
             val bitmap=rendered.bitmap
@@ -109,7 +121,7 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
                     cache.put(key,bitmap)
                 }
             }catch(e:CancellationException){bitmap.recycle();throw e}
-            if(observing)RestHomeObservation.record(0,"none","MOTION_RASTER","phase="+motionMillis+";hit=0;sourceHit=0;queueUs="+(began-queued)/1000+";paintUs="+(painted-began)/1000+";prepareUs="+rendered.timings.prepare/1000+";jniUs="+rendered.timings.jni/1000+";decodeUs="+rendered.timings.decode/1000+";totalUs="+(System.nanoTime()-queued)/1000+";cacheBytes="+retainedBytes())
+            if(observing)RestHomeObservation.record(0,"none","MOTION_RASTER","phase="+motionMillis+";hit=0;sourceHit="+(if(previous!=null)1 else 0)+";queueUs="+(began-queued)/1000+";paintUs="+(painted-began)/1000+";prepareUs="+rendered.timings.prepare/1000+";jniUs="+rendered.timings.jni/1000+";decodeUs="+rendered.timings.decode/1000+";totalUs="+(System.nanoTime()-queued)/1000+";cacheBytes="+retainedBytes())
             bitmap
         }
     }
