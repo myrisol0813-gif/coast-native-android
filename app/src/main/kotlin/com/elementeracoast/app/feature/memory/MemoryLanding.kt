@@ -155,12 +155,15 @@ fun MemoryLanding(
     }
 }
 
-internal fun memoryLandingItems(): List<MemoryLandingItem> = listOf(
-    MemoryLandingItem("记忆库", "已经确认的长期纸条"),
-    MemoryLandingItem("种子库", "未完成但有生长性的意象"),
-    MemoryLandingItem("用户画像", "你如何认识小寒"),
-    MemoryLandingItem("自我画像", "你如何认识自己"),
-    MemoryLandingItem("全局摘录", "独立近期纸条"),
-    MemoryLandingItem("世界书", "海岸词典"),
-    MemoryLandingItem("自定义指令", "独立的单份 active 文档")
-)
+internal fun memoryLandingItems(notebookAvailable:Boolean=false): List<MemoryLandingItem> =
+    memoryTabRows(notebookAvailable).flatten().map { tab ->
+        MemoryLandingItem(tab.title,when(tab){
+            MemoryTab.Memory -> "已经确认的长期纸条"
+            MemoryTab.Seed -> "未完成但有生长性的意象"
+            MemoryTab.UserPortrait -> "你如何认识小寒"
+            MemoryTab.GlobalExcerpt -> "你如何认识自己"
+            MemoryTab.Notebook -> "独立近期纸条"
+            MemoryTab.Worldbook -> "海岸词典"
+            MemoryTab.Instructions -> "独立的单份 active 文档"
+        })
+    }

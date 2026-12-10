@@ -41,29 +41,49 @@ class OrbitEntryDeviceTest {
             device.waitForIdle()
             assertTrue(device.takeScreenshot(File(images, name + ".png")))
         }
-        val menu = control("打开侧边栏").visibleBounds
-        // Tap the middle of the model display between the menu and three action keys.
-        val keySlot = (48 * context.resources.displayMetrics.density).toInt()
-        val displayCenter = (menu.right + device.displayWidth - 3 * keySlot) / 2
-        device.click(displayCenter, menu.centerY())
+        fun mark(step:String){instrumentation.sendStatus(2,android.os.Bundle().apply{putString("orbit_checkpoint",step)})}
+        mark("MODEL_LCD")
+        control("打开侧边栏")
+        // The actual LCD already exposes a labelled click action; do not guess its x-coordinate.
+        fun modelNode(node:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo? {
+            if(node==null)return null
+            if(node.isVisibleToUser&&node.isEnabled&&node.actionList.any{it.id==android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK&&it.label?.toString()=="选择模型"})return node
+            for(i in 0 until node.childCount)modelNode(node.getChild(i))?.let{return it}
+            return null
+        }
+        var accepted=false
+        for(i in 0 until 30){
+            if(android.os.Build.VERSION.SDK_INT>=34)instrumentation.uiAutomation.clearCache()
+            val node=modelNode(instrumentation.uiAutomation.rootInActiveWindow)
+            if(node?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true){accepted=true;break}
+            Thread.sleep(200)
+        }
+        assertTrue("Model LCD labelled click must be accepted",accepted)
         control("当前模型 · 推理强度")
+        mark("DRAWER_OPEN")
         device.pressBack()
         control("打开侧边栏").click()
         val card = control("同轨光碟机")
         assertEquals(1, device.findObjects(By.text("ORBIT  /  EC–0711")).size)
         assertTrue(control("搜索窗口与原文").visibleBounds.centerY() < card.visibleBounds.centerY())
         assertTrue(card.visibleBounds.centerY() < control("纪念日").visibleBounds.centerY())
+        mark("DRAWER_ORDER_VERIFIED")
         capture("drawer")
+        mark("DECK_OPEN")
         control("同轨光碟机").click()
+        mark("STICKER_SELECT")
         control("换一张贴纸").click()
         control("点点").click()
+        mark("LIGHTHOUSE_SELECT")
         control("灯塔来信").click()
+        mark("DECK_GEOMETRY")
         val disc = control("播放或暂停").visibleBounds
         val channel = control("进入灯塔来信").visibleBounds
         assertTrue("Portrait disc is too small: $disc", disc.width() > device.displayWidth / 2)
         assertTrue("Keypad must be below the disc: $disc / $channel", channel.top >= disc.bottom)
         control("进入灯塔来信")
         capture("sea-mail")
+        mark("LIGHTHOUSE_ENTER")
         control("进入灯塔来信").click()
         assertTrue(device.wait(Until.gone(By.desc("进入灯塔来信")), 6000))
         control("打开侧边栏")
@@ -73,12 +93,14 @@ class OrbitEntryDeviceTest {
             if (node.stateDescription?.contains("灯塔来信") == true) return true
             return (0 until node.childCount).any { hasLighthouseState(node.getChild(it)) }
         }
+        mark("LIGHTHOUSE_STATE")
         assertTrue("Active room should be Lighthouse", (0 until 30).any {
             hasLighthouseState(instrumentation.uiAutomation.rootInActiveWindow).also { found ->
                 if (!found) Thread.sleep(200)
             }
         })
         capture("native-room")
+        mark("DECK_REOPEN_BACK")
         control("打开侧边栏").click()
         control("同轨光碟机").click()
         control("进入灯塔来信")
@@ -87,5 +109,6 @@ class OrbitEntryDeviceTest {
         control("同轨光碟机")
         device.pressBack()
         control("打开侧边栏")
+        mark("COMPLETE")
     }
 }

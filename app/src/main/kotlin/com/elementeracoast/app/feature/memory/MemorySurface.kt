@@ -46,6 +46,12 @@ enum class MemoryTab(val title: String) {
     Instructions("自定义指令")
 }
 
+internal fun memoryTabRows(notebookAvailable:Boolean):List<List<MemoryTab>> = listOf(
+    listOf(MemoryTab.Memory,MemoryTab.Seed),
+    listOf(MemoryTab.UserPortrait,MemoryTab.GlobalExcerpt),
+    listOf(MemoryTab.Notebook,MemoryTab.Worldbook,MemoryTab.Instructions).filter{it!=MemoryTab.Notebook||notebookAvailable}
+)
+
 enum class MemoryFilterKind(val label: String, val allLabel: String, val emptyLabel: String) {
     Date("日期", "全部日期", "暂无日期"),
     Model("模型", "全部模型", "暂无模型"),
@@ -69,18 +75,10 @@ fun MemoryTabs(active: MemoryTab, onSelect: (MemoryTab) -> Unit, notebookAvailab
                 .padding(7.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                MemoryTabCell(MemoryTab.Memory, active, Modifier.weight(1f), onSelect)
-                MemoryTabCell(MemoryTab.Seed, active, Modifier.weight(1f), onSelect)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                MemoryTabCell(MemoryTab.UserPortrait, active, Modifier.weight(1f), onSelect)
-                MemoryTabCell(MemoryTab.GlobalExcerpt, active, Modifier.weight(1f), onSelect)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if(notebookAvailable)MemoryTabCell(MemoryTab.Notebook, active, Modifier.weight(1f), onSelect)
-                MemoryTabCell(MemoryTab.Worldbook, active, Modifier.weight(1f), onSelect)
-                MemoryTabCell(MemoryTab.Instructions, active, Modifier.weight(1f), onSelect)
+            memoryTabRows(notebookAvailable).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { tab -> MemoryTabCell(tab, active, Modifier.weight(1f), onSelect) }
+                }
             }
         }
     }
