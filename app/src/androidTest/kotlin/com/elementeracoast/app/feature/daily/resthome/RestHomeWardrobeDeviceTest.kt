@@ -362,7 +362,12 @@ class RestHomeWardrobeDeviceTest {
             val replacement=png(0xff159d74.toInt())
             val invalid="not a png".encodeToByteArray()
             val files=mutableListOf<android.net.Uri>()
+            val syntheticNames=setOf("R95-synthetic-a.png","R95-synthetic-b.png","R95-invalid.png")
+            fun pickerEvidence(message:String){
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_picker",message)})
+            }
             fun download(name:String,raw:ByteArray){
+                require(name in syntheticNames)
                 val values=android.content.ContentValues().apply{
                     put(android.provider.MediaStore.Downloads.DISPLAY_NAME,name)
                     put(android.provider.MediaStore.Downloads.MIME_TYPE,"image/png")
@@ -372,9 +377,63 @@ class RestHomeWardrobeDeviceTest {
                 val uri=requireNotNull(context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values))
                 files.add(uri)
                 requireNotNull(context.contentResolver.openOutputStream(uri)).use{it.write(raw)}
-                context.contentResolver.update(uri,android.content.ContentValues().apply{put(android.provider.MediaStore.Downloads.IS_PENDING,0)},null,null)
+                val resolver=context.contentResolver
+                assertEquals("publish synthetic download",1,resolver.update(uri,android.content.ContentValues().apply{put(android.provider.MediaStore.Downloads.IS_PENDING,0)},null,null))
+                val columns=arrayOf(android.provider.MediaStore.Downloads.DISPLAY_NAME,android.provider.MediaStore.Downloads.MIME_TYPE,
+                    android.provider.MediaStore.Downloads.IS_PENDING,android.provider.MediaStore.Downloads.RELATIVE_PATH,android.provider.MediaStore.Downloads.SIZE)
+                requireNotNull(resolver.query(uri,columns,null,null,null)).use{c->
+                    assertEquals("one owned synthetic download",1,c.count)
+                    assertTrue(c.moveToFirst())
+                    val exactName=c.getString(0)==name
+                    val mime=c.getString(1)=="image/png"
+                    val pending=c.getInt(2)
+                    val path=c.getString(3)==android.os.Environment.DIRECTORY_DOWNLOADS+"/"
+                    val size=c.getLong(4)
+                    pickerEvidence("seed="+name+" authority="+(uri.authority=="media")+" exactName="+exactName+" pngMime="+mime+" pending="+pending+" downloadPath="+path+" bytes="+size)
+                    assertTrue("exact synthetic filename and PNG MIME",exactName&&mime)
+                    assertEquals("download published",0,pending)
+                    assertTrue("public Download directory",path)
+                    assertEquals("download size",raw.size.toLong(),size)
+                }
+                assertArrayEquals("actual seeded download bytes",raw,requireNotNull(resolver.openInputStream(uri)).use{it.readBytes()})
+                // Check the public Downloads collection with the same MIME
+                // constraint as the picker, without querying unrelated rows.
+                requireNotNull(resolver.query(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    arrayOf(android.provider.MediaStore.Downloads.DISPLAY_NAME),
+                    android.provider.MediaStore.Downloads.DISPLAY_NAME+"=? AND "+android.provider.MediaStore.Downloads.MIME_TYPE+"=? AND "+android.provider.MediaStore.Downloads.IS_PENDING+"=?",
+                    arrayOf(name,"image/png","0"),null)).use{c->
+                    pickerEvidence("enumerated="+name+" count="+c.count)
+                    assertEquals("synthetic PNG is enumerated in Downloads",1,c.count)
+                }
             }
             val pickerPackages=setOf("com.android.documentsui","com.google.android.documentsui")
+            // Only allowlisted synthetic filenames and system navigation
+            // labels are emitted; all other labels are length-only.
+            fun pickerSnapshot(phase:String){
+                val root=freshRoot()
+                if(root==null||root.packageName?.toString() !in pickerPackages){
+                    pickerEvidence("phase="+phase+" documentsui=false");return
+                }
+                val allowed=syntheticNames+setOf("Downloads","Recent","Images","Open from","Show roots","Hide roots","Show navigation drawer","Close navigation drawer","List view","Grid view","Switch to list view","Switch to grid view","No items","No files","Open","Cancel")
+                fun safe(value:CharSequence?):String{
+                    val s=value?.toString().orEmpty()
+                    return if(s in allowed)s else "len:"+s.length
+                }
+                var count=0
+                fun visit(node:android.view.accessibility.AccessibilityNodeInfo?,depth:Int){
+                    if(node==null||depth>16||count>=110)return
+                    count++
+                    if(node.packageName?.toString() !in pickerPackages)return
+                    val b=android.graphics.Rect().also(node::getBoundsInScreen)
+                    val id=node.viewIdResourceName.orEmpty().substringAfterLast('/').take(64)
+                    pickerEvidence("phase="+phase+" d="+depth+" id="+id+" class="+node.className.toString().substringAfterLast('.').take(48)+
+                        " text="+safe(node.text)+" desc="+safe(node.contentDescription)+" visible="+node.isVisibleToUser+" enabled="+node.isEnabled+
+                        " clickable="+node.isClickable+" scroll="+node.isScrollable+" bounds="+b.flattenToString()+" actions="+node.actionList.joinToString(","){it.id.toString()})
+                    for(i in 0 until node.childCount)visit(node.getChild(i),depth+1)
+                }
+                visit(root,0)
+                pickerEvidence("phase="+phase+" nodes="+count)
+            }
             // DocumentsUI replaces its window tree as Recent/Downloads load.
             // Query and act in the same fresh snapshot; never retain a
             // UiObject2 across a picker transition or retry an accepted click.
@@ -384,7 +443,8 @@ class RestHomeWardrobeDeviceTest {
                 val click=android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK
                 fun target(node:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo?{
                     if(node==null||node.packageName?.toString() !in pickerPackages)return null
-                    val match=if(description)node.contentDescription?.toString()==label else node.text?.toString()==label
+                    val match=if(description)node.contentDescription?.toString()==label else node.text?.toString()==label||
+                        (label in syntheticNames&&node.contentDescription?.toString()==label)
                     if(match&&node.isVisibleToUser&&node.isEnabled){
                         val bounds=android.graphics.Rect().also(node::getBoundsInScreen)
                         if(!bounds.isEmpty&&android.graphics.Rect.intersects(bounds,android.graphics.Rect(0,0,device.displayWidth,device.displayHeight))){
@@ -393,7 +453,12 @@ class RestHomeWardrobeDeviceTest {
                                 val candidate=row
                                 if(candidate.packageName?.toString() !in pickerPackages)break
                                 val area=android.graphics.Rect().also(candidate::getBoundsInScreen)
-                                if(candidate.isVisibleToUser&&candidate.isEnabled&&candidate.isClickable&&area.contains(bounds.centerX(),bounds.centerY())&&candidate.actionList.any{it.id==click})return candidate
+                                // DocumentsUI's recycler accessibility router
+                                // may advertise ACTION_CLICK independently of
+                                // View.isClickable. Require the real action on
+                                // the named row/ancestor, not on the list itself.
+                                if(candidate.isScrollable)break
+                                if(candidate.isVisibleToUser&&candidate.isEnabled&&area.contains(bounds.centerX(),bounds.centerY())&&candidate.actionList.any{it.id==click})return candidate
                                 row=candidate.parent
                             }
                         }
@@ -402,7 +467,7 @@ class RestHomeWardrobeDeviceTest {
                     return null
                 }
                 val node=target(root)?:return false
-                if(!node.refresh()||!node.isVisibleToUser||!node.isEnabled||!node.isClickable||node.packageName?.toString() !in pickerPackages)return false
+                if(!node.refresh()||!node.isVisibleToUser||!node.isEnabled||node.packageName?.toString() !in pickerPackages||node.actionList.none{it.id==click})return false
                 if(!node.performAction(click))return false
                 inst.sendStatus(2,android.os.Bundle().apply{putString("coast_navigation","documentsui action="+click+" accepted=true target="+label)})
                 return true
@@ -410,18 +475,26 @@ class RestHomeWardrobeDeviceTest {
             fun choose(name:String){
                 option(if(privateStore.read().isEmpty())"导入 PNG" else "替换 PNG",5,"rest_wardrobe_badge_import")
                 awaitCondition("actual_system_document_picker",15){device.currentPackageName in pickerPackages&&freshRoot()?.packageName?.toString() in pickerPackages}
-                var selected=false
-                var openedRoots=false
-                awaitCondition("actual_picker_file_or_roots",20){
-                    selected=pickerClick(name)
-                    if(!selected)openedRoots=pickerClick("Show roots",true)||pickerClick("Show navigation drawer",true)
-                    selected||openedRoots
+                require(name in syntheticNames)
+                pickerSnapshot("opened")
+                try{
+                    var selected=false
+                    var openedRoots=false
+                    awaitCondition("actual_picker_file_or_roots",20){
+                        selected=pickerClick(name)
+                        if(!selected)openedRoots=pickerClick("Show roots",true)||pickerClick("Show navigation drawer",true)
+                        selected||openedRoots
+                    }
+                    if(openedRoots){
+                        awaitCondition("actual_picker_downloads",15){pickerClick("Downloads")}
+                        pickerSnapshot("downloads_clicked")
+                        awaitCondition("actual_picker_file",20){pickerClick(name)}
+                    }
+                    awaitCondition("actual_picker_return",20){device.currentPackageName==context.packageName&&freshRoot()?.packageName?.toString()==context.packageName}
+                }catch(e:IllegalStateException){
+                    pickerSnapshot("selection_failed")
+                    throw e
                 }
-                if(openedRoots){
-                    awaitCondition("actual_picker_downloads",15){pickerClick("Downloads")}
-                    awaitCondition("actual_picker_file",20){pickerClick(name)}
-                }
-                awaitCondition("actual_picker_return",20){device.currentPackageName==context.packageName&&freshRoot()?.packageName?.toString()==context.packageName}
             }
             fun openWardrobe(){
                 await("动物形象").click();await("我的形象").click()

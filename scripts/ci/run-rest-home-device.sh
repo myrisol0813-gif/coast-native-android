@@ -71,6 +71,8 @@ for method in "${methods[@]}"; do
   grep -E '^INSTRUMENTATION_STATUS: coast_checkpoint=R(5[456789]|60|64|66|67|68|69|70|71|72|74|75|76|77|78|80|82|84|85|86|89|90|92|95)_NATIVE_[A-Z_]+_OK$' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_blocker=R58_NATIVE_[A-Z_]+' "$log" | head -n 40 || true
   grep -E '^INSTRUMENTATION_STATUS: coast_(scroll|navigation)=' "$log" | head -n 40 || true
+  # Synthetic picker diagnostics emit only allowlisted names/labels and structural metadata.
+  grep -E '^INSTRUMENTATION_STATUS: coast_picker=' "$log" | cut -c1-600 | head -n 1200 || true
   grep -E '^INSTRUMENTATION_STATUS: coast_(extra_raster|matrix|creature_matrix|theme_geometry|local_track|composer)=' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_((frame|window)_metrics|render_stages|ime_geometry)=' "$log" || true
   grep -E '^INSTRUMENTATION_STATUS: coast_ui_tree=' "$log" | cut -c1-8100 | head -n 6 || true
