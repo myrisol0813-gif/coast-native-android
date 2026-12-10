@@ -4,6 +4,8 @@ import com.elementeracoast.app.core.local.*
 import com.elementeracoast.app.core.model.CrossWindowRequest
 import com.elementeracoast.app.core.network.CoastApiErrorKind
 import com.elementeracoast.app.core.network.CoastApiException
+import com.elementeracoast.app.core.remote.RemoteNotebookSettings
+import com.elementeracoast.app.core.remote.RemoteDeskNotebook
 import com.elementeracoast.app.core.remote.RemoteHistory
 import com.elementeracoast.app.core.remote.RemoteRealityContext
 import kotlinx.coroutines.flow.Flow
@@ -62,6 +64,7 @@ internal class LocalDirectChatRepository(
         if(!acquired)throw CoastApiException(CoastApiErrorKind.Request,"reply_run_not_acquired","连续回复任务未取得资格；没有调用模型。")
         var saved=0;var status="completed";var detail:String?=null
         var deliveredDogtalk=""
+        var notebookSnapshot:RemoteDeskNotebook?=null
         try{
             val max=withContext(Dispatchers.IO){ledger.maxMessages(cid,seq)}
             emit(ReplyRunEvent.Start(max))
@@ -77,8 +80,9 @@ internal class LocalDirectChatRepository(
                 val policy=if(plan)LocalInputBudget.resolve(context,output,false,null) else requireNotNull(resolved).let{(provider,model)->
                     client.inputBudget(provider,model,context,output,claim.mayContinue||claim.tools>0&&(cfg.localModelToolsEnabled||cfg.localModelWriteEnabled||cfg.crossWindowAuto))}
                 val prepared=withContext(Dispatchers.IO){
-                    knowledge.context(ChatSyncMapper.contextMessages(claim.history,tid,recent),policy.comfort,knowledge.surfaceFor(cid),cid,attachmentIds,tid,request.crossWindow,(request.realityContext?:RemoteRealityContext()).let{if(index==0)it else it.copy(foregroundInput=null)},policy,groupDogtalk=if(index==0)null else deliveredDogtalk,modelId=request.model)
+                    knowledge.context(ChatSyncMapper.contextMessages(claim.history,tid,recent),policy.comfort,knowledge.surfaceFor(cid),cid,attachmentIds,tid,request.crossWindow,(request.realityContext?:RemoteRealityContext()).let{if(index==0)it else it.copy(foregroundInput=null)},policy,groupDogtalk=if(index==0)null else deliveredDogtalk,modelId=request.model,notebookSnapshot=notebookSnapshot)
                 }
+                if(index==0)notebookSnapshot=prepared.receipt.notebook
                 if(index==0)deliveredDogtalk=prepared.receipt.dogtalk.context.takeIf{prepared.receipt.dogtalk.delivered}.orEmpty()
                 val previous=withContext(Dispatchers.IO){localReplyPreviousMedia(store,cid,claim.previous,policy.vision)}
                 val image=if(claim.tools>0&&request.imageToolEnabled)withContext(Dispatchers.IO){

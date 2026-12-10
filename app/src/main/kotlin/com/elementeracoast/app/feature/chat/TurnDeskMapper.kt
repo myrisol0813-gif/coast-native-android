@@ -271,6 +271,7 @@ internal object TurnDeskMapper {
                 details = detail("", value.externalTide.content.ifBlank { "本轮没有递入外部材料。" })
             )
         ) + listOfNotNull(
+            value.notebook?.let{n->section("全局摘录",n.reason+" · "+n.estimatedTokens+" tok","独立摘录；只展示本轮组包与写入回执",listOf(TurnDeskDetail("携带预算",n.budgetTokens.toString()),TurnDeskDetail("预算未纳入",n.omittedBudget.toString()))+n.items.flatMap{p->listOf(TurnDeskDetail("来源",p.model+" · "+p.windowTitle+" · "+p.createdAt),TurnDeskDetail("纸条",p.body))}+n.writes.map{p->TurnDeskDetail("本轮写入 · "+p.status,p.body)})},
             value.projectInstructions?.let{p->section("项目自定义",p.status+" · "+p.estimatedTokens+" tok","",listOf(TurnDeskDetail("项目",p.name),TurnDeskDetail("模式",if(p.mode=="project_only")"仅项目自定义" else "继承全局并追加"))+detail("全文",p.content))},
             attachmentSection(value.attachments),
             webSearchSection(value.webSearch)

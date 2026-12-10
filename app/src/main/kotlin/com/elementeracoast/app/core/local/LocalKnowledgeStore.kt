@@ -60,7 +60,7 @@ internal class LocalKnowledgeStore(private val store:LocalPersistence,private va
     }
     fun surfaceFor(conversationId:String):String=cache.conversations().firstOrNull{it.id==conversationId}?.roomType?.let{if(it=="main")"main_chat" else it}?:error("本机窗口不存在。")
     data class Context(val messages:List<RemoteChatMessage>,val receipt:RemoteDeskSlip,val imageParts:List<JsonObject> = emptyList())
-    fun context(input:List<RemoteChatMessage>,budget:Int,surface:String,conversationId:String="",attachmentIds:List<String> = emptyList(),turnId:String="",crossWindow:RemoteCrossWindowRequest?=null,reality:RemoteRealityContext=RemoteRealityContext(),inputPolicy:LocalInputBudget?=null,groupDogtalk:String?=null,modelId:String=""):Context {
+    fun context(input:List<RemoteChatMessage>,budget:Int,surface:String,conversationId:String="",attachmentIds:List<String> = emptyList(),turnId:String="",crossWindow:RemoteCrossWindowRequest?=null,reality:RemoteRealityContext=RemoteRealityContext(),inputPolicy:LocalInputBudget?=null,groupDogtalk:String?=null,modelId:String="",notebookSnapshot:RemoteDeskNotebook?=null,notebookModelId:String=modelId):Context {
         val attachmentContext=attachments.attachmentContext(conversationId,attachmentIds,input)
         require(inputPolicy?.vision!=false||attachmentContext.imageParts.isEmpty()){"供应商目录报告当前模型不支持图片输入；附件未发送，请更换模型。"}
         val messages=attachmentContext.messages
@@ -92,10 +92,21 @@ internal class LocalKnowledgeStore(private val store:LocalPersistence,private va
         val seconds=reality.foregroundInput?.takeIf{surface in setOf("main_chat","radio")&&user!=null&&!user.hidden&&it.matches(conversationId,turnId,user.id,modelId)}?.seconds
         val real=localReality(store,settings,reality,foregroundSeconds=seconds)
         val responseMode=localResponseMode(settings)
-        val comfort=LocalContextPolicy.assemble(instructions,userPortrait,selfPortrait,LocalContextPolicy.formatSoil(soilText,after),memoryText,
+        val baseComfort=LocalContextPolicy.assemble(instructions,userPortrait,selfPortrait,LocalContextPolicy.formatSoil(soilText,after),memoryText,
             matches.map{it.entry.title+"："+it.entry.content},groupDogtalk?:dogtalk?.text.orEmpty(),cross.text,
             real.context.takeIf{real.delivered}.orEmpty(),responseMode.context.takeIf{responseMode.delivered}.orEmpty(),
             messages,budget,attachmentContext.imageParts.size,projectInstructions=project?.instructions.orEmpty())
+        val notebook=if(surface in setOf("main_chat","radio")&&user!=null&&!user.hidden&&notebookModelId.isNotBlank()&&cache.conversations().any{it.id==conversationId&&it.deletedAt==null&&it.roomType in setOf("main","radio")}){
+            notebookSnapshot?:store.readConsistent{LocalNotebookStore(it).select((baseComfort.ceiling-baseComfort.estimated-2).coerceAtLeast(0))}
+        }else null
+        val paperPrompt=notebook?.let(LocalNotebookStore::prompt).orEmpty()
+        val comfort=if(paperPrompt.isEmpty())baseComfort else {
+            val first=baseComfort.messages.first()
+            require(first.role=="system")
+            val appended=first.content+"\n\n"+paperPrompt
+            val cost=LocalContextPolicy.estimate(appended)-LocalContextPolicy.estimate(first.content)
+            baseComfort.copy(messages=listOf(first.copy(content=appended))+baseComfort.messages.drop(1),estimated=baseComfort.estimated+cost)
+        }
         require(inputPolicy?.materialLimit?.let{comfort.estimated<=it}!=false){"完整当前消息、附件或画像超出模型目录估算的输入容量；未截断、未发送。请减少附件或调整输出上限。"}
         val deliveredMemory=memories.take(comfort.memoryCount)
         val deliveredWorld=matches.take(comfort.worldbookCount)
@@ -106,6 +117,7 @@ internal class LocalKnowledgeStore(private val store:LocalPersistence,private va
         val keptAfter=soilContext.substringAfter("余思：\n","").lines().filter{it.startsWith("- ")}.map{it.removePrefix("- ")}
         if(dogtalk!=null&&comfort.dogtalk.isNotEmpty())store.atomic{LocalDogtalkStore(it).consume(dogtalk)}
         return Context(comfort.messages,RemoteDeskSlip(
+            notebook=notebook,
             comfort=inputPolicy?.note.orEmpty(),
             currentMessage=RemoteDeskCurrentMessage(status=if(currentMessage==null)"未递给"else "已递给",delivered=currentMessage!=null,content=currentMessage?.content.orEmpty()),
             recentContext=RemoteDeskRecentContext(status=if(recent.isEmpty())"未递给"else "已递给",turns=(recent.size+1)/2,currentMessageSeparate=currentMessage!=null,messages=recent),
@@ -124,7 +136,7 @@ internal class LocalKnowledgeStore(private val store:LocalPersistence,private va
             relatedMemory=RemoteDeskMemory(status=if(memories.isEmpty())"未命中" else if(deliveredMemory.isEmpty())"预算裁剪"else "已递给",confirmationStatus="仅已确认的 active / dormant 记录",count=deliveredMemory.size,
                 items=deliveredMemory.mapIndexed{i,e->RemoteDeskMemoryItem(title=e.title,id=e.id,entryType=e.entryType,tag=e.tag,sourceModel=e.sourceModel,sourceWindow=e.sourceWindow,sourceDate=e.sourceDate,reason=recall.reasons[e.id]?:"本机关键词命中",lifeCore=e.lifeCore,usageHint=e.usageHint,avoidHint=e.avoidHint,content=e.content,deliveredText=memoryText[i])}),
             contextBudget=RemoteDeskContextBudget(estimatedTokens=comfort.estimated,comfortCeiling=comfort.ceiling,trimmed=comfort.trimmed>0,trimmedCount=comfort.trimmed,exceedsComfortCeiling=comfort.over,
-                sourcesPreserved=(if(recent.isEmpty())emptyList()else listOf("recent_context"))+(if(currentMessage==null)emptyList()else listOf("current_message"))+(if(real.delivered)listOf("reality_context")else emptyList())+(if(responseMode.delivered)listOf("response_mode")else emptyList())+(if(soilContext.isNotEmpty())listOf("thinking_soil")else emptyList())+(if(cross.receipt.delivered)listOf("cross_window")else emptyList())+(if(comfort.dogtalk.isNotEmpty())listOf("dogtalk")else emptyList())+(if(instructions.isEmpty())emptyList()else listOf("custom_instructions"))+(if(project?.instructions.isNullOrBlank())emptyList()else listOf("project_instructions"))+(if(deliveredWorld.isEmpty())emptyList()else listOf("worldbook"))+(if(deliveredMemory.isEmpty())emptyList()else listOf("related_memory"))+(if(userPortrait.isEmpty())emptyList()else listOf("user_portrait"))+(if(selfPortrait.isEmpty())emptyList()else listOf("global_excerpt")),userPortrait=portraitStatus(userPortrait,comfort.over),globalExcerpt=portraitStatus(selfPortrait,comfort.over))
+                sourcesPreserved=(if(recent.isEmpty())emptyList()else listOf("recent_context"))+(if(currentMessage==null)emptyList()else listOf("current_message"))+(if(real.delivered)listOf("reality_context")else emptyList())+(if(responseMode.delivered)listOf("response_mode")else emptyList())+(if(soilContext.isNotEmpty())listOf("thinking_soil")else emptyList())+(if(cross.receipt.delivered)listOf("cross_window")else emptyList())+(if(comfort.dogtalk.isNotEmpty())listOf("dogtalk")else emptyList())+(if(instructions.isEmpty())emptyList()else listOf("custom_instructions"))+(if(project?.instructions.isNullOrBlank())emptyList()else listOf("project_instructions"))+(if(deliveredWorld.isEmpty())emptyList()else listOf("worldbook"))+(if(deliveredMemory.isEmpty())emptyList()else listOf("related_memory"))+(if(userPortrait.isEmpty())emptyList()else listOf("user_portrait"))+(if(selfPortrait.isEmpty())emptyList()else listOf("global_excerpt"))+(if(notebook?.delivered==true)listOf("notebook")else emptyList()),userPortrait=portraitStatus(userPortrait,comfort.over),globalExcerpt=portraitStatus(selfPortrait,comfort.over))
         ),attachmentContext.imageParts)
     }
     fun imageTool(cid:String,tid:String,uid:String,mid:String,providers:LocalProviderStore,vision:Boolean?,sequenceId:String?=null):LocalImageTool?{

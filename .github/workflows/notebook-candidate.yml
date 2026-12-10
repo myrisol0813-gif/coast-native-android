@@ -1,0 +1,21 @@
+name: Notebook candidate checks
+on:
+  push:
+    branches: [validation/global-notebook-2026-12-10]
+permissions:
+  contents: read
+jobs:
+  notebook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare pinned renderer
+        run: bash scripts/ci/prepare-renderer-ndk.sh
+      - name: Targeted notebook and portrait tests
+        run: ./gradlew :app:testDebugUnitTest --tests '*LocalNotebookTest' --tests '*ExcerptModesTest' --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true

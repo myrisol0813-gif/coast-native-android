@@ -352,7 +352,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
             // The account inference route does not publish a trustworthy window or output cap.
             val policy = LocalInputBudget.resolve(requestedBudget,8000,false,null)
             val room=cache.conversations().first { it.id==request.conversationId }.roomType
-            val prepared=knowledge.context(request.messages,policy.comfort,if(room=="main")"main_chat" else room,request.conversationId,request.attachmentIds,request.sourceTurnId.orEmpty(),request.crossWindow,request.realityContext?:RemoteRealityContext(),policy)
+            val prepared=knowledge.context(request.messages,policy.comfort,if(room=="main")"main_chat" else room,request.conversationId,request.attachmentIds,request.sourceTurnId.orEmpty(),request.crossWindow,request.realityContext?:RemoteRealityContext(),policy,notebookModelId=request.model.let{if(it.startsWith("chatgpt-plan:"))it else "chatgpt-plan:"+it})
             val selected=cache.profile()?.currentImageModel.orEmpty()
             val h=cache.history(request.conversationId)
             val source=h?.turns?.firstOrNull{it.id==request.sourceTurnId}
@@ -397,6 +397,14 @@ class LocalCoastTransport(private val store: LocalPersistence,
             toolSessions.remove(cid+":"+mid)
             store.put("local.echo." + cid + "." + mid, snapshot.toString())
             return ok(r)
+        }
+        if(path=="/api/memory/notebook"){
+            if(method=="GET")return response(r,200,store.readConsistent{LocalNotebookStore(it).page(r.url.queryParameter("before")?.toInt(),r.url.queryParameter("limit")?.toInt()?:20)})
+            if(method=="PATCH"){val value=body(r);return response(r,200,store.atomic{s->buildJsonObject{put("ok",true);put("settings",Json.encodeToJsonElement(RemoteNotebookSettings.serializer(),LocalNotebookStore(s).patch(value)));put("limits",LocalNotebookStore.limits())}})}
+        }
+        if(path.startsWith("/api/memory/notebook/")&&parts.size==4&&method=="PATCH"){
+            val action=body(r).getValue("action").jsonPrimitive.content
+            return response(r,200,store.atomic{LocalNotebookStore(it).resolve(parts.last(),action)})
         }
         if(path=="/api/memory/entries"){
             if(method=="GET"){
