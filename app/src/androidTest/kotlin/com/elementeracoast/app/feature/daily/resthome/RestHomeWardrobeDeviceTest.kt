@@ -1651,21 +1651,55 @@ class RestHomeWardrobeDeviceTest {
                     val field=findNode("chat_composer_input",root)
                     val primary=findNode("chat_composer_primary",root)
                     val v=vm.state.value
-                    val semantic=primary?.contentDescription?.toString().takeIf{it in setOf("发送","停止","通话")}?: "other"
-                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_composer","case="+s.index+";stage="+stage+";streaming="+v.isStreaming+";finalizing="+v.isFinalizing+";background="+v.backgroundGeneration+";loading="+v.historyLoading+";recovery="+(v.historyRecovery!=null)+";draftLength="+v.composerDraft.length+";draftMatches="+(v.composerDraft==s.input)+";inputEnabled="+field?.isEnabled+";inputVisible="+field?.isVisibleToUser+";inputLength="+(field?.text?.length?:-1)+";action="+semantic+";actionEnabled="+primary?.isEnabled+";actionVisible="+primary?.isVisibleToUser+";actionClickable="+primary?.isClickable)})
+                    val raw=primary?.contentDescription?.toString()
+                    val semantic=when{
+                        primary==null -> "missing"
+                        raw==null -> "null"
+                        raw.isEmpty() -> "empty"
+                        raw in setOf("发送","停止","通话") -> raw
+                        else -> "other"
+                    }
+                    fun descendants(node:android.view.accessibility.AccessibilityNodeInfo?,depth:Int=0):List<String>{
+                        if(node==null||depth>=8)return emptyList()
+                        return (0 until node.childCount).flatMap{i->
+                            val child=node.getChild(i)
+                            listOfNotNull(child?.contentDescription?.toString()?.takeIf{it in setOf("发送","停止","通话")})+descendants(child,depth+1)
+                        }
+                    }
+                    val childNames=descendants(primary)
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_composer","case="+s.index+";stage="+stage+";streaming="+v.isStreaming+";finalizing="+v.isFinalizing+";background="+v.backgroundGeneration+";loading="+v.historyLoading+";recovery="+(v.historyRecovery!=null)+";draftLength="+v.composerDraft.length+";draftMatches="+(v.composerDraft==s.input)+";inputEnabled="+field?.isEnabled+";inputVisible="+field?.isVisibleToUser+";inputLength="+(field?.text?.length?:-1)+";action="+semantic+";actionEnabled="+primary?.isEnabled+";actionVisible="+primary?.isVisibleToUser+";actionClickable="+primary?.isClickable+";actionNameLength="+(raw?.length?:-1)+";childActionNames="+childNames.joinToString(",")+";actionClass="+(primary?.className?.toString()?.substringAfterLast('.')?:"missing"))})
                 }
                 fun idle():Boolean{
                     val v=vm.state.value
                     return !v.isStreaming&&!v.isFinalizing&&!v.backgroundGeneration&&!v.historyLoading&&v.historyRecovery==null
                 }
+                fun primaryAction(label:String,s:Scenario):android.view.accessibility.AccessibilityNodeInfo{
+                    try{
+                        awaitCondition("r92_actual_action_"+s.index+"_"+label,10){
+                            val primary=findNode("chat_composer_primary",freshRoot())
+                            primary?.isEnabled==true&&primary.isVisibleToUser&&primary.isClickable&&primary.contentDescription?.toString()==label
+                        }
+                        val root=freshRoot()
+                        val primary=requireNotNull(findNode("chat_composer_primary",root))
+                        assertEquals(label,primary.contentDescription?.toString())
+                        assertTrue(primary.isEnabled&&primary.isVisibleToUser&&primary.isClickable)
+                        assertTrue(primary.actionList.any{it.id==android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK})
+                        fun countTag(node:android.view.accessibility.AccessibilityNodeInfo?):Int{
+                            if(node==null)return 0
+                            return (if(node.viewIdResourceName?.substringAfterLast('/')=="chat_composer_primary")1 else 0)+(0 until node.childCount).sumOf{countTag(node.getChild(it))}
+                        }
+                        fun countNames(node:android.view.accessibility.AccessibilityNodeInfo?):Int{
+                            if(node==null)return 0
+                            return (if(node.contentDescription?.toString() in setOf("发送","停止","通话"))1 else 0)+(0 until node.childCount).sumOf{countNames(node.getChild(it))}
+                        }
+                        assertEquals("unique real composer owner",1,countTag(root))
+                        assertEquals("one accessible action name, no duplicate icon announcement",1,countNames(primary))
+                        observeComposer("named_"+label,s)
+                        return primary
+                    }catch(e:Throwable){observeComposer("semantic_failed_"+label,s);throw e}
+                }
                 fun action(label:String,s:Scenario){
-                    awaitCondition("r90_actual_action_"+s.index+"_"+label,10){
-                        val primary=findNode("chat_composer_primary",freshRoot())
-                        primary?.isEnabled==true&&primary.isVisibleToUser&&primary.isClickable&&primary.contentDescription?.toString()==label
-                    }
-                    val primary=requireNotNull(findNode("chat_composer_primary",freshRoot()))
-                    assertEquals(label,primary.contentDescription?.toString())
-                    assertTrue(primary.isEnabled&&primary.isVisibleToUser&&primary.isClickable)
+                    val primary=primaryAction(label,s)
                     assertTrue("actual composer semantic click dispatched once",primary.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
                 }
                 fun send(s:Scenario){
@@ -1709,13 +1743,17 @@ class RestHomeWardrobeDeviceTest {
                 mode("read_only");settings(false,false);setDesk(true)
                 state(lane,"mode=pet;actors=2")
                 val slow=Scenario(-1,"read_only",false,false,true,true)
+                // Observe the idle action without invoking its placeholder.
+                primaryAction("通话",slow)
                 send(slow)
+                checkpoint("R92_NATIVE_COMPOSER_SEND_NAME_OK")
                 awaitCondition("r90_pet_output",10){stateOf(lane,freshRoot())?.contains(";phase=output;")==true&&DesktopPetLifecycleObservation.activeMotions()>0&&vm.state.value.messages.lastOrNull()?.text?.contains(prefix)==true}
                 val visible=vm.state.value.messages.last().text
                 assertTrue(longText.startsWith(visible))
                 assertNotNull(device.findObject(By.text("≋ ∴ ·")))
                 assertFalse(visible.contains(hidden))
                 action("停止",slow)
+                checkpoint("R92_NATIVE_COMPOSER_STOP_NAME_OK")
                 awaitCondition("r90_cancel_settled",30){
                     val last=cache.history(cid)?.turns?.lastOrNull()
                     idle()&&last?.user?.variants?.getOrNull(last.user.active)?.content==slow.input&&last.assistant.variantsByUserVariant[last.user.active.toString()]?.lastOrNull()?.finishReason=="cancelled"
@@ -1734,6 +1772,8 @@ class RestHomeWardrobeDeviceTest {
                 state(lane,"mode=pet;actors=2")
                 awaitCondition("r90_cancel_return"){stateOf(lane,freshRoot())?.contains(";phase=idle;")==true&&DesktopPetLifecycleObservation.activeMotions()==0&&vm.state.value.messages.any{it.remoteVariantId==partial.id&&it.text==partial.content}}
                 assertEquals(cancelled,cache.history(cid));assertEquals(1,slow.calls.get())
+                primaryAction("通话",slow)
+                checkpoint("R92_NATIVE_COMPOSER_NAMES_OK")
                 inst.sendStatus(2,android.os.Bundle().apply{putString("coast_composer","case=cancel;partialChars="+partial.content.length+";requests=1;history=cancelled;return=idle;noReplay=true")})
                 checkpoint("R90_NATIVE_LONG_CANCEL_OK")
                 setDesk(false)

@@ -54,6 +54,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import com.elementeracoast.app.core.model.ChatAttachment
@@ -247,11 +250,22 @@ fun CoastComposer(
             val actionForeground = snowLetterComposerGlyphColor(
                 if (isStreaming) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimary
             )
+            // Name the actual clickable owner, not its decorative glyph.
+            // The accessibility action and the visible icon share canSend/isStreaming.
+            val actionLabel = when {
+                isStreaming -> "停止"
+                canSend -> "发送"
+                else -> "通话"
+            }
             RoundComposerButton(
                 background = actionBackground,
                 foreground = actionForeground,
                 alpha = if (isFinalizing) .45f else 1f,
-                modifier = Modifier.testTag("chat_composer_primary").semantics { testTagsAsResourceId=true },
+                modifier = Modifier.testTag("chat_composer_primary").semantics {
+                    testTagsAsResourceId = true
+                    contentDescription = actionLabel
+                    role = Role.Button
+                },
                 enabled = !isFinalizing && ((enabled && !attachmentUploading) || isStreaming),
                 onClick = {
                     when {
@@ -270,11 +284,7 @@ fun CoastComposer(
                         canSend -> Icons.Default.ArrowUpward
                         else -> Icons.Default.Call
                     },
-                    contentDescription = when {
-                        isStreaming -> "停止"
-                        canSend -> "发送"
-                        else -> "通话"
-                    },
+                    contentDescription = null,
                     modifier = Modifier.size(CoastChatTokens.ComposerActionGlyph)
                 )
             }
