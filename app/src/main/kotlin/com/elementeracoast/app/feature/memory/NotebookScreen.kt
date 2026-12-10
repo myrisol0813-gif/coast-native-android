@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package com.elementeracoast.app.feature.memory
 
 import android.content.Context
