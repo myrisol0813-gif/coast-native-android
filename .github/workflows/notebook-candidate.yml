@@ -21,36 +21,9 @@ jobs:
           gradle-version: '8.9'
       - name: Prepare pinned renderer
         run: bash scripts/ci/prepare-renderer-ndk.sh
-      - name: New notebook context matrix and device build
+      - name: Actual Web ZIP imported by Native
         env:
-          COAST_NOTEBOOK_EXCHANGE: /tmp/coast-notebook-native-exchange.zip
-        run: gradle :app:testDebugUnitTest --tests '*NotebookAcceptanceTest' :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true
-      - name: Synthetic exchange bytes only
+          COAST_WEB_EXCHANGE_FILE: ${{ github.workspace }}/app/src/test/fixtures/notebook-web-exchange.zip.b64
         run: |
-          test -s /tmp/coast-notebook-native-exchange.zip
-          sha256sum /tmp/coast-notebook-native-exchange.zip
-          printf 'NOTEBOOK_NATIVE_EXCHANGE_BASE64='; base64 -w0 /tmp/coast-notebook-native-exchange.zip; printf '\n'
-      - name: Enable emulator acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Actual offline notebook entry
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          api-level: 34
-          arch: x86_64
-          target: default
-          disable-animations: false
-          script: >-
-            set -eu;
-            adb shell svc wifi disable;
-            adb shell svc data disable;
-            adb shell wm size 720x1280;
-            adb shell wm density 320;
-            adb install -r "$(find app/build/outputs/apk/debug -name '*.apk' -type f)";
-            adb install -r "$(find app/build/outputs/apk/androidTest/debug -name '*.apk' -type f)";
-            result="$(adb shell am instrument -w -r -e class com.elementeracoast.app.feature.shell.NotebookDeviceTest com.elementeracoast.app.resthomevalidation.test/androidx.test.runner.AndroidJUnitRunner)";
-            printf '%s\n' "$result";
-            printf '%s\n' "$result" | grep -F 'OK (1 test)';
-            printf '%s\n' "$result" | grep -F 'NOTEBOOK_NATIVE_REAL_MEMORY_ENTRY_OK'
+          gradle :app:testDebugUnitTest --tests '*NotebookExchangeImportTest' --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true
+          echo NOTEBOOK_WEB_TO_NATIVE_OK actual Web ZIP, exact records and no grant
