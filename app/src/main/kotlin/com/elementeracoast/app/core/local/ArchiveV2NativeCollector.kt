@@ -119,7 +119,7 @@ object ArchiveV2NativeCollector {
                                     record(m,id,m,data,journalParts.map{"rest_journal/"+it.id});journalRoot=true
                                 }
                             }
-                            else->record(m,id,m,row,chatLinks(row))
+                            else->record(m,id,m,row,if(m=="notebook")emptyList() else chatLinks(row))
                         }
                     }
                     if(m=="rest_journal")require(journalParts.isEmpty()||journalRoot)

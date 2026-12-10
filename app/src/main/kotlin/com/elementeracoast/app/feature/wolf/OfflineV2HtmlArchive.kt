@@ -205,7 +205,7 @@ internal object OfflineV2HtmlArchive {
                             chatLinks[data.s("conversation_id")]?.let{append("<a href=\""+it.index+".html\">回到来源窗口</a>")}
                             append("</article>")
                         }
-                        "notebook"->"<section><small>"+esc(data.s("model")+" · "+data.s("window_title")+" · "+time(data.s("created_at"))+" · "+data.s("status")+" · #"+data.s("seq"))+"</small><p>"+esc(data.s("body"))+"</p></section>"
+                        item.kind=="notebook"->"<section><small>"+esc(data.s("model")+" · "+data.s("window_title")+" · "+time(data.s("created_at"))+" · "+data.s("status")+" · #"+data.s("seq"))+"</small><p>"+esc(data.s("body"))+"</p></section>"
                         else->"<section><pre>"+esc(data.toString())+"</pre>"+mediaByRecord[key(item)].orEmpty().joinToString(""){media(it)}+"</section>"
                     }
                     val deps=item.row.dependencies.mapNotNull{byRecord[it]}.joinToString(""){"<li><a href=\""+it.index+".html\">"+esc(title(it))+"</a></li>"}
