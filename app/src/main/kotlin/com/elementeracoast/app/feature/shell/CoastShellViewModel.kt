@@ -116,7 +116,7 @@ class CoastShellViewModel(
         val streaming = visible && run?.streaming == true
         return state.copy(
             isStreaming = streaming,
-            isFinalizing = run != null && !streaming,
+            isFinalizing = (run != null && !streaming) || historyWrites > 0,
             backgroundGeneration = run != null && !visible,
             streamingMessageId = if (streaming) run?.messageId else null,
             streamingVariantIndex = null,
@@ -1198,6 +1198,7 @@ class CoastShellViewModel(
         val next = previous.copy(contextSettings = clean)
         if (next == previous) return
         historyWrites++
+        _state.update(::generationUi)
         backend.chat.cacheHistory(conversationId, next)
         showHistory(conversationId, next)
         viewModelScope.launch(workDispatcher) {
@@ -1209,7 +1210,7 @@ class CoastShellViewModel(
                 backend.chat.cacheHistory(conversationId, previous)
                 showHistory(conversationId, previous)
                 handleBackendError(error, "窗口注入设置保存失败", keepAuthenticatedOnNetworkError = true)
-            } finally { historyWrites--;refreshHistoryRecovery(_state.value.activeConversationId) }
+            } finally { historyWrites--;_state.update(::generationUi);refreshHistoryRecovery(_state.value.activeConversationId) }
         }
     }
 
@@ -1658,6 +1659,7 @@ class CoastShellViewModel(
         val next = transform(previous)
         if (next == previous) return
         historyWrites++
+        _state.update(::generationUi)
         backend.chat.cacheHistory(conversationId, next)
         showHistory(conversationId, next)
         viewModelScope.launch(workDispatcher) {
@@ -1670,7 +1672,7 @@ class CoastShellViewModel(
                 backend.chat.cacheHistory(conversationId, restored)
                 showHistory(conversationId, restored)
                 handleBackendError(error, failureLabel, keepAuthenticatedOnNetworkError = true)
-            } finally { historyWrites--;refreshHistoryRecovery(_state.value.activeConversationId) }
+            } finally { historyWrites--;_state.update(::generationUi);refreshHistoryRecovery(_state.value.activeConversationId) }
         }
     }
 
@@ -1833,6 +1835,7 @@ class CoastShellViewModel(
         if(cid.isBlank()||_state.value.activeConversationId!=cid||generationRun!=null||historyWrites>0||historyJob?.isActive==true)return
         val tickets=exportedRecovery[cid]?:return
         historyWrites++
+        _state.update(::generationUi)
         viewModelScope.launch(workDispatcher){
             try{
                 val before=backend.chat.pendingHistory(cid).map{it.ticket}.toSet()
@@ -1845,7 +1848,7 @@ class CoastShellViewModel(
                 if(!refreshHistoryRecovery(cid)){showHistory(cid,saved);showPlaceholder("已返回保存成功的聊天。")}
             }catch(e:CancellationException){throw e}
             catch(_:Exception){showPlaceholder("未能返回已保存的聊天，请检查备份；不会重新发送消息。")}
-            finally{historyWrites--;refreshHistoryRecovery(cid)}
+            finally{historyWrites--;_state.update(::generationUi);refreshHistoryRecovery(cid)}
         }
     }
 

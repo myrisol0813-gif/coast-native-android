@@ -1497,7 +1497,7 @@ class RestHomeWardrobeDeviceTest {
         }
     }
 
-    @Test fun actualFourFeatureOrdinaryMatrixAndLongStream(){
+    @Test fun actualFourFeatureOrdinaryMatrixAndCancellation(){
         with(Fixture()){
             assertFresh()
             val saved=runBlocking{store.saveLocal(0,RestHomeContract.initial(art.catalog,art.namedAppearance("penguin","r89-model","Synthetic model"),art.namedAppearance("cat","r89-human","Synthetic human")).copy(humanEnabled=true))}
@@ -1532,8 +1532,8 @@ class RestHomeWardrobeDeviceTest {
             fun mode(m:String){
                 portrait.patch("self_portrait",buildJsonObject{put("write_mode",m);if(m=="autonomous")put("confirm_autonomous",true)})
             }
-            data class Scenario(val index:Int,val mode:String,val cross:Boolean,val rest:Boolean,val desk:Boolean,val stream:Boolean=false){
-                val input=if(stream)"R89 long ordinary stream" else "R89 ordinary matrix "+index
+            data class Scenario(val index:Int,val mode:String,val cross:Boolean,val rest:Boolean,val desk:Boolean,val stream:Boolean=false,val ordinary:Boolean=cross){
+                val input=if(stream)"R90 cancel ordinary stream" else "R89 ordinary matrix "+index
                 val calls=java.util.concurrent.atomic.AtomicInteger()
                 var names:List<String> = emptyList()
             }
@@ -1588,17 +1588,18 @@ class RestHomeWardrobeDeviceTest {
                         val source=requireNotNull(cache.history(cid)).turns.last()
                         assertEquals(s.input,source.user.variants[source.user.active].content)
                         assertNull(source.user.variants[source.user.active].restHomeIntent)
+                        assertFalse("hidden reference must not reach provider",p.getValue("messages").toString().contains(hidden))
                         val names=(p["tools"] as? JsonArray).orEmpty().map{it.jsonObject.getValue("function").jsonObject.getValue("name").jsonPrimitive.content}.toSet()
                         if(s.stream){assertEquals(1,call);longBody()}
                         else if(call==1){
                             assertEquals(s.mode!="read_only","global_excerpt_propose" in names)
                             assertEquals(s.cross,"cross_window_read_recent" in names)
-                            assertEquals(s.cross||s.rest,"rest_home_read_notes" in names)
-                            assertEquals(s.cross||s.rest,"rest_home_write_note" in names)
+                            assertEquals(s.ordinary||s.rest,"rest_home_read_notes" in names)
+                            assertEquals(s.ordinary||s.rest,"rest_home_write_note" in names)
                             assertEquals(s.rest,"rest_home_behavior" in names)
                             val requested=buildList<Pair<String,JsonObject>>{
                                 if(s.cross)add("cross_window_read_recent" to buildJsonObject{put("conversation_id",other);put("turns",4)})
-                                if(s.cross||s.rest)add("rest_home_read_notes" to buildJsonObject{put("query","R89_");put("limit",20)})
+                                if(s.ordinary||s.rest)add("rest_home_read_notes" to buildJsonObject{put("query","R89_");put("limit",20)})
                                 if(s.mode!="read_only")add("global_excerpt_propose" to buildJsonObject{put("proposed_body","R89 portrait "+s.index);put("reason","Synthetic authorized revision");put("change_kind","rewrite")})
                             }
                             s.names=requested.map{it.first}
@@ -1613,7 +1614,7 @@ class RestHomeWardrobeDeviceTest {
                                 assertEquals(JsonPrimitive(true),value["ok"])
                                 when(s.names[i]){
                                     "cross_window_read_recent"->{assertTrue(raw.contains(old));assertFalse(raw.contains(hidden))}
-                                    "rest_home_read_notes"->{assertEquals(s.cross&&s.rest,raw.contains(dual));assertEquals(s.rest,raw.contains(extra))}
+                                    "rest_home_read_notes"->{assertEquals(s.ordinary&&s.rest,raw.contains(dual));assertEquals(s.rest,raw.contains(extra))}
                                     "global_excerpt_propose"->assertEquals(JsonPrimitive(if(s.mode=="candidate")"pending" else "applied"),value["status"])
                                 }
                             }
@@ -1645,13 +1646,46 @@ class RestHomeWardrobeDeviceTest {
                 fun setDesk(value:Boolean){
                     assertTrue(prefs.edit().putBoolean("enabled",value).putBoolean("activity",true).putString("output","abstract").putBoolean("shareInputDuration",false).commit())
                 }
+                fun observeComposer(stage:String,s:Scenario){
+                    val root=freshRoot()
+                    val field=findNode("chat_composer_input",root)
+                    val primary=findNode("chat_composer_primary",root)
+                    val v=vm.state.value
+                    val semantic=primary?.contentDescription?.toString().takeIf{it in setOf("发送","停止","通话")}?: "other"
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_composer","case="+s.index+";stage="+stage+";streaming="+v.isStreaming+";finalizing="+v.isFinalizing+";background="+v.backgroundGeneration+";loading="+v.historyLoading+";recovery="+(v.historyRecovery!=null)+";draftLength="+v.composerDraft.length+";draftMatches="+(v.composerDraft==s.input)+";inputEnabled="+field?.isEnabled+";inputVisible="+field?.isVisibleToUser+";inputLength="+(field?.text?.length?:-1)+";action="+semantic+";actionEnabled="+primary?.isEnabled+";actionVisible="+primary?.isVisibleToUser+";actionClickable="+primary?.isClickable)})
+                }
+                fun idle():Boolean{
+                    val v=vm.state.value
+                    return !v.isStreaming&&!v.isFinalizing&&!v.backgroundGeneration&&!v.historyLoading&&v.historyRecovery==null
+                }
+                fun action(label:String,s:Scenario){
+                    awaitCondition("r90_actual_action_"+s.index+"_"+label,10){
+                        val primary=findNode("chat_composer_primary",freshRoot())
+                        primary?.isEnabled==true&&primary.isVisibleToUser&&primary.isClickable&&primary.contentDescription?.toString()==label
+                    }
+                    val primary=requireNotNull(findNode("chat_composer_primary",freshRoot()))
+                    assertEquals(label,primary.contentDescription?.toString())
+                    assertTrue(primary.isEnabled&&primary.isVisibleToUser&&primary.isClickable)
+                    assertTrue("actual composer semantic click dispatched once",primary.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+                }
                 fun send(s:Scenario){
                     current.set(s)
                     fixtureError.get()?.let{throw AssertionError("synthetic provider assertion",it)}
-                    val field=requireNotNull(device.findObjects(By.clazz("android.widget.EditText").enabled(true)).singleOrNull())
-                    field.setText(s.input)
-                    await("发送",true).click()
-                    awaitCondition("r89_provider_started_"+s.index,45){s.calls.get()>0||fixtureError.get()!=null}
+                    observeComposer("before_input",s)
+                    awaitCondition("r90_ready_input_"+s.index,10){
+                        val field=findNode("chat_composer_input",freshRoot())
+                        idle()&&field?.isEnabled==true&&field.isVisibleToUser&&field.actionList.any{it.id==android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT}
+                    }
+                    val field=requireNotNull(findNode("chat_composer_input",freshRoot()))
+                    val args=android.os.Bundle().apply{putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,s.input)}
+                    assertTrue("actual composer set text dispatched once",field.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,args))
+                    observeComposer("after_input_dispatch",s)
+                    try{
+                        awaitCondition("r90_draft_arrived_"+s.index,10){vm.state.value.composerDraft==s.input&&idle()}
+                        observeComposer("draft_arrived",s)
+                        action("发送",s)
+                    }catch(e:Throwable){observeComposer("input_or_action_failed",s);throw e}
+                    awaitCondition("r90_provider_started_"+s.index,45){s.calls.get()>0||fixtureError.get()!=null}
                     fixtureError.get()?.let{throw AssertionError("synthetic provider assertion",it)}
                 }
                 fun settle(s:Scenario,expected:String):com.elementeracoast.app.core.remote.RemoteTurn{
@@ -1659,35 +1693,49 @@ class RestHomeWardrobeDeviceTest {
                         fixtureError.get()?.let{throw AssertionError("synthetic provider assertion",it)}
                         val t=cache.history(cid)?.turns?.lastOrNull()
                         val a=t?.assistant?.variantsByUserVariant?.get(t.user.active.toString())?.lastOrNull()
-                        !vm.state.value.isStreaming&&t?.user?.variants?.getOrNull(t.user.active)?.content==s.input&&a?.finishReason=="stop"
+                        idle()&&t?.user?.variants?.getOrNull(t.user.active)?.content==s.input&&a?.finishReason=="stop"
                     }
                     val t=requireNotNull(cache.history(cid)).turns.last()
                     val a=t.assistant.variantsByUserVariant.getValue(t.user.active.toString()).last()
                     assertEquals(expected,a.content.trimEnd())
                     awaitCondition("r89_visible_reply_"+s.index){vm.state.value.messages.any{it.remoteVariantId==a.id&&it.text.trimEnd()==expected}}
                     assertEquals(if(s.names.isEmpty())1 else 2,s.calls.get())
+                    observeComposer("settled",s)
+                    assertTrue("accepted draft cleared",vm.state.value.composerDraft.isEmpty())
                     return t
                 }
-                // Real slow SSE on the ordinary chat page, with the actual
-                // outside-cycle pet active. No AX or screenshots in quiet interval.
+                // R89 normal long flow is independently green. Exercise only
+                // the missing actual stop action and lifecycle without replay.
                 mode("read_only");settings(false,false);setDesk(true)
                 state(lane,"mode=pet;actors=2")
                 val slow=Scenario(-1,"read_only",false,false,true,true)
                 send(slow)
-                awaitCondition("r89_actual_pet_output",30){stateOf(lane,freshRoot())?.contains(";phase=output;")==true&&DesktopPetLifecycleObservation.activeMotions()>0}
-                val startText=vm.state.value.messages.last().text
-                assertTrue(startText.contains(prefix))
-                val measured=RestHomeWindowFrameSample(inst)
-                try{SystemClock.sleep(1750)}finally{
-                    measured.close()
-                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_window_metrics","scenario=r89_native_long_quiet;"+measured.summary())})
+                awaitCondition("r90_pet_output",10){stateOf(lane,freshRoot())?.contains(";phase=output;")==true&&DesktopPetLifecycleObservation.activeMotions()>0&&vm.state.value.messages.lastOrNull()?.text?.contains(prefix)==true}
+                val visible=vm.state.value.messages.last().text
+                assertTrue(longText.startsWith(visible))
+                assertNotNull(device.findObject(By.text("≋ ∴ ·")))
+                assertFalse(visible.contains(hidden))
+                action("停止",slow)
+                awaitCondition("r90_cancel_settled",30){
+                    val last=cache.history(cid)?.turns?.lastOrNull()
+                    idle()&&last?.user?.variants?.getOrNull(last.user.active)?.content==slow.input&&last.assistant.variantsByUserVariant[last.user.active.toString()]?.lastOrNull()?.finishReason=="cancelled"
                 }
-                assertTrue("visible stream advanced",vm.state.value.messages.last().text.length>startText.length)
-                assertTrue("actual foreground pet motion remains active",DesktopPetLifecycleObservation.activeMotions()>0)
-                assertTrue("abstract activity is not copying reply text",device.findObject(By.text("≋ ∴ ·"))!=null)
-                settle(slow,longText)
-                awaitCondition("r89_actual_pet_restored"){stateOf(lane,freshRoot())?.contains(";phase=idle;")==true&&DesktopPetLifecycleObservation.activeMotions()==0}
-                checkpoint("R89_NATIVE_LONG_STREAM_OK")
+                val cancelled=requireNotNull(cache.history(cid))
+                val cancelledTurn=cancelled.turns.last()
+                val partial=cancelledTurn.assistant.variantsByUserVariant.getValue(cancelledTurn.user.active.toString()).single()
+                assertTrue(partial.content.startsWith(visible)&&longText.startsWith(partial.content)&&partial.content.length<longText.length)
+                assertFalse(partial.content.contains(hidden))
+                awaitCondition("r90_cancel_visible"){vm.state.value.messages.any{it.remoteVariantId==partial.id&&it.text==partial.content}}
+                awaitCondition("r90_cancel_pet_idle"){stateOf(lane,freshRoot())?.contains(";phase=idle;")==true&&DesktopPetLifecycleObservation.activeMotions()==0}
+                assertEquals(1,slow.calls.get())
+                assertTrue(device.pressHome())
+                awaitCondition("r90_cancel_background"){DesktopPetLifecycleObservation.activeLoops()==0&&DesktopPetLifecycleObservation.activeMotions()==0}
+                context.startActivity(Intent(launch).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                state(lane,"mode=pet;actors=2")
+                awaitCondition("r90_cancel_return"){stateOf(lane,freshRoot())?.contains(";phase=idle;")==true&&DesktopPetLifecycleObservation.activeMotions()==0&&vm.state.value.messages.any{it.remoteVariantId==partial.id&&it.text==partial.content}}
+                assertEquals(cancelled,cache.history(cid));assertEquals(1,slow.calls.get())
+                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_composer","case=cancel;partialChars="+partial.content.length+";requests=1;history=cancelled;return=idle;noReplay=true")})
+                checkpoint("R90_NATIVE_LONG_CANCEL_OK")
                 setDesk(false)
                 // Use a different source for seed-only notes so the actual
                 // currently displayed ordinary history is not rewritten.
@@ -1708,11 +1756,19 @@ class RestHomeWardrobeDeviceTest {
                 val active=journal.settings().getValue("active_cycle")
                 assertTrue(active is JsonObject)
                 val notes=journal.notes(buildJsonObject{put("limit",20)}).getValue("items").jsonArray.map{it.jsonObject.getValue("id")}.toSet()
-                for((mi,m) in listOf("read_only","candidate","autonomous").withIndex())for(mask in 0..7){
-                    val s=Scenario(mi*8+mask,m,mask and 1!=0,mask and 2!=0,mask and 4!=0)
-                    mode(m);settings(s.rest,s.cross);setDesk(s.desk)
+                val rows=buildList{
+                    for((mi,m) in listOf("read_only","candidate","autonomous").withIndex())for(mask in 0..7)add(Scenario(mi*8+mask,m,mask and 1!=0,mask and 2!=0,mask and 4!=0))
+                    add(Scenario(24,"read_only",true,true,true,ordinary=false))
+                    add(Scenario(25,"read_only",false,true,true,ordinary=true))
+                }
+                for(s in rows){
+                    val m=s.mode
+                    observeComposer("previous_settled",s)
+                    assertTrue(idle())
+                    mode(m);settings(s.rest,s.ordinary);setDesk(s.desk)
                     inst.runOnMainSync{vm.setContextSettings(cfg.copy(crossWindowAuto=s.cross))}
-                    awaitCondition("r89_context_"+s.index){vm.state.value.contextSettings.crossWindowAuto==s.cross&&cache.history(cid)?.contextSettings?.crossWindowAuto==s.cross}
+                    awaitCondition("r90_context_"+s.index){idle()&&vm.state.value.contextSettings.crossWindowAuto==s.cross&&cache.history(cid)?.contextSettings?.crossWindowAuto==s.cross}
+                    observeComposer("settings_confirmed",s)
                     if(s.desk&&s.rest)state(lane,"mode=door;actors=2")
                     else awaitCondition("r89_desk_hidden_"+s.index,20){stateOf(lane,freshRoot())==null}
                     assertEquals(active,journal.settings().getValue("active_cycle"))
@@ -1738,15 +1794,15 @@ class RestHomeWardrobeDeviceTest {
                     }
                     assertEquals(active,journal.settings().getValue("active_cycle"))
                     assertEquals(notes,journal.notes(buildJsonObject{put("limit",20)}).getValue("items").jsonArray.map{it.jsonObject.getValue("id")}.toSet())
-                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_matrix","r89="+s.index+";mode="+m+";cross="+s.cross+";rest="+s.rest+";desk="+s.desk+";requests="+s.calls.get()+";cycle=frozen;visibleHistory=ok")})
+                    inst.sendStatus(2,android.os.Bundle().apply{putString("coast_matrix","r90="+s.index+";mode="+m+";cross="+s.cross+";ordinary="+s.ordinary+";rest="+s.rest+";desk="+s.desk+";requests="+s.calls.get()+";cycle=frozen;visibleHistory=ok")})
                 }
                 setDesk(false)
                 assertEquals(saved,runBlocking{store.read()});assertFalse(prefs.getBoolean("shareInputDuration",false))
                 assertNull(fixtureError.get())
-                // 24 ordinary sends plus one long stream. A matrix send uses
-                // one completion, or exactly two when requested tools run.
-                assertEquals(47,completionCalls.get())
-                checkpoint("R89_NATIVE_ORDINARY_MATRIX_OK")
+                // 24 ordinary combinations + two independent cross/ordinary cases + cancellation.
+                assertEquals(51,completionCalls.get())
+                checkpoint("R90_NATIVE_ORDINARY_MATRIX_OK")
+                checkpoint("R90_NATIVE_INDEPENDENT_HISTORY_OK")
             }finally{
                 if(priorScale=="null")device.executeShellCommand("settings delete global animator_duration_scale")else device.executeShellCommand("settings put global animator_duration_scale "+priorScale)
             }
