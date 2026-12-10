@@ -50,6 +50,7 @@ internal object TurnDeskMapper {
     fun toUi(value: RemoteDeskSlip): TurnDeskReceipt = value.wakeReceipt?.let { wakeToUi(value,it) } ?: TurnDeskReceipt(
         summary = value.summary.ifBlank { "本轮递给模型" },
         comfort = value.comfort,
+        notebook = value.notebook,
         sections = listOf(
             section(
                 title = value.currentMessage.label.ifBlank { "当前消息" },
@@ -271,6 +272,7 @@ internal object TurnDeskMapper {
                 details = detail("", value.externalTide.content.ifBlank { "本轮没有递入外部材料。" })
             )
         ) + listOfNotNull(
+            value.notebook?.let{n->section("全局摘录",n.reason+" · "+n.estimatedTokens+" tok","独立摘录；只展示本轮组包与写入回执",listOf(TurnDeskDetail("模式",n.settings.mode+" · 注入 "+n.settings.inject+" · 固定 "+n.settings.fixedN+" · 随机 "+n.settings.randomEnabled),TurnDeskDetail("递送",if(n.delivered)"已组包" else "未递入"),TurnDeskDetail("携带预算",n.budgetTokens.toString()),TurnDeskDetail("预算未纳入",n.omittedBudget.toString()))+n.items.flatMap{p->listOf(TurnDeskDetail("来源",p.model+" · "+p.windowTitle+" · "+p.createdAt+" · "+p.surface),TurnDeskDetail("纸条身份",p.id+" · v"+p.version+" · #"+p.seq+" · "+p.conversationId+"/"+p.turnId+"/"+p.userVariantId),TurnDeskDetail("纸条",p.body))}+n.writes.flatMap{p->listOf(TurnDeskDetail("本轮写入 · "+p.status,p.body),TurnDeskDetail("纸条身份",p.id+" · v"+p.version+" · #"+p.seq))})},
             value.projectInstructions?.let{p->section("项目自定义",p.status+" · "+p.estimatedTokens+" tok","",listOf(TurnDeskDetail("项目",p.name),TurnDeskDetail("模式",if(p.mode=="project_only")"仅项目自定义" else "继承全局并追加"))+detail("全文",p.content))},
             attachmentSection(value.attachments),
             webSearchSection(value.webSearch)

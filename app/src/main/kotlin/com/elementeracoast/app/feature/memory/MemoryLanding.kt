@@ -26,9 +26,10 @@ fun MemoryLanding(
     onBackToChat: () -> Unit,
     onActionLogged: (String, String, String) -> Unit,
     onSnackbar: (String) -> Unit,
-    onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={}
+    onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={},
+    notebookAvailable:Boolean=false
 ) {
-    var tab by remember { mutableStateOf(MemoryTab.Memory) }
+    var tab by remember(notebookAvailable) { mutableStateOf(MemoryTab.Memory) }
     var pendingCreate by remember { mutableStateOf<MemoryTab?>(null) }
     var pendingOpen by remember { mutableStateOf(false) }
 
@@ -68,12 +69,13 @@ fun MemoryLanding(
         MemoryTab.Seed -> "种子库 · 未完成但有生长性的意象，不是已确认事实"
         MemoryTab.UserPortrait -> "用户画像 · 你如何认识小寒"
         MemoryTab.GlobalExcerpt -> "自我画像 · 你如何认识自己"
+        MemoryTab.Notebook -> "全局摘录 · 独立近期纸条"
         MemoryTab.Worldbook -> "世界书 · 专有名词按关键词出现，不和记忆库混放"
         MemoryTab.Instructions -> "自定义指令 · 独立的单份 active 文档"
     }
     val action = when (tab) {
         MemoryTab.Memory, MemoryTab.Seed, MemoryTab.Worldbook -> "新增"
-        MemoryTab.UserPortrait, MemoryTab.GlobalExcerpt, MemoryTab.Instructions -> null
+        MemoryTab.UserPortrait, MemoryTab.GlobalExcerpt, MemoryTab.Instructions, MemoryTab.Notebook -> null
     }
     val consumeCreate: () -> Unit = { if (pendingCreate == tab) pendingCreate = null }
     val selectTab: (MemoryTab) -> Unit = { next ->
@@ -96,7 +98,7 @@ fun MemoryLanding(
         Box(Modifier.weight(1f)) {
             when (tab) {
                 MemoryTab.Memory -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     MemoryLibraryScreen(
                         repository = repository,
                         createRequested = pendingCreate == MemoryTab.Memory,
@@ -110,7 +112,7 @@ fun MemoryLanding(
                     )
                 }
                 MemoryTab.Seed -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     SeedLibraryScreen(
                         repository = repository,
                         createRequested = pendingCreate == MemoryTab.Seed,
@@ -123,11 +125,11 @@ fun MemoryLanding(
                     )
                 }
                 MemoryTab.UserPortrait -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     UserPortraitScreen(repository = repository, onSnackbar = onSnackbar)
                 }
                 MemoryTab.Worldbook -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     WorldbookScreen(
                         repository = repository,
                         createRequested = pendingCreate == MemoryTab.Worldbook,
@@ -136,11 +138,15 @@ fun MemoryLanding(
                     )
                 }
                 MemoryTab.GlobalExcerpt -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     GlobalExcerptScreen(repository = repository, onSnackbar = onSnackbar,onOpenSource=onOpenSource)
                 }
+                MemoryTab.Notebook -> Column(Modifier.fillMaxSize()) {
+                    MemoryTabs(tab, selectTab, notebookAvailable)
+                    NotebookScreen(repository,onSnackbar,modifier=Modifier.weight(1f))
+                }
                 MemoryTab.Instructions -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab)
+                    MemoryTabs(tab, selectTab, notebookAvailable)
                     Spacer(Modifier.height(4.dp))
                     CustomInstructionsScreen(repository, onSnackbar)
                 }
@@ -149,11 +155,15 @@ fun MemoryLanding(
     }
 }
 
-internal fun memoryLandingItems(): List<MemoryLandingItem> = listOf(
-    MemoryLandingItem("记忆库", "已经确认的长期纸条"),
-    MemoryLandingItem("种子库", "未完成但有生长性的意象"),
-    MemoryLandingItem("用户画像", "你如何认识小寒"),
-    MemoryLandingItem("自我画像", "你如何认识自己"),
-    MemoryLandingItem("世界书", "海岸词典"),
-    MemoryLandingItem("自定义指令", "独立的单份 active 文档")
-)
+internal fun memoryLandingItems(notebookAvailable:Boolean=false): List<MemoryLandingItem> =
+    memoryTabRows(notebookAvailable).flatten().map { tab ->
+        MemoryLandingItem(tab.title,when(tab){
+            MemoryTab.Memory -> "已经确认的长期纸条"
+            MemoryTab.Seed -> "未完成但有生长性的意象"
+            MemoryTab.UserPortrait -> "你如何认识小寒"
+            MemoryTab.GlobalExcerpt -> "你如何认识自己"
+            MemoryTab.Notebook -> "独立近期纸条"
+            MemoryTab.Worldbook -> "海岸词典"
+            MemoryTab.Instructions -> "独立的单份 active 文档"
+        })
+    }

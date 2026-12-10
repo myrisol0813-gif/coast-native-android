@@ -75,6 +75,7 @@ internal fun FeatureLandingScreen(
             )
             FeatureDestination.Memory -> MemoryLanding(
                 repository = memory,
+                notebookAvailable = shellState.localMode,
                 conversationId = shellState.activeConversationId,
                 openPendingInitially = openMemoryPending,
                 onPendingOpenConsumed = onMemoryPendingConsumed,

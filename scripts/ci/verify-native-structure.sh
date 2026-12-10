@@ -263,7 +263,8 @@ secret_pattern='-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|(^|[^A-Za-z0-9_]
 python3 scripts/ci/scan-synthetic-fixtures.py "$secret_pattern"
 if git grep -I -q -E -- "$secret_pattern" -- . \
   ':(exclude)app/src/test/resources/synthetic-web-modes.zip.b64' \
-  ':(exclude)app/src/test/resources/synthetic-web-portrait.zip.b64'; then
+  ':(exclude)app/src/test/resources/synthetic-web-portrait.zip.b64' \
+  ':(exclude)app/src/test/resources/synthetic-web-notebook.zip.b64'; then
   echo 'A credential-like literal was found in tracked repository text.'
   exit 1
 else

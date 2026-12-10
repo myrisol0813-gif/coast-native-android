@@ -34,6 +34,15 @@ class FeatureParityTest {
 
     @Test fun memoryLandingKeepsMemoryV2AndPortraitEntrances() = assertEquals(
         listOf("记忆库", "种子库", "用户画像", "自我画像", "世界书", "自定义指令"),
-        memoryLandingItems().map { it.title }
+        memoryLandingItems(notebookAvailable=false).map { it.title }
     )
+
+    @Test fun localMemoryLandingAddsOnlyIndependentNotebookInOrder() {
+        val online=memoryLandingItems(notebookAvailable=false)
+        val local=memoryLandingItems(notebookAvailable=true)
+        assertEquals(listOf("记忆库", "种子库", "用户画像", "自我画像", "全局摘录", "世界书", "自定义指令"),local.map{it.title})
+        assertEquals(online,local.filter{it.title!="全局摘录"})
+        assertEquals("独立近期纸条",local.single{it.title=="全局摘录"}.subtitle)
+        assertEquals(online,memoryLandingItems())
+    }
 }

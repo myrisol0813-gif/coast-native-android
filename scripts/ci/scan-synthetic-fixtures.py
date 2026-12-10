@@ -1,4 +1,4 @@
-"""Inspect only the two fixed cross-end synthetic V2 test archives.
+"""Inspect only the pinned cross-end synthetic V2 test archives.
 
 The existing repository ERE applies to their decoded bytes, names and JSON
 strings. A content pin is additional to (not a substitute for) strict parsing.
@@ -24,6 +24,10 @@ FIXTURES = {
     "synthetic-web-portrait.zip.b64": (
         "59bfb6b4216bc490b1aebe0ace29bb993623e90c",
         ["self_portrait", "self_portrait_candidates", "self_portrait_candidates", "self_portrait_revisions"],
+    ),
+    "synthetic-web-notebook.zip.b64": (
+        "cbf98ab5ef2435b58fbe5b0565b2d73a9e5d5cfd",
+        ["notebook", "notebook", "notebook"],
     ),
 }
 MAX_ENCODED = 16 * 1024
@@ -97,11 +101,14 @@ def inspect(encoded, kinds, pattern, pin=None):
     # The original fixtures use ZIP_STORED. Inspect the decoded archive itself
     # (including metadata) as well as every entry; no compressed opaque payload.
     scan(raw, pattern)
+    notebook = kinds == ["notebook"] * 3
+    record_count = 3 if notebook else 4
+    entry_count = record_count + 1
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         infos = archive.infolist()
-        require(len(infos) == 5 and not archive.comment, "entry_count_or_comment")
+        require(len(infos) == entry_count and not archive.comment, "entry_count_or_comment")
         names = [i.filename for i in infos]
-        require(len(set(names)) == 5 and names.count("manifest.json") == 1, "entry_names")
+        require(len(set(names)) == entry_count and names.count("manifest.json") == 1, "entry_names")
         require(sum(i.file_size for i in infos) <= MAX_TOTAL, "total_size")
         values, payloads = {}, {}
         for item in infos:
@@ -124,9 +131,9 @@ def inspect(encoded, kinds, pattern, pin=None):
                        "modules", "records", "objects"}, "manifest_fields")
     require(m["format"] == "elementera-coast-archive" and m["version"] == 2 and
             m["workspace"] == "backend", "manifest_format")
-    require(isinstance(m["modules"], list) and len(m["modules"]) == 21 and
-            isinstance(m["objects"], list) and len(m["objects"]) == 4 and
-            isinstance(m["records"], list) and len(m["records"]) == 4, "manifest_counts")
+    require(isinstance(m["modules"], list) and len(m["modules"]) == (24 if notebook else 21) and
+            isinstance(m["objects"], list) and len(m["objects"]) == record_count and
+            isinstance(m["records"], list) and len(m["records"]) == record_count, "manifest_counts")
     referenced = set()
     for obj in m["objects"]:
         require(set(obj) == {"size", "chunks", "object_sha256"}, "object_fields")
@@ -143,12 +150,26 @@ def inspect(encoded, kinds, pattern, pin=None):
     require(referenced == set(values), "object_set")
     record_refs = set()
     for r in m["records"]:
-        require(r["module"] == "self_portrait" and r["media_objects"] == [] and
+        require(r["module"] == ("notebook" if notebook else "self_portrait") and r["media_objects"] == [] and
                 r["dependencies"] == [], "record_scope")
         record_refs.add("objects/" + r["record_object"])
     require(record_refs == referenced, "record_references")
     require(all(set(v) == {"kind", "data"} for v in values.values()) and
             sorted(v["kind"] for v in values.values()) == sorted(kinds), "record_kinds")
+    if notebook:
+        expected = {}
+        for i, status in [(99, "pending"), (100, "discarded"), (101, "confirmed")]:
+            ident = f"paper_{i:064x}"
+            expected[ident] = {"id": ident, "seq": i, "volume": (i-1)//100+1,
+                               "body": f"<exchange> {i}", "status": status, "version": 1,
+                               "created_at": i, "resolved_at": None if i == 99 else i+100,
+                               "model": "fixture/model", "conversation_id": "fixture",
+                               "window_title": "Synthetic exchange", "surface": "main_chat",
+                               "turn_id": f"t{i}", "user_variant_id": f"u{i}"}
+        require(m["application_id"] == "com.elementeracoast.app" and
+                {r["id"] for r in m["records"]} == set(expected), "notebook_ids")
+        for r in m["records"]:
+            require(values["objects/" + r["record_object"]]["data"] == expected[r["id"]], "notebook_exact_synthetic")
     if pin is not None:
         require(hashlib.sha1(f"blob {len(encoded)}\0".encode() + encoded).hexdigest() == pin,
                 "fixture_pin")
@@ -207,7 +228,7 @@ def main():
         inspect(encoded, kinds, pattern, pin)
     name = next(iter(FIXTURES))
     selftest((pattern), (ROOT / name).read_bytes(), FIXTURES[name][1])
-    print("SYNTHETIC_ZIP_HYGIENE_OK archives=2 jsonEntries=10")
+    print("SYNTHETIC_ZIP_HYGIENE_OK archives=3 jsonEntries=14")
 
 
 if __name__ == "__main__":

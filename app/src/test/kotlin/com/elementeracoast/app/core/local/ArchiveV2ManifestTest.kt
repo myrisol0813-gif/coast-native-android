@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ArchiveV2ManifestTest {
+    @Test fun oldOnlineCapabilitiesPreserveOldRecordsAndRejectNewData(){
+        val legacy=ArchiveV2Manifests.modules.filter{it !in setOf("notebook","rest_journal","rest_furniture")}
+        val bytes=byteArrayOf(1);val chunks=listOf(ArchiveV2Chunks.digest(bytes));val obj=ArchiveV2Object(1,chunks,ArchiveV2Chunks.fingerprint(1,chunks))
+        val chat=ArchiveV2Record("chat","c",obj.objectSha256,emptyList(),emptyList())
+        val m=ArchiveV2Manifest("elementera-coast-archive",2,"backend","com.elementeracoast.app","2026-01-01T00:00:00Z",ArchiveV2Manifests.modules.map{ArchiveV2Coverage(it,if(it=="chat")"partial" else "unavailable",if(it=="chat")1 else 0)},listOf(chat),listOf(obj))
+        val online=ArchiveV2Manifests.forCloud(m,legacy)
+        assertEquals(legacy,online.modules.map{it.module});assertEquals(m.records,online.records);assertEquals(m.objects,online.objects)
+        assertEquals(online,ArchiveV2Manifests.forCloud(ArchiveV2Manifests.forRestore(m,"chat","c"),legacy))
+        val paper=m.copy(records=listOf(chat.copy(module="notebook")),modules=m.modules.map{it.copy(coverage=if(it.module=="notebook")"partial" else "unavailable",count=if(it.module=="notebook")1 else 0)})
+        assertThrows(IllegalArgumentException::class.java){ArchiveV2Manifests.forCloud(paper,legacy)}
+        assertEquals(paper,ArchiveV2Manifests.forCloud(paper,ArchiveV2Manifests.modules))
+    }
     @Test fun sharedAppearanceSelectionNeverUploadsDeviceAppearance(){
         fun obj(n:Int):ArchiveV2Object{val bytes=byteArrayOf(n.toByte());val chunks=listOf(ArchiveV2Chunks.digest(bytes));return ArchiveV2Object(1,chunks,ArchiveV2Chunks.fingerprint(1,chunks))}
         val a=obj(1);val b=obj(2);val rows=listOf(ArchiveV2Record("appearance",ArchiveV2Manifests.REST_HOME_ID,a.objectSha256,emptyList(),emptyList()),ArchiveV2Record("appearance","native-appearance",b.objectSha256,emptyList(),emptyList()))

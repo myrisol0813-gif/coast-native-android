@@ -30,6 +30,8 @@ internal class LocalToolSession private constructor(
     private val restMaster:com.elementeracoast.app.core.model.RestHomeMasterCatalog.Loaded?=null
 ) {
     // The tool session retains the version at opening, never a fresh version at tool commit.
+    private val notebookGrant=base.notebook?.settings
+    private val notebookWrites=mutableListOf<RemoteNotebookPaper>()
     private val excerptRevision=base.globalExcerpt.baseRevision
     private val excerptMode=base.globalExcerpt.writeMode
     private val excerptGrant=base.globalExcerpt.writeGrant
@@ -82,6 +84,7 @@ internal class LocalToolSession private constructor(
             add(Spec("worldbook_list","worldbook.list","翻世界书","按关键词查找当前屋主可读的词条。",schema(mapOf("query" to string()),listOf("query"))))
         }
         if(writeAllowed){
+            if(autonomousClaim==null&&notebookGrant?.mode in setOf("candidate","autonomous"))add(Spec("notebook_write","memory.notebook_write","写全局摘录","可写一张给自己的近期记忆纸条，不是画像。每轮最多3张，每张4000 UTF-8字节，可以不写。",schema(mapOf("body" to string(4000)),listOf("body"))))
             if(image!=null)add(Spec("image_generate","image.generate","绘制图片","自行决定是否绘制一张图，使用已选生图模型、正常API计费。本轮至多一次；只发送必要绘图提示。收到原件像素才可声称看见。",schema(mapOf("prompt" to string(4000)),listOf("prompt"))))
             if(voice?.configured()==true) add(Spec("voice_create","voice.create","留下语音","把自己写的一小段文字念成真实MP3，普通聊天保存在当前轮次，自主活动保存在该次活动下。使用已授权的独立ElevenLabs额度，遵守当前活动的语音尝试上限；只发送待朗读文字。",schema(mapOf("text" to string(2400)),listOf("text"))))
             if(excerptRevision!=null && excerptMode!="read_only" && (if(autonomousClaim==null)base.thinkingSoil.enabled else LocalSoilStore(store).current(cid)?.get("auto_refresh_enabled")?.jsonPrimitive?.intOrNull==1) && LocalPortraitStore(store).read("self_portrait")?.root?.get("write_enabled")?.jsonPrimitive?.int != 0)
@@ -137,7 +140,7 @@ internal class LocalToolSession private constructor(
     private val reports=mutableListOf<RemoteDeskToolResult>()
     private val toolRows=specs.map{RemoteDeskTool(name=it.name,group="core",displayName=it.title,toolKey=it.key)}
     private val original=base
-    val receipt:RemoteDeskSlip get()=original.copy(crossWindow=cross,
+    val receipt:RemoteDeskSlip get()=original.copy(crossWindow=cross,notebook=original.notebook?.copy(writes=notebookWrites.toList()),
         workbench=original.workbench.copy(status=if(calls==0)"已开放 · 未调用"else "已调用",modelVisibleTools=toolRows,
             promptDelivered=promptDelivered,prompt=if(promptDelivered)prompt else "",
             usedCount=calls,toolResults=reports.toList()),
@@ -335,7 +338,7 @@ internal class LocalToolSession private constructor(
             store.atomic{s->
                 if(!allowedNow(s,spec))throw LocalToolFailure("permission_revoked","当前窗口写入权限已关闭或窗口已变化。")
                 if(autonomousClaim!=null){require(LocalDreamLedger(s).toolClaimed(autonomousClaim,callId,spec.name));val e=requireNotNull(autonomousClaim.config.execution);require(spec.name in setOf("create_moment","create_diary","calendar_create","calendar_update","calendar_delete","moment_comment","moment_like","global_excerpt_propose","user_portrait_propose")||spec.name=="library_write"&&when(input["action"]?.jsonPrimitive?.content){"create"->e.allowLibraryWrite;"edit","delete"->e.allowLibraryEdit;else->false})}
-                val value=if(spec.name=="rest_home_behavior")LocalRestJournal(s,restMaster).useBehavior(requireNotNull(journalSource),callId,input) else if(spec.name=="rest_home_anchor")LocalRestJournal(s,restMaster).useAnchor(requireNotNull(journalSource),callId,input) else if(spec.name=="rest_home_emoji")LocalRestJournal(s).writeEmoji(requireNotNull(journalSource),callId,input) else if(spec.name=="rest_home_write_note")LocalRestJournal(s).write(requireNotNull(journalSource),callId,input) else LocalToolWrites(s,cid,if(autonomousClaim==null)turn else null,modelId,if(autonomousClaim==null)auditId else "dream:"+callId,excerptRevision,excerptMode,excerptGrant,journalSource).execute(spec.name,input)
+                val value=if(spec.name=="notebook_write")LocalNotebookStore(s).append(cid,turn,requireNotNull(sourceTurn).let{it.user.variants[it.user.active].id},modelId,callId,input,requireNotNull(notebookGrant)) else if(spec.name=="rest_home_behavior")LocalRestJournal(s,restMaster).useBehavior(requireNotNull(journalSource),callId,input) else if(spec.name=="rest_home_anchor")LocalRestJournal(s,restMaster).useAnchor(requireNotNull(journalSource),callId,input) else if(spec.name=="rest_home_emoji")LocalRestJournal(s).writeEmoji(requireNotNull(journalSource),callId,input) else if(spec.name=="rest_home_write_note")LocalRestJournal(s).write(requireNotNull(journalSource),callId,input) else LocalToolWrites(s,cid,if(autonomousClaim==null)turn else null,modelId,if(autonomousClaim==null)auditId else "dream:"+callId,excerptRevision,excerptMode,excerptGrant,journalSource).execute(spec.name,input)
                 if(estimated+estimate(arguments)+estimate(value.toString())+32>toolBudget)throw LocalToolFailure("budget_exceeded","本轮工具预算不足，未保存。")
                 auditWrite(s,auditId,spec.key,start,true)
                 value
@@ -349,6 +352,7 @@ internal class LocalToolSession private constructor(
             }
         }
         val success=output["ok"]?.jsonPrimitive?.booleanOrNull==true
+        if(success&&spec.name=="notebook_write")output["paper"]?.let{notebookWrites.add(Json.decodeFromJsonElement(RemoteNotebookPaper.serializer(),it))}
         estimated+=estimate(arguments.take(12000))+estimate(output.toString())+32
         reports.add(RemoteDeskToolResult(name=spec.name,delivered=true,content=if(success&&spec.name=="rest_home_anchor"&&output["items"] is JsonArray) "已读取正式家具锚点" else if(success)"已保存 · "+output["id"]?.jsonPrimitive?.contentOrNull.orEmpty()else output["message"]?.jsonPrimitive?.contentOrNull.orEmpty()))
         return RemoteNativeToolResult(ok=success,output=output.toString(),deskSlip=receipt,
@@ -464,7 +468,7 @@ internal class LocalToolSession private constructor(
     private fun JsonObject.filterMetadata()=JsonObject(filterKeys{it !in setOf("reading_logs","progress")})
     companion object {
         const val MAX_CALLS=com.elementeracoast.app.core.network.TurnToolPolicy.MAX_CALLS
-        private val WRITE_NAMES=setOf("rest_home_behavior","rest_home_anchor","rest_home_emoji","rest_home_write_note","image_generate","voice_create","create_moment","create_diary","moment_comment","moment_like","calendar_create","calendar_update","calendar_delete","library_write","memory_write_candidate","global_excerpt_propose","user_portrait_propose")
+        private val WRITE_NAMES=setOf("notebook_write","rest_home_behavior","rest_home_anchor","rest_home_emoji","rest_home_write_note","image_generate","voice_create","create_moment","create_diary","moment_comment","moment_like","calendar_create","calendar_update","calendar_delete","library_write","memory_write_candidate","global_excerpt_propose","user_portrait_propose")
         fun openAutonomous(store:LocalPersistence,claim:LocalDreamLedger.Claim,web:LocalIndependentWeb?=null,voice:LocalVoiceProvider?=null,excerptRevision:Int?=null,excerptMode:String?=null,excerptGrant:String?=null):LocalToolSession?{
             val h=RemoteCacheStore(store,strictReads=true).history(claim.cid)?:return null
             val e=requireNotNull(claim.config.execution)

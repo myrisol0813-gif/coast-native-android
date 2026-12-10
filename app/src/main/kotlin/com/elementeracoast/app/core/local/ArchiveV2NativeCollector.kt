@@ -119,7 +119,7 @@ object ArchiveV2NativeCollector {
                                     record(m,id,m,data,journalParts.map{"rest_journal/"+it.id});journalRoot=true
                                 }
                             }
-                            else->record(m,id,m,row,chatLinks(row))
+                            else->record(m,id,m,row,if(m=="notebook")emptyList() else chatLinks(row))
                         }
                     }
                     if(m=="rest_journal")require(journalParts.isEmpty()||journalRoot)
@@ -150,8 +150,8 @@ object ArchiveV2NativeCollector {
                 val counts=records.groupingBy { it.module }.eachCount()
                 val manifest=ArchiveV2Manifest("elementera-coast-archive",2,"backend",applicationId,Instant.now().toString(),
                     ArchiveV2Manifests.modules.map { ArchiveV2Coverage(it,if(it in available)"partial" else "unavailable",counts[it]?:0) },records,objects.values.toList())
-                stage="manifest:local";ArchiveV2Manifests.validate(manifest);readAt("manifest:validate"){api.archiveV2ValidateManifest(manifest)};stage="zip:finish";writer.finish(manifest)
-                manifest
+                stage="manifest:local";val target=ArchiveV2Manifests.forCloud(manifest,caps.getValue("manifest_modules").jsonArray.map{it.jsonPrimitive.content});readAt("manifest:validate"){api.archiveV2ValidateManifest(target)};stage="zip:finish";writer.finish(target)
+                target
             }
         }catch(e:Throwable){
             output.delete()

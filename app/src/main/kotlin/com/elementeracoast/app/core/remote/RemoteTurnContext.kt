@@ -45,7 +45,8 @@ data class RemoteDeskSlip(
     @SerialName("reply_sequence_previous") val replySequencePrevious:List<RemoteDeskSequenceMessage> = emptyList(),
     @SerialName("wake_receipt") val wakeReceipt: RemoteWakeDeskReceipt? = null,
     @Transient val archivedJson: JsonObject? = null,
-    @SerialName("project_instructions") val projectInstructions: RemoteDeskProjectInstructions? = null
+    @SerialName("project_instructions") val projectInstructions: RemoteDeskProjectInstructions? = null,
+    val notebook:RemoteDeskNotebook?=null
 )
 
 @Serializable

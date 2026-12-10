@@ -365,6 +365,7 @@ fun MainShell(
                         Box(Modifier.weight(1f).fillMaxSize()){
                         ChatWindow(
                             state = state,
+                            notebookRepository = memory,
                             onFinishSearchPreview = onFinishSearchPreview,
                             dogtalk = dogtalk,
                             crossWindowRepository = crossWindowRepository,
