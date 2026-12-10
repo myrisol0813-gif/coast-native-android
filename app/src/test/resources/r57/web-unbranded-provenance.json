@@ -1,0 +1,11 @@
+{
+  "producer": "myrisol0813-gif/elementera-coast",
+  "commit": "d634e8da9f877866865468e3dad59e787e1c7cf9",
+  "run": 48262388578,
+  "job": 148159247612,
+  "bytes": 11197,
+  "sha256": "9d05bb507a287fea129adf1191ff0c46dd1c27f581e0e25c633918f47c4be267",
+  "chunks": 5,
+  "appearance_record_sha256": "6246e538ca4f45795eff6732a808c251d989fa09456df636850365d80d6a2901",
+  "compression": "gzip+base64 of original ZIP"
+}

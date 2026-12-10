@@ -10,7 +10,7 @@ internal class LocalToolFailure(val code:String,message:String):IllegalArgumentE
 
 /** Model writes use canonical local stores and retain their source; never impersonate the owner. */
 internal class LocalToolWrites(private val s:LocalPersistence,private val cid:String,private val turn:String?,
-    private val model:String,private val auditId:String,private val excerptRevision:Int?=null,private val excerptMode:String?=null,private val excerptGrant:String?=null) {
+    private val model:String,private val auditId:String,private val excerptRevision:Int?=null,private val excerptMode:String?=null,private val excerptGrant:String?=null,private val journalSource:LocalRestJournal.Source?=null) {
     private val cache=RemoteCacheStore(s,strictReads=true)
     private val room=cache.conversations().first{it.id==cid}.roomType
     private val label=model.take(120)
@@ -131,7 +131,9 @@ internal class LocalToolWrites(private val s:LocalPersistence,private val cid:St
                 val portrait=LocalPortraitStore(s)
                 val candidateId=if(turn==null)"portrait_dream_"+auditId.removePrefix("dream:").replace(':','_')else null
                 if(name=="global_excerpt_propose"){
-                    val submitted=portrait.submitSelf(body,kind,reason,cid,turn,label,excerptRevision,excerptMode,excerptGrant,candidateId)
+                    val ids=input["evidence_note_ids"]?.jsonArray?.map{require(it.jsonPrimitive.isString);it.jsonPrimitive.content}?:emptyList()
+                    val evidence=LocalRestJournal(s).validateEvidence(ids,journalSource?.takeIf{it.cid==cid&&it.tid==turn})
+                    val submitted=portrait.submitSelf(body,kind,reason,cid,turn,label,excerptRevision,excerptMode,excerptGrant,candidateId,evidenceNoteIds=evidence)
                     buildJsonObject{put("ok",true);put("id",submitted.id);put("status",submitted.status);submitted.revision?.let{put("revision",it)}}
                 }else result(portrait.propose("user_portrait",body,kind,reason,cid,turn,label,candidateId))
             }

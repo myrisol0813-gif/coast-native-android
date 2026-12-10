@@ -1,0 +1,19 @@
+{
+  "producer": "myrisol0813-gif/elementera-coast",
+  "commit": "284c1b6e86f7e27bc4b795f1fade7596e9bdaf13",
+  "run": 48217932463,
+  "job": 148010456543,
+  "compression": "gzip+base64 of original ZIP",
+  "archives": {
+    "web-large": {
+      "bytes": 2199349,
+      "sha256": "d7b0944fffeb54ab5bc5c9b5b20a452d48cd0f0208e2ff6fc751f18a82cc24d0",
+      "chunks": 24
+    },
+    "web-legacy": {
+      "bytes": 11945,
+      "sha256": "4cec6a5bd3dead0ab0922d5ed6710c3a6a07e270af9e2acd8775ba221f5d454f",
+      "chunks": 4
+    }
+  }
+}

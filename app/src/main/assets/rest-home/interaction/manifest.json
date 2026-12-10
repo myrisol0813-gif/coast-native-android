@@ -1,0 +1,75 @@
+{
+  "version": "1.2",
+  "status": "owner-approved mobile visual acceptance 2026-12-08; production/native pending",
+  "sourceBaseline": "7bff514eb6991212f4c158060c202a0e1d3646c1",
+  "acceptedZipSha256": "3c07a1192f95e30b6e0e38ae2decd1049a2bf4ada4e58422bc0a33b0d9b454c8",
+  "assets": {
+    "ball": "ball.svg",
+    "keyboard": "keyboard.svg",
+    "door": "door.svg",
+    "amber": "amber.svg",
+    "binary": "binary.svg",
+    "wafer": "wafer.svg",
+    "return": "return.svg",
+    "star": "star.svg",
+    "jar": "jar.svg",
+    "book": "book.svg",
+    "tool": "tool.svg",
+    "paper": "paper.svg",
+    "heart": "heart.svg"
+  },
+  "gitBlobSha": {
+    "jar": "671d56d2936b6b69545a0a0821d6fcc3b4708557",
+    "door": "9d71c8a6d4d21cca91bfa6e43f4d678e121527ca",
+    "ball": "e2b98aed8dea01c864d2d9457eb40d17d06f9ecd",
+    "book": "1ee7264fe360618205954004265e7cb74712b9d0",
+    "star": "3785941b910b0d8506da8454b264793c30d140cf",
+    "tool": "d952ba1c7aac41a244e580596a76117b15920e57",
+    "paper": "276d4e73912daf1bf1834148c8abf7e843754813",
+    "heart": "30cd082302746d479cdb1ba504231c66b680fe98",
+    "keyboard": "9af9f14ba69203753770cf1f30dc2a3d77c0a6f3",
+    "amber": "2834daa661d5f5c184cd4e7647ce0a108717642b",
+    "binary": "acc2e4384ca894be206739579992fc7288faaa4e",
+    "wafer": "e32c4722ac95ce6da77763d0fced65413f664890",
+    "return": "b82970b48449b77875dc8d8ecb3928db85fc4b4d"
+  },
+  "creatureOrder": [
+    "wolf",
+    "cat",
+    "fox",
+    "rabbit",
+    "bear",
+    "deer",
+    "lion",
+    "tiger",
+    "bird",
+    "snake",
+    "puppy",
+    "dog",
+    "stoatA",
+    "stoat",
+    "redPanda",
+    "penguin"
+  ],
+  "ball": {
+    "body": "circle",
+    "eyes": "two ellipses",
+    "independent": true,
+    "defaultFor": [
+      "snake",
+      "bird",
+      "penguin"
+    ],
+    "colorSlots": [
+      "ball",
+      "ball-eye"
+    ]
+  },
+  "previewTemplate": "preview/src/interaction.html",
+  "build": "scripts/build-interaction-preview.mjs",
+  "typing": {
+    "previewOnly": true,
+    "realInputOwner": "human",
+    "duration": "optional per-message active composition estimate; production pending"
+  }
+}

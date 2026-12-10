@@ -23,19 +23,16 @@ internal class RestHomeEditor(
     fun discard()=RestHomeContract.validate(catalog,initial)
     fun payload()=Json.parseToJsonElement(RestHomeContract.encode(catalog,document)).jsonObject
     fun verifiedSaved(response:JsonObject):RestHomeContract.Household{
-        val revision=response.getValue("revision").jsonPrimitive.int
-        require(revision==baseRevision+1)
-        val saved=RestHomeContract.decode(catalog,response.getValue("household").toString())
-        require(saved==document.copy(revision=revision)){"形象库保存结果未确认。"}
+        val saved=requireNotNull(RestHomeContract.decodeReceipt(catalog,response))
+        require(saved.revision==baseRevision+1)
+        require(saved==document.copy(revision=saved.revision)){"形象库保存结果未确认。"}
         return saved
     }
     suspend fun commit(api:CoastApiClient)=verifiedSaved(api.putRestHomeAppearance(baseRevision,payload()))
     companion object{
         fun fromResponse(catalog:RestHomeContract.Catalog,response:JsonObject,default:()->RestHomeContract.Household):RestHomeEditor{
-            val revision=response.getValue("revision").jsonPrimitive.int
-            val raw=response.getValue("household")
-            require((raw==JsonNull)==(revision==0))
-            return RestHomeEditor(catalog,if(raw==JsonNull)default()else RestHomeContract.decode(catalog,raw.toString()),revision)
+            val saved=RestHomeContract.decodeReceipt(catalog,response)
+            return RestHomeEditor(catalog,saved?:default(),saved?.revision?:0)
         }
     }
 }

@@ -73,8 +73,8 @@ internal object ArchiveV2Appearance {
     }
     fun read(m:ArchiveV2Manifest,stage:ArchiveV2Stage,selection:Set<String>):Snapshot?{
         if(MODULE !in selection)return null
-        require(m.workspace=="local"){"外观只支持本机归档。"}
-        val rows=m.records.filter{it.module==MODULE};require(rows.size<=1)
+        val rows=m.records.filter{it.module==MODULE&&it.id==ID};require(rows.size<=1)
+        require(rows.isEmpty()||m.workspace=="local"){"设备外观只支持本机归档。"}
         val r=rows.singleOrNull()?:return null
         require(r.id==ID&&r.dependencies.isEmpty())
         val objects=m.objects.associateBy{it.objectSha256}

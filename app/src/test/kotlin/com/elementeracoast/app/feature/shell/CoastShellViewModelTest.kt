@@ -109,6 +109,104 @@ class CoastShellViewModelTest {
 
 
     @Test
+    fun r94ContextCacheFailureReleasesWriteOwner() {
+        val fixture=Fixture()
+        val a=fixture.conversations.seed(RoomType.Main,"Synthetic context")
+        val original=ChatSyncMapper.appendUser(RemoteHistory(conversationId=a.id),"synthetic source").history
+        fixture.chat.histories[a.id]=original
+        val vm=fixture.vm()
+        vm.selectConversation(a.id)
+        vm.updateComposerDraft("synthetic unsent draft")
+        fixture.chat.failNextCacheWrite=true
+        val failure=runCatching{vm.setContextSettings(original.contextSettings.copy(crossWindowAuto=true))}
+        assertFalse("cache failure cannot strand the send lock",vm.state.value.isFinalizing)
+        assertTrue("local failure is reported without escaping the UI callback",failure.isSuccess)
+        assertEquals(0,fixture.chat.persistCalls)
+        assertEquals(original,fixture.chat.histories[a.id])
+        assertEquals(original.contextSettings,vm.state.value.contextSettings)
+        assertEquals("synthetic unsent draft",vm.state.value.composerDraft)
+        val next=original.contextSettings.copy(shortReplyMode=true)
+        vm.setContextSettings(next)
+        assertFalse(vm.state.value.isFinalizing)
+        assertEquals(next,fixture.chat.histories[a.id]!!.contextSettings)
+        assertEquals(original.turns,fixture.chat.histories[a.id]!!.turns)
+        assertEquals("synthetic unsent draft",vm.state.value.composerDraft)
+        vm.sendMessage("synthetic subsequent send")
+        assertEquals(1,fixture.chat.streamCalls)
+    }
+
+    @Test
+    fun r94ContextWritesRejectOverlapThenCommitNewRevision() {
+        val fixture=Fixture()
+        val a=fixture.conversations.seed(RoomType.Main,"Synthetic origin")
+        val b=fixture.conversations.seed(RoomType.Main,"Synthetic other")
+        val original=ChatSyncMapper.appendUser(RemoteHistory(conversationId=a.id),"synthetic source").history
+        val other=ChatSyncMapper.appendUser(RemoteHistory(conversationId=b.id),"other source").history
+        fixture.chat.histories[a.id]=original;fixture.chat.histories[b.id]=other
+        val vm=fixture.vm()
+        vm.selectConversation(a.id);vm.updateComposerDraft("origin draft")
+        val first=original.contextSettings.copy(crossWindowAuto=true)
+        val second=first.copy(shortReplyMode=true)
+        val gate=CompletableDeferred<Unit>()
+        fixture.chat.persistGate=gate
+        try {
+            vm.setContextSettings(first)
+            assertTrue(vm.state.value.isFinalizing)
+            vm.setContextSettings(second)
+            assertEquals("only one full-history write in flight",1,fixture.chat.persistCalls)
+            assertEquals(first,vm.state.value.contextSettings)
+            vm.sendMessage("blocked while saving")
+            assertEquals(0,fixture.chat.streamCalls)
+            vm.selectConversation(b.id);vm.updateComposerDraft("other draft")
+        } finally { gate.complete(Unit);fixture.chat.persistGate=null }
+        assertFalse(vm.state.value.isFinalizing)
+        assertEquals(b.id,vm.state.value.activeConversationId)
+        assertEquals("other draft",vm.state.value.composerDraft)
+        assertEquals(other,fixture.chat.histories[b.id])
+        vm.selectConversation(a.id)
+        assertEquals("origin draft",vm.state.value.composerDraft)
+        assertEquals(first,vm.state.value.contextSettings)
+        vm.setContextSettings(second)
+        assertEquals(2,fixture.chat.persistCalls)
+        assertEquals(second,fixture.chat.histories[a.id]!!.contextSettings)
+        assertEquals(original.turns,fixture.chat.histories[a.id]!!.turns)
+        assertEquals(second,vm.state.value.contextSettings)
+        assertFalse(vm.state.value.isFinalizing)
+        assertEquals("origin draft",vm.state.value.composerDraft)
+    }
+
+    @Test
+    fun r94ContextFailureCannotRollbackNewerAcceptedSettings() {
+        val fixture=Fixture()
+        val a=fixture.conversations.seed(RoomType.Main,"Synthetic context")
+        val original=ChatSyncMapper.appendUser(RemoteHistory(conversationId=a.id),"synthetic source").history
+        fixture.chat.histories[a.id]=original
+        val vm=fixture.vm()
+        vm.selectConversation(a.id);vm.updateComposerDraft("unchanged draft")
+        val gate=CompletableDeferred<Unit>()
+        fixture.chat.persistGate=gate
+        fixture.chat.failNextPersist=true
+        val first=original.contextSettings.copy(crossWindowAuto=true)
+        val second=original.contextSettings.copy(shortReplyMode=true)
+        try {
+            vm.setContextSettings(first)
+            assertTrue(vm.state.value.isFinalizing)
+            vm.setContextSettings(second)
+            assertEquals("a later setting must not race the failing write",1,fixture.chat.persistCalls)
+        } finally { gate.complete(Unit);fixture.chat.persistGate=null }
+        assertFalse(vm.state.value.isFinalizing)
+        assertEquals(original,fixture.chat.histories[a.id])
+        assertEquals(original.contextSettings,vm.state.value.contextSettings)
+        vm.setContextSettings(second)
+        assertEquals(2,fixture.chat.persistCalls)
+        assertEquals(second,fixture.chat.histories[a.id]!!.contextSettings)
+        assertEquals(original.turns,fixture.chat.histories[a.id]!!.turns)
+        assertEquals(second,vm.state.value.contextSettings)
+        assertEquals("unchanged draft",vm.state.value.composerDraft)
+        assertFalse(vm.state.value.isFinalizing)
+    }
+
+    @Test
     fun streamingReplyAndSoilFinishInOriginalWindowAfterNavigation() {
         val fixture = Fixture()
         val a = fixture.conversations.seed(RoomType.Main, "Origin")
@@ -735,6 +833,9 @@ class CoastShellViewModelTest {
         var persistCalls = 0
         var failStream = false
         var streamGate: CompletableDeferred<Unit>? = null
+        var persistGate: CompletableDeferred<Unit>? = null
+        var failNextPersist=false
+        var failNextCacheWrite=false
         var lastRecentTurns = 0
         var lastContextBudget = 0
         var lastOutputLength = ""
@@ -748,6 +849,10 @@ class CoastShellViewModelTest {
 
         override suspend fun persistHistory(conversationId: String, history: RemoteHistory): RemoteHistory {
             persistCalls += 1
+            val fail=failNextPersist
+            failNextPersist=false
+            persistGate?.await()
+            if(fail)throw CoastApiException(CoastApiErrorKind.Network,"synthetic_save_failure","Synthetic save failure")
             val saved = history.copy(conversationId = conversationId)
             histories[conversationId] = saved
             return saved
@@ -834,6 +939,9 @@ class CoastShellViewModelTest {
         ): RemoteHistory = ChatSyncMapper.clearUserFailure(historyWithUser, turnId)
 
         override fun clearFailure(history: RemoteHistory, turnId: String) = ChatSyncMapper.clearUserFailure(history, turnId)
-        override fun cacheHistory(conversationId: String, history: RemoteHistory) { histories[conversationId] = history }
+        override fun cacheHistory(conversationId: String, history: RemoteHistory) {
+            if(failNextCacheWrite){failNextCacheWrite=false;throw java.io.IOException("Synthetic cache write failure")}
+            histories[conversationId] = history
+        }
     }
 }

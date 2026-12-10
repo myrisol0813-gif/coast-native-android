@@ -8,9 +8,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +61,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ChatWindow(
     state: CoastShellState,
+    onFinishSearchPreview: () -> Unit = {},
     dogtalk: DogtalkRepository,
     crossWindowRepository: CrossWindowRepository,
     crossWindow: CrossWindowUiState,
@@ -195,10 +199,17 @@ fun ChatWindow(
 
     SnowLetterChatScaffold(modifier = Modifier.fillMaxSize().imePadding()) {
         Column(modifier = Modifier.fillMaxSize()) {
+            if(state.searchFocus!=null){
+                TextButton(onClick=onFinishSearchPreview,enabled=!state.historyLoading,modifier=Modifier.fillMaxWidth()){
+                    Text("结束原文预览")
+                }
+            }
             ChatTimeline(
                 conversationId = state.activeConversationId,
                 messages = visibleMessages,
                 searchFocus = state.searchFocus,
+                returnFocus = state.searchReturnFocus,
+                historyLoading = state.historyLoading,
                 thoughtSoil = state.thoughtSoil,
                 isStreaming = state.isStreaming,
                 streamingMessageId = state.streamingMessageId,

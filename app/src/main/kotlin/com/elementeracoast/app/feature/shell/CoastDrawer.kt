@@ -77,6 +77,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -311,7 +315,8 @@ internal fun CoastDrawer(
                     DrawerEntry(
                         Icons.Default.Today,
                         "海岸日报",
-                        state.activeFeature == FeatureDestination.Daily
+                        state.activeFeature == FeatureDestination.Daily,
+                        resourceTag = "coast_drawer_daily"
                     ) { onOpenFeature(FeatureDestination.Daily) }
                 }
                 if (query.isNotBlank()) {
@@ -399,6 +404,7 @@ internal fun CoastDrawer(
                     "外观",
                     false,
                     subtitle = state.theme.label,
+                    resourceTag = "coast_drawer_appearance",
                     onClick = onCycleTheme
                 )
                 DrawerUtilityEntry(
@@ -756,6 +762,7 @@ private fun OrganizationMenu(enabled:Boolean,onRename:()->Unit,onRemove:()->Unit
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun DrawerEntry(
     icon: ImageVector,
@@ -763,6 +770,7 @@ private fun DrawerEntry(
     selected: Boolean,
     subtitle: String? = null,
     expanded: Boolean? = null,
+    resourceTag: String? = null,
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -777,6 +785,7 @@ private fun DrawerEntry(
                 RoundedCornerShape(CoastChatTokens.DrawerEntryRadius)
             )
             .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
+            .then(if(resourceTag==null)Modifier else Modifier.testTag(resourceTag).semantics{testTagsAsResourceId=true})
             .padding(
                 horizontal = CoastChatTokens.DrawerEntryHorizontalPadding,
                 vertical = if (subtitle == null) {

@@ -58,12 +58,27 @@ internal object NativeRaster {
         return Rendered(bitmap,"resvg-0.50.0",prior+Timings(serialize=t1-t0,jni=t2-t1,decode=t3-t2,
             validate=phases[0],fonts=phases[1],parse=phases[2],raster=phases[3],encode=phases[4]))
     }
-    fun drawDetailed(source:String,part:String,width:Int,height:Int,filters:Boolean=true):Rendered{
+    fun drawDetailed(source:String,part:String,width:Int,height:Int,filters:Boolean=true,motionMillis:Int?=null,privateBadge:PrivateBadge?=null):Rendered{
         val start=SystemClock.elapsedRealtimeNanos()
         val measure=PrepareMeasure()
-        val doc=checkedDocument(source,part,width,height,filters,measure)
+        val doc=if(motionMillis==null)checkedDocument(source,part,width,height,filters,measure)else prepareDocument(source,part,width,height,filters,measure,motionMillis)
+        if(privateBadge!=null){
+            // Input SVG still rejects all image elements and external hrefs.
+            // Only a decoded, bounded PNG can populate this generated group.
+            require(part=="whole")
+            val mount=elements(doc.documentElement).single{it.getAttribute("data-private-png-mount")=="1"}
+            require(mount.localName=="g"&&!mount.hasChildNodes())
+            val png=privateBadge.png
+            val ratio=32.0/maxOf(png.width,png.height)
+            val w=png.width*ratio;val h=png.height*ratio
+            val image=doc.createElementNS("http://www.w3.org/2000/svg","image")
+            image.setAttribute("x",(-w/2).toString());image.setAttribute("y",(-h/2).toString())
+            image.setAttribute("width",w.toString());image.setAttribute("height",h.toString())
+            image.setAttributeNS("http://www.w3.org/1999/xlink","xlink:href",png.dataUrl)
+            mount.appendChild(image)
+        }
         val prepared=SystemClock.elapsedRealtimeNanos()
-        val primitive=StaticCircleScene.read(doc,width,height)
+        val primitive=if(privateBadge==null)StaticCircleScene.read(doc,width,height)else null
         return if(primitive!=null){
             val bitmap=primitive.draw()
             Rendered(bitmap,"android-skia-circle",Timings(prepare=prepared-start,primitive=SystemClock.elapsedRealtimeNanos()-prepared,prep=measure.stats()))
@@ -81,6 +96,12 @@ internal object NativeRaster {
         if(raw.isBlank())null else raw.substringBefore(':').trim() to raw.substringAfter(':').trim()
     }.toMap()
     private data class Rule(val selector:StaticSelector,val props:Map<String,String>,val weight:Int,val order:Int)
+    private val cascadeOrder=compareBy<Rule>{it.weight}.thenBy{it.order}
+    private val colorSlot=Regex("var\\((--[A-Za-z0-9_-]+)(?:,\\s*([^)]*))?\\)")
+    private val svgName=Regex("[A-Za-z_][A-Za-z0-9_.-]*")
+    private val attributeName=Regex("[A-Za-z_][A-Za-z0-9_.:-]*")
+    private val staticProperties=setOf("display","fill","stroke","opacity","color","stroke-width","stroke-linecap","stroke-linejoin")
+    private val forbiddenElements=setOf("script","foreignObject","image","animate","animateTransform","animateMotion","set")
     private fun rules(css:String):List<Rule> {
         val out=mutableListOf<Rule>()
         val s=css.replace(Regex("/\\*[\\s\\S]*?\\*/"),"")
@@ -119,6 +140,7 @@ internal object NativeRaster {
             when(m.groupValues[1]){
                 "translateX"->{require(a.size==1);"translate("+a[0]+" 0)"}
                 "translateY"->{require(a.size==1);"translate(0 "+a[0]+")"}
+                "scaleY"->{require(a.size==1);"scale(1 "+a[0]+")"}
                 "translate","scale"->{require(a.size in 1..2);m.groupValues[1]+"("+a.joinToString(" ")+")"}
                 "rotate"->{require(a.size==1);"rotate("+a[0]+")"}
                 else->error("unsupported master transform")
@@ -126,10 +148,33 @@ internal object NativeRaster {
         }
         return "translate("+xy[0]+" "+xy[1]+") "+body+" translate("+(-xy[0])+" "+(-xy[1])+")"
     }
-    fun prepare(source:String,part:String,width:Int,height:Int,filters:Boolean=true):String =
-        serializeSvg(prepareDocument(source,part,width,height,filters))
+    /** Exact fill-box center for the authored eye groups: circles and
+     * ellipses, including nested color groups. Reject unsupported geometry
+     * rather than silently using a guessed pivot. CSS transform replaces
+     * the group's presentation transform, just as in the original SVG. */
+    private fun eyeOrigin(eye:Element):String{
+        require(eye.getAttribute("id")=="eyes"&&eye.localName=="g")
+        var left=Double.POSITIVE_INFINITY;var top=Double.POSITIVE_INFINITY
+        var right=Double.NEGATIVE_INFINITY;var bottom=Double.NEGATIVE_INFINITY
+        fun number(e:Element,k:String)=e.getAttribute(k).toDouble().also{require(it.isFinite())}
+        for(e in elements(eye).drop(1)){
+            require(!e.hasAttribute("transform"))
+            if(e.localName=="g")continue
+            require(e.localName in setOf("circle","ellipse"))
+            val x=number(e,"cx");val y=number(e,"cy")
+            val rx=number(e,if(e.localName=="circle")"r" else "rx")
+            val ry=number(e,if(e.localName=="circle")"r" else "ry")
+            require(rx>0&&ry>0)
+            left=minOf(left,x-rx);right=maxOf(right,x+rx)
+            top=minOf(top,y-ry);bottom=maxOf(bottom,y+ry)
+        }
+        require(left.isFinite()&&top.isFinite()&&right>left&&bottom>top)
+        return "${(left+right)/2} ${(top+bottom)/2}"
+    }
+    fun prepare(source:String,part:String,width:Int,height:Int,filters:Boolean=true,motionMillis:Int?=null):String =
+        serializeSvg(prepareDocument(source,part,width,height,filters,motionMillis=motionMillis))
 
-    private fun prepareDocument(source:String,part:String,width:Int,height:Int,filters:Boolean,measure:PrepareMeasure=PrepareMeasure()):Document {
+    private fun prepareDocument(source:String,part:String,width:Int,height:Int,filters:Boolean,measure:PrepareMeasure=PrepareMeasure(),motionMillis:Int?=null):Document {
         val validationStart=SystemClock.elapsedRealtimeNanos()
         require(source.length<=512000&&width in 1..2048&&height in 1..2048)
         require(!Regex("<!DOCTYPE|<!ENTITY|@import",RegexOption.IGNORE_CASE).containsMatchIn(source))
@@ -148,7 +193,7 @@ internal object NativeRaster {
         val svg=doc.documentElement
         require(svg.localName=="svg"&&svg.namespaceURI=="http://www.w3.org/2000/svg")
         for(e in elements(svg)){
-            require(e.localName !in setOf("script","foreignObject","image","animate","animateTransform","animateMotion","set"))
+            require(e.localName !in forbiddenElements)
             for(i in 0 until e.attributes.length){
                 val a=e.attributes.item(i);require(!a.nodeName.startsWith("on",true))
                 if(a.localName in setOf("href","src"))require(a.nodeValue.startsWith("#"))
@@ -164,13 +209,17 @@ internal object NativeRaster {
         val ruleStart=SystemClock.elapsedRealtimeNanos()
         val all=elements(svg)
         val sheet=all.filter{it.localName=="style"}
-        val css=rules(sheet.joinToString("\n"){it.textContent})
+        // Cascade order is independent of the matched element. Sort once,
+        // then preserve the exact same ordered subset and DOM traversal.
+        val masterCss=sheet.joinToString("\n"){it.textContent}
+        val css=rules(masterCss).sortedWith(cascadeOrder)
+        val tracks=motionMillis?.let{RestHomeMasterMotion.Tracks(masterCss)}
         measure.selectors=css.size.toLong()
         measure.selectorParts=css.sumOf{it.selector.partCount}.toLong()
         sheet.forEach{it.parentNode.removeChild(it)}
         val scene=all.firstOrNull{it.getAttribute("id")=="scene"}
         val palette=declarations(scene?.getAttribute("style").orEmpty()).filterKeys{it.startsWith("--")}
-        fun resolve(v:String)=Regex("var\\((--[A-Za-z0-9_-]+)(?:,\\s*([^)]*))?\\)").replace(v){m->
+        fun resolve(v:String)=colorSlot.replace(v){m->
             palette[m.groupValues[1]]?:m.groupValues[2].takeIf{it.isNotBlank()}?:error("unresolved master color slot")
         }
         measure.rules=SystemClock.elapsedRealtimeNanos()-ruleStart
@@ -178,26 +227,32 @@ internal object NativeRaster {
             measure.elements++
             val static=linkedMapOf<String,String>()
             val matchStart=SystemClock.elapsedRealtimeNanos()
-            for(r in css.filter{it.selector.matches(e)}.sortedWith(compareBy<Rule>{it.weight}.thenBy{it.order}))static.putAll(r.props)
+            for(r in css)if(r.selector.matches(e))static.putAll(r.props)
             measure.match+=SystemClock.elapsedRealtimeNanos()-matchStart
             measure.matchChecks+=css.size.toLong()
             val applyStart=SystemClock.elapsedRealtimeNanos()
             static.putAll(declarations(e.getAttribute("style")).filterKeys{!it.startsWith("--")})
             for(i in 0 until e.attributes.length){val a=e.attributes.item(i);if("var(" in a.nodeValue)a.nodeValue=resolve(a.nodeValue)}
-            val motion=static["transform"]?.removeSuffix("!important")?.trim()
+            val baseTransform=static["transform"]?.removeSuffix("!important")?.trim()
+            val sampled=if(tracks!=null&&motionMillis!=null&&static["display"]!="none"&&e.getAttribute("display")!="none")
+                tracks.sample(static["animation"],static["animation-delay"],baseTransform?:e.getAttribute("transform").takeIf{it.isNotBlank()},static["opacity"]?:e.getAttribute("opacity").takeIf{it.isNotBlank()},motionMillis) else null
+            val motion=sampled?.transform?:baseTransform
             if(motion!=null){
-                require(static["transform-box"]!="fill-box"){"active fill-box transform not supported"}
-                e.setAttribute("transform",transform(motion,static["transform-origin"].orEmpty()))
+                val origin=if(static["transform-box"]=="fill-box"){
+                    require(static["transform-origin"]=="center");eyeOrigin(e)
+                }else static["transform-origin"].orEmpty()
+                e.setAttribute("transform",transform(motion,origin))
             }
             for((k,value) in static){
                 val v=resolve(value.removeSuffix("!important").trim())
                 when {
                     k=="transform"||k=="transform-origin"||k=="transform-box"||k.startsWith("animation")||k.startsWith("transition")->Unit
                     k=="filter"->{if(filters)e.setAttribute(k,v)else e.removeAttribute(k)}
-                    k in setOf("display","fill","stroke","opacity","color","stroke-width","stroke-linecap","stroke-linejoin")->e.setAttribute(k,v)
+                    k in staticProperties->e.setAttribute(k,v)
                     else->error("unsupported master static property: "+k)
                 }
             }
+            sampled?.opacity?.let{e.setAttribute("opacity",it.toString())}
             if(!filters)e.removeAttribute("filter")
             e.removeAttribute("style")
             measure.apply+=SystemClock.elapsedRealtimeNanos()-applyStart
@@ -232,7 +287,7 @@ internal object NativeRaster {
         }
         fun emit(e:Element){
             require(e.namespaceURI==namespace&&e.prefix.isNullOrEmpty()){"SVG_ELEMENT_NAMESPACE"}
-            require(Regex("[A-Za-z_][A-Za-z0-9_.-]*").matches(e.nodeName))
+            require(svgName.matches(e.nodeName))
             out.append('<').append(e.nodeName)
             // Declare SVG exactly once at the root. Any nested redundant SVG
             // declarations are semantically identical; xlink and xml prefixes
@@ -247,7 +302,7 @@ internal object NativeRaster {
                     (a.namespaceURI.isNullOrEmpty()&&!name.contains(':')||
                      a.namespaceURI==xlink&&name.startsWith("xlink:")||
                      a.namespaceURI==xml&&name.startsWith("xml:"))){"SVG_ATTRIBUTE_NAMESPACE"}
-                require(Regex("[A-Za-z_][A-Za-z0-9_.:-]*").matches(name))
+                require(attributeName.matches(name))
                 out.append(' ').append(name).append("=\"");escape(a.nodeValue,true);out.append('"')
             }
             out.append('>')

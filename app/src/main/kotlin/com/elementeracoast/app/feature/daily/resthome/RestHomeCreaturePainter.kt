@@ -15,6 +15,8 @@ import kotlin.math.floor
 /** Static pose counterpart of the approved workshop creature painter.
  * Original assets are never rewritten on disk. Brand badge paths are excluded
  * from the public Native candidate pending distribution permission. */
+internal class RestHomeBadgeUnavailable:IllegalArgumentException("REST_HOME_BADGE_UNAVAILABLE")
+
 internal object RestHomeCreaturePainter {
     private const val NS="http://www.w3.org/2000/svg"
     private fun parse(raw:String):Document {
@@ -43,9 +45,32 @@ internal object RestHomeCreaturePainter {
     private fun shade(value:String,target:String)="#"+listOf(1,3,5).joinToString(""){i->
         (value.substring(i,i+2).toInt(16)+target.substring(i,i+2).toInt(16)-"#555269".substring(i,i+2).toInt(16)).coerceIn(0,255).toString(16).padStart(2,'0')
     }
-    fun paint(raw:String,body:JsonObject,def:JsonObject,accessories:JsonObject,a:RestHomeContract.Appearance,action:String):String{
+    /** Use the sitting keyframe actually declared by the immutable master.
+     * NativeRaster retains the original transform-origin when resolving this
+     * inline transform; no animation CSS or source asset is changed. */
+    private fun freezeSittingPose(svg:Element,pet:Element){
+        val css=elements(svg).filter{it.localName=="style"}.joinToString("\n"){it.textContent}
+        val rules=Regex("""\.sit\s+#pet\s*\{([^{}]*)\}""").findAll(css).toList()
+        require(rules.size==1&&pet.getAttribute("id")=="pet"){"missing master sit rule"}
+        val declaration=rules.single().groupValues[1]
+        if(Regex("""(?:^|;)\s*transform\s*:""").containsMatchIn(declaration))return
+        val name=requireNotNull(Regex("""(?:^|;)\s*animation\s*:\s*(sit|seated)\b""").find(declaration)){"missing master sit animation"}.groupValues[1]
+        val frames=Regex("""@keyframes\s+(sit|seated)\s*\{((?:[^{}]|\{[^{}]*\})*)\}""").findAll(css).filter{it.groupValues[1]==name}.toList()
+        require(frames.size==1){"missing master sit keyframes"}
+        val values=Regex("""([^{}]+)\{([^{}]*)\}""").findAll(frames.single().groupValues[2]).mapNotNull{frame->
+            Regex("""(?:^|;)\s*transform\s*:\s*([^;]+)""").find(frame.groupValues[2])?.let{
+                frame.groupValues[1].split(',').map(String::trim) to it.groupValues[1].trim()
+            }
+        }.toList()
+        val pose=values.firstOrNull{"0%" in it.first||"from" in it.first}
+            ?:values.singleOrNull()?.takeIf{it.first==listOf("50%")}
+        val transform=requireNotNull(pose){"missing representative master sit keyframe"}.second
+        require(Regex("""scale\(\s*[0-9.]+\s*,\s*[0-9.]+\s*\)""").matches(transform)){"unsupported master sit keyframe"}
+        pet.setAttribute("style",pet.getAttribute("style").trimEnd(';')+";transform:"+transform)
+    }
+    fun paint(raw:String,body:JsonObject,def:JsonObject,accessories:JsonObject,a:RestHomeContract.Appearance,action:String,prop:JsonObject?=null,mount:JsonObject?=null,propSource:String?=null,motionMillis:Int?=null,privateBadge:PrivateBadge?=null):String{
         require(body.str("id")==a.bodyId&&action in setOf("idle","cling","cheer","sad","sit","sleep"))
-        require(a.badge=="none"){"当前候选未包含尚未核准的徽章素材；请保留原形象，待授权后再显示。"}
+        if(a.badge!="none"&&privateBadge==null)throw RestHomeBadgeUnavailable()
         val doc=parse(raw);val svg=doc.documentElement;require(svg.localName=="svg"&&svg.namespaceURI==NS)
         val all=elements(svg)
         fun byId(id:String)=all.firstOrNull{it.getAttribute("id")==id}
@@ -73,7 +98,11 @@ internal object RestHomeCreaturePainter {
             if(!a.horn)byId("face")?.let{f->(0 until f.childNodes.length).mapNotNull{f.childNodes.item(it) as? Element}.firstOrNull()?.setAttribute("display","none")}
             byId("giftAnchor")?.setAttribute("display",if(action=="sleep")"none" else "inline")
             if(action!="sleep"){
-                val (x,y)=when(action){"cheer"->0.0 to -6.0;"sad"->4.0 to 17.0;"sit"->2.0 to 10.0;else->0.0 to 0.0}
+                val (baseX,baseY)=when(action){"cheer"->0.0 to -6.0;"sad"->4.0 to 17.0;"sit"->2.0 to 10.0;else->0.0 to 0.0}
+                // Same approved workshop tail phase/amplitudes as Web creature-paint.
+                val (ax,ay,speed)=when(action){"idle"->Triple(2.0,3.0,1.0);"cling"->Triple(5.0,7.0,2.0);"cheer"->Triple(4.0,5.0,5.0);"sad"->Triple(0.0,2.0,1.0);else->Triple(0.0,0.0,1.0)}
+                val wave=motionMillis?.let{kotlin.math.sin(it/1000.0*.055*60*speed)}?:0.0
+                val x=baseX+ax*wave;val y=baseY+ay*wave
                 byId("bodyShape")?.setAttribute("d","M160 43C106.75 43 89 78 89 113C89 139 103 151 123 154C114 171 115 194 136 210C161 229 207 220 230 196C${245+x} 181 ${251+x} ${161+y} ${244+x} ${157+y}Q${240+x} ${154+y} ${235+x*.65} ${165+y*.7}C${223+x*.45} ${190+y*.18} 188 188 197 154C217 151 231 139 231 113C231 78 213.25 43 160 43Z")
                 byId("bellyShape")?.setAttribute("d","M126 146Q160 153 188 146C178 177 186 198 213 197C${231+.3*x} ${196+.18*y} ${243.656+.48*x} ${181.576+.65*y} ${246.416+.6768*x} ${168.136+.896*y}C${244.76+.64*x} ${176.2+.64*y} ${239+.4*x} 187 230 196C207 220 161 229 136 210C115 194 114 171 123 154Z")
                 byId("giftAnchor")?.setAttribute("transform","translate(${244+x} ${157+y})")
@@ -115,7 +144,53 @@ internal object RestHomeCreaturePainter {
                 val clipped=group(doc,parent,before,mapOf("clip-path" to "url(#bodyClip)"));markup(doc,group(doc,clipped,null,attrs),neckMarkup)
             }else markup(doc,group(doc,parent,before,attrs),neckMarkup)
         }
-        // All motion is frozen by NativeRaster; this is the authored pose at phase zero.
+        if(privateBadge!=null){
+            // Keep the original mount hierarchy, and use a generated empty
+            // group. The typed PNG is attached only after SVG validation.
+            val sleep=action=="sleep"
+            var parent=pet;var before:Element?=null
+            var anchor=cfg.getValue("badge").jsonArray.map{it.jsonPrimitive.double}
+            if(a.badgePlace=="head"){
+                parent=head;before=byId("hat")
+                anchor=when{
+                    kind=="penguin"->cfg.getValue("headBadge").jsonArray.map{it.jsonPrimitive.double}
+                    a.bodyId=="stoatA"->listOf(178.0,102.0,1.6)
+                    kind=="snake"->listOf(160.0,67.0,.62)
+                    kind=="bird"->listOf(160.0,65.0,.62)
+                    kind=="stoat"->listOf(160.0,87.0,.58)
+                    else->listOf(160.0,89.0,.65)
+                }
+            }else if(kind=="bird"){
+                parent=requireNotNull(byId(if(sleep)"sleepBody" else "standingBody"))
+                before=if(sleep)null else byId("wingL")
+                if(sleep)anchor=cfg.getValue("sleepB").jsonArray.map{it.jsonPrimitive.double}
+            }else if(kind=="snake"){
+                parent=if(sleep)head else pet;before=if(sleep)byId("eyes") else head
+                if(sleep)anchor=cfg.getValue("sleepB").jsonArray.map{it.jsonPrimitive.double}
+            }else before=byId("hands")
+            val (x,y,scale)=anchor
+            group(doc,parent,before,mapOf("data-private-png-mount" to "1","transform" to ("translate("+x+" "+(y+privateBadge.y)+") scale("+(scale*privateBadge.size/100)+")")))
+        }
+        if(prop!=null&&mount!=null&&action!="sleep"){
+            val grip=prop.getValue("grip").jsonArray.map{it.jsonPrimitive.double}
+            val parent:Element
+            val xy:List<Double>
+            if(mount.str("kind")=="tail"){parent=requireNotNull(byId("giftAnchor"));xy=listOf(0.0,0.0)}
+            else if(action=="cheer"){parent=requireNotNull(byId("pawR"));xy=mount.getValue("raised").jsonArray.map{it.jsonPrimitive.double}}
+            else{parent=requireNotNull(byId("hands"));xy=mount.getValue("normal").jsonArray.map{it.jsonPrimitive.double}}
+            val sourceDoc=parse(requireNotNull(propSource));val root=sourceDoc.documentElement
+            require(root.localName=="svg"&&root.namespaceURI==NS)
+            require(elements(root).all{it.localName in setOf("svg","g","path","rect","circle","ellipse","line","polygon","polyline")})
+            for(el in elements(root))for(i in 0 until el.attributes.length){
+                val attr=el.attributes.item(i)
+                require(!attr.nodeName.startsWith("on",true)&&attr.localName !in setOf("href","src"))
+            }
+            val g=group(doc,parent,null,mapOf("data-audit-mount" to "prop","transform" to "translate(${xy[0]} ${xy[1]}) scale(${mount.num("scale")}) translate(${-grip[0]} ${-grip[1]})"))
+            for(child in (0 until root.childNodes.length).mapNotNull{root.childNodes.item(it) as? Element})g.appendChild(doc.importNode(child,true))
+        }
+        if(action=="sit"&&motionMillis==null)freezeSittingPose(svg,requireNotNull(byId("pet")))
+        // All other motion is frozen by NativeRaster; the sitting silhouette
+        // retains the representative authored keyframe.
         return StringWriter().also{TransformerFactory.newInstance().newTransformer().transform(DOMSource(doc),StreamResult(it))}.toString()
     }
 }

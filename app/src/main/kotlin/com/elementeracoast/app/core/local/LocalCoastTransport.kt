@@ -260,7 +260,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
                     val originals=LocalAttachmentStore(s)
                     if(originals.needsHistoryLink(cid,next))s.atomic{staged->LocalAttachmentStore(staged).linkHistory(cid,next);RemoteCacheStore(staged).putHistory(cid,next)}
                     else{originals.linkHistory(cid,next);c.putHistory(cid,next)}
-                    requireNotNull(c.history(cid))
+                    requireNotNull(c.history(cid)).also{saved->runCatching{LocalRestJournal(s).observe(cid,saved)}}
                 }
                 return ok(r,"source" to JsonPrimitive("local"),"history" to element(RemoteHistory.serializer(),LocalHistoryRevision.receipt(h)))
             }
@@ -295,7 +295,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
         if(parts.size==5&&parts.take(3)==listOf("api","voice","clips")&&parts.last()=="audio"&&method=="GET")return binary(side.audio(parts[3])?:return missing(r),"audio/mpeg")
         if(path=="/api/coast-vault/media"&&method=="GET")return response(r,200,JsonObject(side.media(r.url.queryParameter("kind")?:"all",r.url.queryParameter("q").orEmpty(),r.url.queryParameter("cursor")?.toIntOrNull()?:0)+("ok" to JsonPrimitive(true))))
         if(path=="/api/coast-vault/treasures"){
-            if(method=="GET")return response(r,200,JsonObject(side.treasureRows(r.url.queryParameter("kind")?:"all",r.url.queryParameter("q").orEmpty(),r.url.queryParameter("conversation_id").orEmpty(),r.url.queryParameter("turn_id").orEmpty(),r.url.queryParameter("cursor")?.toIntOrNull()?:0)+("ok" to JsonPrimitive(true))))
+            if(method=="GET")return response(r,200,JsonObject(side.treasureRows(r.url.queryParameter("kind")?:"all",r.url.queryParameter("q").orEmpty(),r.url.queryParameter("conversation_id").orEmpty(),r.url.queryParameter("turn_id").orEmpty(),r.url.queryParameter("cursor")?.toIntOrNull()?:0,r.url.queryParameter("treasure_id").orEmpty())+("ok" to JsonPrimitive(true))))
             if(method=="POST")return ok(r,"treasure" to store.atomic{LocalSideRecords(it).saveTreasure(body(r))})
         }
         if(parts.size==4&&parts.take(3)==listOf("api","coast-vault","treasures")){

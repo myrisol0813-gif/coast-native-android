@@ -1,0 +1,468 @@
+name: Native rest-home candidate checks
+
+on:
+  push:
+    branches: [validation/rest-home-online-read]
+
+permissions:
+  contents: read
+
+jobs:
+  journal:
+    # R60/R62/R63 targeted device navigation, layout, measurement and master
+    # metadata reuse. The earlier journal/archive suite is unchanged. Other pushes run it.
+    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' && github.event.before != 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' && github.event.before != '3221986a6ed2d941005017c7cd3fe4e56592d4f3' && github.event.before != '5786b4be4eaef2a639780b6d205eea084672e3cb' && github.event.before != '29a99649d7213cf4936afbcaca55b19354bfdaa4' && github.event.before != 'd9e0ff902d56864d3d0104af9479d261832ea971' && github.event.before != '19b642617ffd52533fe86e6d8e67a55e352b245c' && github.event.before != 'a285ab49e68d213986609100e776b54989c675aa' && github.event.before != '7c05eafb58102c07fbe0fb0e102ff6b8d4da3c01' && github.event.before != 'e0dddb5b930e5933af21be21cbc53708a2e2e64e' && github.event.before != '8f143478986989f936dd47fc54d64ae5bf14b1f5' && github.event.before != 'bd7fad8b5df61559511bee5e6821cf84151085db' && github.event.before != '4c42ed9652c672568b894f0dfca5d26060603885' && github.event.before != '107ba1bff5a83173f52ba0bc93209a32847ae8bc' && github.event.before != '28b540e6f2cec7ffef1930d36ea88ba2daa90092' && github.event.before != 'c4dee5a25c4c57ca097cb9dadfaaa7e9aa9aad7d' && github.event.before != '3bf2380395af3280292f5a6fe0497c450c9fe9fa' && github.event.before != '62801df004bf8e4da83be138817a9fbb4e6d1b27' && github.event.before != '288f6b2ed5e3ee2a8ae38ca5157cd38a3282fbda' && github.event.before != '5fe4752e1c459e535cc72a53ecc39889df17801a' && github.event.before != 'f5b9d7c16f8b37c4fd9c4b5ae9e5042bf66a32eb' && github.event.before != '91e0a96e3551e3533940f7b500404bf0aa8bc8f6' && github.event.before != '9b8f0e8aadd3e58b312c7fc0a324d24eeeeac1a1' && github.event.before != 'a81e42e754dd443236b7013dd68b17fab8e67da9' && github.event.before != '2b1aef9c2fa89ae4eead54fed32d17e2917d1123' && github.event.before != 'f364e3d112700392f987a6fdbd01a2984b45f5c9' && github.event.before != '1101845259fb846cfd1099009f6ee046e91fec09' && github.event.before != '37c43a32a5b01c6789f788c3adc197641d185b61' && github.event.before != 'b0308fc721d98179f263f2d69a0d810ae9548f31' && github.event.before != 'c1bed7e54e3f4d9bc83d9b59689ca9b0ecf13039' && github.event.before != 'e563a1e767d6c19c682f362f38ea65853204927f' && github.event.before != '123251b04ee7efa51ec7a57a65e942ded45f9914' && github.event.before != '7815e9118ecd6c342633683293ea5ff95dcd8c98' && github.event.before != '76dcf3eb32ed303a01cdde61b5c4c6c2cff15570' && github.event.before != '2faaef5ce250353a1214a298154402d08649dd27' && github.event.before != '54574dc2c0af01ee9d9f41ff275d37c1b6f4cd8f'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+          add-job-summary: never
+          dependency-graph: disabled
+      - name: Prepare existing renderer toolchain
+        run: bash scripts/ci/prepare-renderer-ndk.sh
+      - name: Native room layout archive and source contracts
+        if: github.event.before == 'cee4e958b658cc7bde461daa50c76e471504e039'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export COAST_R68_ROOM_ZIP_OUT="$RUNNER_TEMP/r68-native-room.zip"
+          trap 'rm -f "$RUNNER_TEMP/r68-room.log" "$COAST_R68_ROOM_ZIP_OUT"' EXIT
+          if ! gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain --stacktrace \
+            --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest.furnitureArchivePreservesInstancesAndRejectsDifferentTarget' \
+            --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest.furnitureSourceExactIdUsesRealLocalTransportAndReturnsToOriginalRoom' \
+            --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest.modelAnchorUsesAuthorizedRealInstanceAndFrozenArchive' \
+            >"$RUNNER_TEMP/r68-room.log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$RUNNER_TEMP/r68-room.log"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET, os, zipfile, hashlib, gzip, base64
+          p=next(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*LocalRestJournalTest.xml"))
+          x=ET.parse(p).getroot()
+          assert int(x.attrib["tests"])==3 and not any(int(x.attrib.get(k,"0")) for k in ("failures","errors","skipped"))
+          print("R68_NATIVE_ROOM_ARCHIVE_HTML_SOURCE_OK 3 tests")
+          raw=pathlib.Path(os.environ["COAST_R68_ROOM_ZIP_OUT"]).read_bytes()
+          with zipfile.ZipFile(os.environ["COAST_R68_ROOM_ZIP_OUT"]) as z:
+              assert z.testzip() is None
+          encoded=base64.b64encode(gzip.compress(raw,compresslevel=9,mtime=0)).decode()
+          chunks=[encoded[i:i+1000] for i in range(0,len(encoded),1000)]
+          print("R68_NATIVE_ROOM_ZIP_META",len(raw),hashlib.sha256(raw).hexdigest(),len(chunks))
+          for i,chunk in enumerate(chunks):print("R68_NATIVE_ROOM_ZIP_CHUNK",i,chunk)
+          PY
+      - name: Actual Web room ZIP restored and rendered on Native
+        if: github.event.before == '29a1cb2236b513b10ebdb46b11af41e382d0dd05'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain --stacktrace \
+            --tests 'com.elementeracoast.app.core.local.RestRoomCrossArchiveTest' >"$RUNNER_TEMP/r69-room.log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$RUNNER_TEMP/r69-room.log"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          p=next(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*RestRoomCrossArchiveTest.xml"))
+          x=ET.parse(p).getroot()
+          assert int(x.attrib["tests"])==1 and not any(int(x.attrib.get(k,"0")) for k in ("failures","errors","skipped"))
+          print("R69_WEB_TO_NATIVE_ROOM_ZIP_HTML_OK actual Web original ZIP and CRC, named and unnamed layout, conflict and HTML")
+          PY
+      - name: Native journal and existing excerpt permission paths
+        if: github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039' && github.event.before != '29a1cb2236b513b10ebdb46b11af41e382d0dd05'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export COAST_R48_NATIVE_ZIP_OUT="$RUNNER_TEMP/r48-native-synthetic.zip"
+          trap 'rm -f "$RUNNER_TEMP/rest-journal.log" "$COAST_R48_NATIVE_ZIP_OUT"' EXIT
+          if ! gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain --stacktrace \
+            --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest' \
+            --tests 'com.elementeracoast.app.core.local.LocalToolSessionTest' \
+            --tests 'com.elementeracoast.app.core.local.ExcerptModesTest' \
+            --tests 'com.elementeracoast.app.feature.daily.resthome.DesktopPetModeTest' \
+            --tests 'com.elementeracoast.app.core.local.RestJournalCrossArchiveTest' \
+            --tests 'com.elementeracoast.app.feature.daily.resthome.RestHomeOnlineReadTest' \
+            >"$RUNNER_TEMP/rest-journal.log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$RUNNER_TEMP/rest-journal.log"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          wanted={"LocalRestJournalTest","LocalToolSessionTest","ExcerptModesTest","DesktopPetModeTest","RestHomeOnlineReadTest","RestJournalCrossArchiveTest"}
+          seen={}
+          for p in pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
+              x=ET.parse(p).getroot()
+              name=x.attrib["name"].rsplit(".",1)[-1]
+              if name in wanted:
+                  seen[name]=int(x.attrib["tests"])
+                  assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
+          assert seen=={"ExcerptModesTest":3,"LocalToolSessionTest":9,"LocalRestJournalTest":10,"DesktopPetModeTest":4,"RestHomeOnlineReadTest":7,"RestJournalCrossArchiveTest":5}, seen
+          print("REST_JOURNAL_NATIVE_OK",sum(seen.values()),"tests", "journal=10 desktop=4 online=7 cross=5")
+          cross=ET.parse(next(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*RestJournalCrossArchiveTest.xml"))).getroot()
+          case=[c for c in cross.findall("testcase") if c.attrib["name"]=="actualWebBrowserSavedDualAnimalZipRestoresWithoutReplay"]
+          assert len(case)==1 and not list(case[0])
+          print("R57_WEB_TO_NATIVE_DUAL_ARCHIVE_OK actual Web ZIP, 2 distinct bound appearances, preview, conflict, exact original source and frozen action")
+          clean=[c for c in cross.findall("testcase") if c.attrib["name"]=="actualWebBrowserSavedUnbrandedDualAnimalZipRestoresWithoutReplay"]
+          assert len(clean)==1 and not list(clean[0])
+          print("R59_WEB_TO_NATIVE_UNBRANDED_ARCHIVE_OK separate actual Web ZIP and no brand, exact dual binding, original source and frozen action")
+          import subprocess
+          classes=list(pathlib.Path("app/build").rglob("LocalRestJournalTest.class"))
+          assert classes
+          signature=subprocess.run(["javap",str(classes[0])],check=True,capture_output=True,text=True).stdout
+          assert "public final void largeJournalZipGroupRestoresWholeAndRejectsMissingShard();" in signature
+          print("JVM_TEST_SIGNATURE public final void largeJournalZipGroupRestoresWholeAndRejectsMissingShard();")
+          PY
+          python3 - <<'PY'
+          import pathlib, os, hashlib, gzip, base64, io, zipfile, json
+          raw=pathlib.Path(os.environ["COAST_R48_NATIVE_ZIP_OUT"]).read_bytes()
+          assert raw[:4].hex()=="504b0304", "Native output is not ZIP"
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              assert z.testzip() is None, "ZIP CRC failure"
+              m=json.loads(z.read("manifest.json"))
+              assert m["workspace"]=="local" and m["application_id"]=="com.elementeracoast.app"
+              hashes={r["record_object"] for r in m["records"] if r["module"]=="rest_journal"}
+              group_bytes=sum(o["size"] for o in m["objects"] if o["object_sha256"] in hashes)
+              assert len(hashes)>1 and group_bytes>1800000, "journal group not large"
+              assert any(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist()), "expected Native writer compression"
+              print("R49_NATIVE_ZIP_SIZE",len(raw),"journal_uncompressed",group_bytes,"objects",len(hashes))
+              appearance=[r for r in m["records"] if r["module"]=="appearance" and r["id"]=="rest-home-owner"]
+              assert len(appearance)==1, "real wardrobe record missing"
+              print("R52_NATIVE_APPEARANCE_RECORD_OK",appearance[0]["record_object"])
+          encoded=base64.b64encode(gzip.compress(raw,compresslevel=9,mtime=0)).decode()
+          chunks=[encoded[i:i+1000] for i in range(0,len(encoded),1000)]
+          print("R48_EXPORT_META native-large",len(raw),hashlib.sha256(raw).hexdigest(),len(chunks))
+          for i,chunk in enumerate(chunks):print("R48_EXPORT_CHUNK native-large",i,chunk)
+          print("R48_NATIVE_REAL_EXPORT_OK")
+          PY
+  wardrobe:
+    if: github.event.before != 'e563a1e767d6c19c682f362f38ea65853204927f'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+          add-job-summary: never
+          dependency-graph: disabled
+      - name: Prepare existing renderer toolchain
+        run: bash scripts/ci/prepare-renderer-ndk.sh
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Compile ordinary Kotlin and androidTest before packaging (runner only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gradle :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin --no-daemon --no-build-cache --no-scan --console=plain --stacktrace >"$RUNNER_TEMP/wardrobe-compile.log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$RUNNER_TEMP/wardrobe-compile.log"
+            echo WARDROBE_KOTLIN_COMPILE_FAILED
+            exit 1
+          fi
+          echo WARDROBE_MAIN_AND_ANDROIDTEST_KOTLIN_OK
+      - name: Verify canonical master metadata reuse and rejection
+        if: github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' && github.event.before != '3221986a6ed2d941005017c7cd3fe4e56592d4f3' && github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039' && github.event.before != '29a1cb2236b513b10ebdb46b11af41e382d0dd05' && github.event.before != '5786b4be4eaef2a639780b6d205eea084672e3cb' && github.event.before != '29a99649d7213cf4936afbcaca55b19354bfdaa4' && github.event.before != 'd9e0ff902d56864d3d0104af9479d261832ea971' && github.event.before != '19b642617ffd52533fe86e6d8e67a55e352b245c' && github.event.before != 'a285ab49e68d213986609100e776b54989c675aa' && github.event.before != '7c05eafb58102c07fbe0fb0e102ff6b8d4da3c01' && github.event.before != 'e0dddb5b930e5933af21be21cbc53708a2e2e64e' && github.event.before != '8f143478986989f936dd47fc54d64ae5bf14b1f5' && github.event.before != 'bd7fad8b5df61559511bee5e6821cf84151085db' && github.event.before != '4c42ed9652c672568b894f0dfca5d26060603885' && github.event.before != '288f6b2ed5e3ee2a8ae38ca5157cd38a3282fbda' && github.event.before != '5fe4752e1c459e535cc72a53ecc39889df17801a' && github.event.before != '123251b04ee7efa51ec7a57a65e942ded45f9914' && github.event.before != '7815e9118ecd6c342633683293ea5ff95dcd8c98' && github.event.before != '76dcf3eb32ed303a01cdde61b5c4c6c2cff15570' && github.event.before != '2faaef5ce250353a1214a298154402d08649dd27' && github.event.before != '54574dc2c0af01ee9d9f41ff275d37c1b6f4cd8f'
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/rest-home-master.log"
+          trap 'rm -f "$log"' EXIT
+          if ! gradle :app:testDebugUnitTest --tests 'com.elementeracoast.app.core.model.RestHomeMasterSceneTest' --no-daemon --no-build-cache --no-scan --console=plain --stacktrace >"$log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$log"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          files=list(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*RestHomeMasterSceneTest.xml"))
+          assert len(files)==1
+          x=ET.parse(files[0]).getroot()
+          assert int(x.attrib["tests"])==3
+          assert not int(x.attrib["failures"]) and not int(x.attrib["errors"]) and not int(x.attrib.get("skipped","0"))
+          assert {t.attrib["name"] for t in x.findall("testcase")}=={"verifiedMasterMetadata","invalidOrMissingCatalogDocumentCannotBecomeReusable","savedBindingsUseIndependentCanonicalSlotsAndOcclusion"}
+          print("R63_MASTER_METADATA_REUSE_OK 3 tests")
+          PY
+      - name: Exact held flower recipient and settlement JVM contract
+        if: github.event.before == 'bd7fad8b5df61559511bee5e6821cf84151085db'
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/r77-flower.log"
+          trap 'rm -f "$log"' EXIT
+          if ! gradle :app:testDebugUnitTest --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest.heldFlowerUsesExistingRecipientLedger' --no-daemon --no-build-cache --no-scan --console=plain --stacktrace >"$log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$log"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          p=next(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*LocalRestJournalTest.xml"))
+          x=ET.parse(p).getroot()
+          assert int(x.attrib["tests"])==1 and not any(int(x.attrib.get(k,"0")) for k in ("failures","errors","skipped"))
+          assert [t.attrib["name"] for t in x.findall("testcase")]==["heldFlowerUsesExistingRecipientLedger"]
+          print("R77_NATIVE_HELD_FLOWER_LEDGER_OK")
+          PY
+      - name: Exact behavior ledger and frozen ZIP contract
+        if: github.event.before == '107ba1bff5a83173f52ba0bc93209a32847ae8bc' || github.event.before == '28b540e6f2cec7ffef1930d36ea88ba2daa90092' || github.event.before == 'c4dee5a25c4c57ca097cb9dadfaaa7e9aa9aad7d' || github.event.before == '3bf2380395af3280292f5a6fe0497c450c9fe9fa' || github.event.before == '62801df004bf8e4da83be138817a9fbb4e6d1b27'
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/r78-behavior.log"
+          trap 'rm -f "$log" "$RUNNER_TEMP/r78-behavior.zip"' EXIT
+          export COAST_R78_NATIVE_BEHAVIOR_ZIP_OUT="$RUNNER_TEMP/r78-behavior.zip"
+          if ! gradle :app:testDebugUnitTest --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest.modelBehaviorUsesCompletedBranchAndFrozenZip' --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest.behaviorProviderWireUsesCanonicalCompletedTurn' --tests 'com.elementeracoast.app.core.local.RestJournalCrossArchiveTest.actualWebBehaviorZipFreezesOriginalAuthority' --no-daemon --no-build-cache --no-scan --console=plain --stacktrace >"$log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$log"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET, os, hashlib, gzip, base64
+          p=next(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*LocalRestJournalTest.xml"))
+          x=ET.parse(p).getroot()
+          assert int(x.attrib["tests"])==2 and not any(int(x.attrib.get(k,"0")) for k in ("failures","errors","skipped"))
+          assert {t.attrib["name"] for t in x.findall("testcase")}=={"modelBehaviorUsesCompletedBranchAndFrozenZip","behaviorProviderWireUsesCanonicalCompletedTurn"}
+          print("R79_NATIVE_PROVIDER_BEHAVIOR_WIRE_OK")
+          b=pathlib.Path(os.environ["COAST_R78_NATIVE_BEHAVIOR_ZIP_OUT"]).read_bytes()
+          c=ET.parse(next(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*RestJournalCrossArchiveTest.xml"))).getroot()
+          assert int(c.attrib["tests"])==1 and not any(int(c.attrib.get(k,"0")) for k in ("failures","errors","skipped"))
+          assert [t.attrib["name"] for t in c.findall("testcase")]==["actualWebBehaviorZipFreezesOriginalAuthority"]
+          print("R78_WEB_TO_NATIVE_BEHAVIOR_ZIP_OK")
+          print("R78_NATIVE_BEHAVIOR_LEDGER_ZIP_OK",len(b),hashlib.sha256(b).hexdigest())
+          print("R78_NATIVE_BEHAVIOR_ZIP_GZIP_B64",base64.b64encode(gzip.compress(b,mtime=0)).decode())
+          PY
+      - name: R80 exact journal HTML and cross-platform frozen ZIP
+        if: github.event.before == '288f6b2ed5e3ee2a8ae38ca5157cd38a3282fbda' || github.event.before == '5fe4752e1c459e535cc72a53ecc39889df17801a'
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/r78-behavior.log"
+          trap 'rm -f "$log" "$RUNNER_TEMP/r78-behavior.zip"' EXIT
+          export COAST_R78_NATIVE_BEHAVIOR_ZIP_OUT="$RUNNER_TEMP/r78-behavior.zip"
+          if ! gradle :app:testDebugUnitTest --tests 'com.elementeracoast.app.core.local.LocalRestJournalTest.modelBehaviorUsesCompletedBranchAndFrozenZip' --tests 'com.elementeracoast.app.core.local.RestJournalCrossArchiveTest.actualWebBehaviorZipFreezesOriginalAuthority' --no-daemon --no-build-cache --no-scan --console=plain --stacktrace >"$log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$log"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET, os, hashlib, gzip, base64
+          p=next(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*LocalRestJournalTest.xml"))
+          x=ET.parse(p).getroot()
+          assert int(x.attrib["tests"])==1 and not any(int(x.attrib.get(k,"0")) for k in ("failures","errors","skipped"))
+          assert {t.attrib["name"] for t in x.findall("testcase")}=={"modelBehaviorUsesCompletedBranchAndFrozenZip"}
+          b=pathlib.Path(os.environ["COAST_R78_NATIVE_BEHAVIOR_ZIP_OUT"]).read_bytes()
+          c=ET.parse(next(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*RestJournalCrossArchiveTest.xml"))).getroot()
+          assert int(c.attrib["tests"])==1 and not any(int(c.attrib.get(k,"0")) for k in ("failures","errors","skipped"))
+          assert [t.attrib["name"] for t in c.findall("testcase")]==["actualWebBehaviorZipFreezesOriginalAuthority"]
+          print("R80_NATIVE_JOURNAL_HTML_OK")
+          print("R78_WEB_TO_NATIVE_BEHAVIOR_ZIP_OK")
+          print("R78_NATIVE_BEHAVIOR_LEDGER_ZIP_OK",len(b),hashlib.sha256(b).hexdigest())
+          print("R78_NATIVE_BEHAVIOR_ZIP_GZIP_B64",base64.b64encode(gzip.compress(b,mtime=0)).decode())
+          PY
+      - name: Assemble temporary instrumentable binaries (runner only)
+        if: github.event.before != 'f364e3d112700392f987a6fdbd01a2984b45f5c9' && github.event.before != '1101845259fb846cfd1099009f6ee046e91fec09'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --no-build-cache --no-scan --console=plain --stacktrace >"$RUNNER_TEMP/wardrobe-build.log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$RUNNER_TEMP/wardrobe-build.log"
+            echo WARDROBE_BUILD_FAILED
+            exit 1
+          fi
+          echo WARDROBE_UI_COMPILED
+      - name: Actual product UI device acceptance (fresh offline emulator)
+        if: github.event.before != 'f364e3d112700392f987a6fdbd01a2984b45f5c9' && github.event.before != '1101845259fb846cfd1099009f6ee046e91fec09'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: false
+          script: bash scripts/ci/run-rest-home-device.sh ${{ (github.event.before == '76dcf3eb32ed303a01cdde61b5c4c6c2cff15570' || github.event.before == '2faaef5ce250353a1214a298154402d08649dd27' || github.event.before == '54574dc2c0af01ee9d9f41ff275d37c1b6f4cd8f') && '--r97' || (github.event.before == '123251b04ee7efa51ec7a57a65e942ded45f9914' || github.event.before == '7815e9118ecd6c342633683293ea5ff95dcd8c98') && '--r95' || (github.event.before == 'c1bed7e54e3f4d9bc83d9b59689ca9b0ecf13039' || github.event.before == 'b0308fc721d98179f263f2d69a0d810ae9548f31') && '--r90' || github.event.before == '37c43a32a5b01c6789f788c3adc197641d185b61' && '--r89' || github.event.before == '2b1aef9c2fa89ae4eead54fed32d17e2917d1123' && '--r86' || github.event.before == 'a81e42e754dd443236b7013dd68b17fab8e67da9' && '--r85' || github.event.before == '9b8f0e8aadd3e58b312c7fc0a324d24eeeeac1a1' && '--r84' || (github.event.before == 'f5b9d7c16f8b37c4fd9c4b5ae9e5042bf66a32eb' || github.event.before == '91e0a96e3551e3533940f7b500404bf0aa8bc8f6') && '--r82' || (github.event.before == '288f6b2ed5e3ee2a8ae38ca5157cd38a3282fbda' || github.event.before == '5fe4752e1c459e535cc72a53ecc39889df17801a') && '--r80' || (github.event.before == '107ba1bff5a83173f52ba0bc93209a32847ae8bc' || github.event.before == '28b540e6f2cec7ffef1930d36ea88ba2daa90092' || github.event.before == 'c4dee5a25c4c57ca097cb9dadfaaa7e9aa9aad7d' || github.event.before == '3bf2380395af3280292f5a6fe0497c450c9fe9fa' || github.event.before == '62801df004bf8e4da83be138817a9fbb4e6d1b27') && '--r78' || (github.event.before == '4c42ed9652c672568b894f0dfca5d26060603885' || github.event.before == 'bd7fad8b5df61559511bee5e6821cf84151085db') && '--r77' || github.event.before == '8f143478986989f936dd47fc54d64ae5bf14b1f5' && '--r76' || (github.event.before == 'a285ab49e68d213986609100e776b54989c675aa' || github.event.before == '7c05eafb58102c07fbe0fb0e102ff6b8d4da3c01' || github.event.before == 'e0dddb5b930e5933af21be21cbc53708a2e2e64e') && '--r74' || (github.event.before == '19b642617ffd52533fe86e6d8e67a55e352b245c' && '--r73' || (github.event.before == 'd9e0ff902d56864d3d0104af9479d261832ea971' && '--r72' || (github.event.before == '29a99649d7213cf4936afbcaca55b19354bfdaa4' && '--r71' || (github.event.before == '5786b4be4eaef2a639780b6d205eea084672e3cb' && '--r70' || ((github.event.before == 'cee4e958b658cc7bde461daa50c76e471504e039' || github.event.before == '29a1cb2236b513b10ebdb46b11af41e382d0dd05') && '--r68' || ((github.event.before == 'eb1cff7c74191cf21f836e00a240d86b2ff79aa1' || github.event.before == '3221986a6ed2d941005017c7cd3fe4e56592d4f3') && '--r66' || (github.event.before == '8b39afa1dab54168f352a3979bef874f06b22ce0' && '--r64' || (github.event.before == 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && '--r63' || ((github.event.before == 'cc5870be850e488e7a0cd27211e63958f3fa606a' || github.event.before == 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc') && '--r60' || ''))))))))) }}
+
+      - name: Build paired isolated profiling binaries from R88 shared instrumentation and candidate
+        if: github.event.before == '1101845259fb846cfd1099009f6ee046e91fec09'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^^)" = "1101845259fb846cfd1099009f6ee046e91fec09"
+          path="app/src/main/kotlin/com/elementeracoast/app/feature/daily/resthome/RestHomeRenderCache.kt"
+          trap 'git show HEAD:"$path" > "$path"' EXIT
+          for variant in before after; do
+            if [[ "$variant" == before ]]; then
+              git show HEAD^:"$path" > "$path"
+            else
+              git show HEAD:"$path" > "$path"
+            fi
+            echo "R88_PROFILE_CACHE_BLOB $variant $(git hash-object "$path")"
+            mkdir -p "$RUNNER_TEMP/r87-$variant"
+            log="$RUNNER_TEMP/r87-$variant/build.log"
+            if ! gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --no-build-cache --no-scan --console=plain --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true -PCOAST_LOCAL_DREAM_EXECUTION_ENABLED=false -PCOAST_LOCAL_DREAM_PLAN_EXECUTION_ENABLED=false >"$log" 2>&1; then
+              python3 scripts/ci/rest-home-gradle-diagnostics.py "$log"
+              exit 1
+            fi
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/r87-$variant/app.apk"
+            cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/r87-$variant/test.apk"
+            echo "R88_PROFILE_BINARY_OK $variant"
+          done
+          git diff --exit-code -- "$path"
+      - name: Actual same-emulator isolated room performance pair
+        if: github.event.before == '1101845259fb846cfd1099009f6ee046e91fec09'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: false
+          script: bash scripts/ci/run-rest-home-perf-pair.sh
+
+      - name: Remove runner-only binaries and logs
+        if: always()
+        run: |
+          rm -rf app/build/outputs/apk "$RUNNER_TEMP/r87-before" "$RUNNER_TEMP/r87-after"
+          rm -f "$RUNNER_TEMP/wardrobe-compile.log" "$RUNNER_TEMP/wardrobe-build.log" "$RUNNER_TEMP/wardrobe-device.log"
+
+  original-art:
+    if: github.event.before != 'cc5870be850e488e7a0cd27211e63958f3fa606a' && github.event.before != 'e05abd5ce4e3df7013c6270f5c1dc0f79c356ebc' && github.event.before != 'a3b99ffbd56eca7db27e42fd29b883f0b1ed289f' && github.event.before != '8b39afa1dab54168f352a3979bef874f06b22ce0' && github.event.before != 'cee4e958b658cc7bde461daa50c76e471504e039' && github.event.before != '29a1cb2236b513b10ebdb46b11af41e382d0dd05' && github.event.before != '5786b4be4eaef2a639780b6d205eea084672e3cb' && github.event.before != '29a99649d7213cf4936afbcaca55b19354bfdaa4' && github.event.before != 'd9e0ff902d56864d3d0104af9479d261832ea971' && github.event.before != '19b642617ffd52533fe86e6d8e67a55e352b245c' && github.event.before != 'a285ab49e68d213986609100e776b54989c675aa' && github.event.before != '7c05eafb58102c07fbe0fb0e102ff6b8d4da3c01' && github.event.before != 'e0dddb5b930e5933af21be21cbc53708a2e2e64e' && github.event.before != '8f143478986989f936dd47fc54d64ae5bf14b1f5' && github.event.before != 'bd7fad8b5df61559511bee5e6821cf84151085db' && github.event.before != '4c42ed9652c672568b894f0dfca5d26060603885' && github.event.before != '107ba1bff5a83173f52ba0bc93209a32847ae8bc' && github.event.before != '28b540e6f2cec7ffef1930d36ea88ba2daa90092' && github.event.before != 'c4dee5a25c4c57ca097cb9dadfaaa7e9aa9aad7d' && github.event.before != '3bf2380395af3280292f5a6fe0497c450c9fe9fa' && github.event.before != '62801df004bf8e4da83be138817a9fbb4e6d1b27' && github.event.before != '288f6b2ed5e3ee2a8ae38ca5157cd38a3282fbda' && github.event.before != '5fe4752e1c459e535cc72a53ecc39889df17801a' && github.event.before != 'f5b9d7c16f8b37c4fd9c4b5ae9e5042bf66a32eb' && github.event.before != '91e0a96e3551e3533940f7b500404bf0aa8bc8f6' && github.event.before != '9b8f0e8aadd3e58b312c7fc0a324d24eeeeac1a1' && github.event.before != 'a81e42e754dd443236b7013dd68b17fab8e67da9' && github.event.before != '2b1aef9c2fa89ae4eead54fed32d17e2917d1123' && github.event.before != 'f364e3d112700392f987a6fdbd01a2984b45f5c9' && github.event.before != '1101845259fb846cfd1099009f6ee046e91fec09' && github.event.before != '37c43a32a5b01c6789f788c3adc197641d185b61' && github.event.before != 'b0308fc721d98179f263f2d69a0d810ae9548f31' && github.event.before != 'c1bed7e54e3f4d9bc83d9b59689ca9b0ecf13039' && github.event.before != 'e563a1e767d6c19c682f362f38ea65853204927f' && github.event.before != '123251b04ee7efa51ec7a57a65e942ded45f9914' && github.event.before != '7815e9118ecd6c342633683293ea5ff95dcd8c98' && github.event.before != '76dcf3eb32ed303a01cdde61b5c4c6c2cff15570' && github.event.before != '2faaef5ce250353a1214a298154402d08649dd27' && github.event.before != '54574dc2c0af01ee9d9f41ff275d37c1b6f4cd8f'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+          add-job-summary: never
+          dependency-graph: disabled
+      - name: Prepare existing renderer toolchain
+        run: bash scripts/ci/prepare-renderer-ndk.sh
+      - name: Generate existing independent Chromium original references
+        working-directory: validation/product-rest-home
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.51.1
+          node reference.mjs
+      - name: Build isolated runner-only product and instrumented reference test
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --no-build-cache --no-scan --console=plain --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true -PCOAST_LOCAL_DREAM_EXECUTION_ENABLED=false -PCOAST_LOCAL_DREAM_PLAN_EXECUTION_ENABLED=false >"$RUNNER_TEMP/original-art-build.log" 2>&1; then
+            python3 scripts/ci/rest-home-gradle-diagnostics.py "$RUNNER_TEMP/original-art-build.log"
+            exit 1
+          fi
+          echo R65_ORIGINAL_ART_RUNNER_COMPILED
+      - name: Verify actual native entry points
+        run: |
+          set -euo pipefail
+          unzip -p app/build/outputs/apk/debug/app-debug.apk lib/x86_64/libcoast_original_art.so >"$RUNNER_TEMP/resthome-native.so"
+          nm="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          "$nm" -D --defined-only "$RUNNER_TEMP/resthome-native.so" >"$RUNNER_TEMP/resthome-symbols.txt"
+          for symbol in renderPng lastRenderTimings; do
+            grep -q "Java_com_elementeracoast_app_feature_daily_resthome_NativeRaster_${symbol}$" "$RUNNER_TEMP/resthome-symbols.txt"
+          done
+          echo PRODUCT_REST_HOME_JNI_SYMBOLS_OK
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Original artwork and foreground lifecycle on isolated offline emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: false
+          script: bash scripts/ci/run-rest-home-original-art.sh
+      - name: Remove runner-only test files
+        if: always()
+        run: |
+          rm -rf app/build/outputs/apk app/src/androidTest/assets/rest-home-product validation/product-rest-home/node_modules
+          rm -f "$RUNNER_TEMP/original-art-build.log" "$RUNNER_TEMP/original-art-device.log" "$RUNNER_TEMP/resthome-native.so" "$RUNNER_TEMP/resthome-symbols.txt"
+
+  context-write:
+    if: github.event.before == 'e563a1e767d6c19c682f362f38ea65853204927f'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+          add-job-summary: never
+          dependency-graph: disabled
+      - name: Prepare existing renderer toolchain
+        run: bash scripts/ci/prepare-renderer-ndk.sh
+      - name: Reproduce old write owner and verify exact corrected paths (JVM only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "e563a1e767d6c19c682f362f38ea65853204927f"
+          path="app/src/main/kotlin/com/elementeracoast/app/feature/shell/CoastShellViewModel.kt"
+          scratch="$(mktemp -d "$RUNNER_TEMP/r94-context.XXXXXX")"
+          cp "$path" "$scratch/candidate.kt"
+          trap 'cp "$scratch/candidate.kt" "$path"; rm -rf "$scratch"' EXIT
+          run_cases() {
+            local variant="$1" rc=0
+            rm -f app/build/test-results/testDebugUnitTest/TEST-com.elementeracoast.app.feature.shell.CoastShellViewModelTest.xml
+            gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain --stacktrace \
+              -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true \
+              --tests 'com.elementeracoast.app.feature.shell.CoastShellViewModelTest.r94Context*' >"$scratch/$variant.log" 2>&1 || rc=$?
+            if [[ ! -s app/build/test-results/testDebugUnitTest/TEST-com.elementeracoast.app.feature.shell.CoastShellViewModelTest.xml ]]; then
+              python3 scripts/ci/rest-home-gradle-diagnostics.py "$scratch/$variant.log"
+              return 1
+            fi
+            python3 - "$variant" "$rc" <<'PY'
+          import sys,xml.etree.ElementTree as ET
+          variant,rc=sys.argv[1],int(sys.argv[2])
+          root=ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.elementeracoast.app.feature.shell.CoastShellViewModelTest.xml").getroot()
+          cases={x.attrib["name"]:x for x in root.findall("testcase")}
+          expected={"r94ContextCacheFailureReleasesWriteOwner","r94ContextWritesRejectOverlapThenCommitNewRevision","r94ContextFailureCannotRollbackNewerAcceptedSettings"}
+          assert set(cases)==expected,(variant,list(cases))
+          for name,node in sorted(cases.items()):
+              failure=node.find("failure")
+              print("R94_CONTEXT_CASE",variant,name,"PASS" if failure is None else failure.attrib.get("type","failure"))
+              assert node.find("skipped") is None and node.find("error") is None
+              if variant=="before":
+                  assert failure is not None and failure.attrib.get("type","").endswith("AssertionError")
+                  # Only the three exact proof assertions may establish old failure.
+                  expected_message={"r94ContextCacheFailureReleasesWriteOwner":"cache failure cannot strand the send lock","r94ContextWritesRejectOverlapThenCommitNewRevision":"only one full-history write in flight","r94ContextFailureCannotRollbackNewerAcceptedSettings":"a later setting must not race the failing write"}[name]
+                  assert expected_message in failure.attrib.get("message",""),(name,"unexpected assertion")
+              else:
+                  assert failure is None
+          assert (rc!=0 if variant=="before" else rc==0)
+          print("R94_CONTEXT_"+("BASELINE_REPRODUCED" if variant=="before" else "FIXED_OK"),len(cases))
+          PY
+          }
+          git show "HEAD^:$path" > "$path"
+          before=0;run_cases before || before=$?
+          cp "$scratch/candidate.kt" "$path"
+          after=0;run_cases after || after=$?
+          test "$before" = 0 && test "$after" = 0
+          git diff --exit-code -- "$path"

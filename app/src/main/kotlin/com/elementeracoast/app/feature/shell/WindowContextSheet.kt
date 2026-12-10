@@ -69,6 +69,7 @@ private val REALITY_FIELDS = listOf(
 internal fun WindowContextSheet(
     conversationId: String,
     settings: ConversationContextSettings,
+    settingsBusy: Boolean = false,
     thoughtSoilEnabled: Boolean,
     localMode:Boolean=false,
     selectedModel:String="",
@@ -81,7 +82,7 @@ internal fun WindowContextSheet(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val usable = conversationId.isNotBlank()
+    val usable = conversationId.isNotBlank() && !settingsBusy
     val sequenceSupported=roomType in setOf("main","radio")
 
     var usageAccess by remember { mutableStateOf(AndroidRealityContextSource.hasUsageAccess(context)) }
@@ -137,8 +138,11 @@ internal fun WindowContextSheet(
         ) {
             Text("这个窗口", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                if (usable) "只改变当前聊天窗口。屏幕显示的时间不等于模型自动知道时间。"
-                else "先进入或新建一个聊天窗口，再设置这一窗的上下文。",
+                when {
+                    settingsBusy -> "正在生成、载入或保存聊天，完成后可以修改窗口注入。"
+                    usable -> "只改变当前聊天窗口。屏幕显示的时间不等于模型自动知道时间。"
+                    else -> "先进入或新建一个聊天窗口，再设置这一窗的上下文。"
+                },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )

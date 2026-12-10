@@ -45,8 +45,8 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 34
-        versionCode = 153
-        versionName = "0.1.151"
+        versionCode = 154
+        versionName = "0.1.152"
         buildConfigField("String", "COAST_API_BASE_URL", "\"https://app.elementeracoast.com\"")
         // Feature availability is on; each window must still explicitly authorize execution.
         // Build overrides remain available for diagnostic or restricted distributions.
@@ -248,6 +248,8 @@ val prepareCoastEmbedding by tasks.registering {
     }
 }
 android.sourceSets.getByName("main").assets.srcDir(coastEmbeddingAssets)
+// The same immutable synthetic cross-platform ZIP is read by JVM and device tests only.
+android.sourceSets.getByName("androidTest").assets.srcDir("src/test/resources/r57")
 tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach {
     dependsOn(prepareCoastEmbedding)
 }
@@ -266,4 +268,30 @@ val prepareRestHomeNative by tasks.registering(Exec::class) {
 android.sourceSets.getByName("main").jniLibs.srcDir(restHomeJni)
 tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach {
     dependsOn(prepareRestHomeNative)
+}
+
+// JVM contract tests read the same canonical metadata as Android assets.
+// No checked-in mirror: a single source of truth, generated only for tests.
+val restHomeTestResources = layout.buildDirectory.dir("generated/rest-home-test-resources")
+val syncRestHomeTestResources by tasks.registering(Sync::class) {
+    from(layout.projectDirectory.dir("src/main/assets")) {
+        include("rest-home/masters/creatures/index.json")
+        include("rest-home/masters/creatures/appearance.json")
+        include("rest-home/masters/rooms/living.json")
+        include("rest-home/masters/rooms/study.json")
+        include("rest-home/masters/rooms/bedroom.json")
+        include("rest-home/masters/extras/afternoon.json")
+        include("rest-home/masters/extras/stationery.json")
+        include("rest-home/masters/props/mounts.json")
+    }
+    into(restHomeTestResources)
+    doLast {
+        val expected = "creatures/index.json,creatures/appearance.json,rooms/living.json,rooms/study.json,rooms/bedroom.json,extras/afternoon.json,extras/stationery.json,props/mounts.json".split(",").toSet()
+        val root = restHomeTestResources.get().dir("rest-home/masters").asFile
+        check(root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).invariantSeparatorsPath }.toSet() == expected) { "Incomplete canonical JVM master metadata" }
+    }
+}
+android.sourceSets.getByName("test").resources.srcDir(restHomeTestResources)
+tasks.matching { it.name.startsWith("process") && it.name.endsWith("UnitTestJavaRes") }.configureEach {
+    dependsOn(syncRestHomeTestResources)
 }

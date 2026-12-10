@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
@@ -14,6 +16,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +57,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.elementeracoast.app.feature.daily.resthome.DesktopPetBar
+import com.elementeracoast.app.feature.daily.resthome.rememberDesktopPetPreferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -82,6 +87,7 @@ fun MainShell(
     onOpenRoomType: (RoomType) -> Unit,
     onSelectConversation: (String) -> Unit,
     onSelectSearchHit: (ChatSearchHit) -> Unit,
+    onFinishSearchPreview: () -> Unit = {},
     onNewConversation: () -> Unit,
     onRenameConversation: (String, String) -> Unit,
     onDeleteConversation: (String) -> Unit,
@@ -94,6 +100,8 @@ fun MainShell(
     onRemovePendingAttachment: (String) -> Unit,
     onComposerDraftChange: (String) -> Unit,
     onSend: (String) -> Unit,
+    onSendWithInput:(String, (()->Int?)?)->Unit={text,_->onSend(text)},
+    onRestHomeSend:(String,String,String,String,(String)->Unit)->Unit={_,_,_,_,_->},
     onSendImage: (String) -> Unit = {},
     onExportRecovery: suspend (String, suspend (String)->Unit)->Unit = {_,_->},
     onResumeRecovery: (String)->Unit = {},
@@ -132,6 +140,23 @@ fun MainShell(
     var showWindowContext by rememberSaveable { mutableStateOf(false) }
     var openUpdateOnLanding by rememberSaveable { mutableStateOf(false) }
     val noticeContext = LocalContext.current
+    val petPreferences = rememberDesktopPetPreferences()
+    val inputActivity=remember(state.activeConversationId,state.currentModel,state.activeFeature,state.activeRoomType,petPreferences.shareInputDuration){com.elementeracoast.app.core.model.ForegroundInputActivity()}
+    val inputLifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val inputAllowed=petPreferences.shareInputDuration&&state.authenticated&&state.activeFeature==null&&state.activeRoomType in setOf(RoomType.Main,RoomType.Radio)&&state.activeConversationId.isNotBlank()&&state.currentModel.isNotBlank()
+    DisposableEffect(inputLifecycle,inputActivity,inputAllowed){
+        val observer=androidx.lifecycle.LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP)inputActivity.reset()}
+        inputLifecycle.addObserver(observer);if(!inputAllowed)inputActivity.reset()
+        onDispose{inputLifecycle.removeObserver(observer);inputActivity.reset()}
+    }
+    var petVisit by remember { mutableStateOf(false) }
+    var homeVisible by remember { mutableStateOf(false) }
+    var petTyping by remember(state.activeConversationId, state.activeFeature) { mutableStateOf(0L) }
+    var petTypingActive by remember(state.activeConversationId, state.activeFeature) { mutableStateOf(false) }
+    LaunchedEffect(petTyping, petPreferences.activity, petPreferences.enabled) {
+        petTypingActive = petTyping != 0L && petPreferences.activity && petPreferences.enabled
+        if (petTypingActive) { delay(1500); petTypingActive = false }
+    }
     // Device-only, shared by both workspace modes. Never interrupt a conversation or install automatically.
     val noticePrefs = remember(noticeContext) { noticeContext.getSharedPreferences("coast_release_notice_v1", android.content.Context.MODE_PRIVATE) }
     val noticeLifecycle = (LocalContext.current as? LifecycleOwner)?.lifecycle
@@ -246,10 +271,24 @@ fun MainShell(
                 state.activeFeature == FeatureDestination.Daily ||
                 state.activeFeature == FeatureDestination.IslandLetter ||
                 state.activeFeature == FeatureDestination.Wolf
+            val petAllowed=petPreferences.allows(state.activeFeature==null)&&state.authenticated&&!homeVisible&&!drawerState.isOpen&&!state.showModelPicker&&!showWindowContext&&!showThemeWardrobe&&!showOrbit
+            val nearChat=petPreferences.follow=="near"&&state.activeFeature==null
+            // In landscape the keyboard leaves little vertical space. Reserve
+            // a side lane next to the composer throughout that orientation,
+            // rather than competing with it for height in the bottom bar.
+            val sideChat=nearChat&&LocalConfiguration.current.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val petContent:@Composable ()->Unit={
+                DesktopPetBar(state.localMode,petPreferences,petTypingActive,state.desktopPetActivity,state.desktopPetVisibleTail,
+                    state.activeConversationId.orEmpty().takeIf{state.activeRoomType in setOf(RoomType.Main,RoomType.Radio)}.orEmpty(),state.currentModel.orEmpty(),state.isStreaming||state.isFinalizing||state.backgroundGeneration){
+                    petVisit=true
+                    if(state.activeFeature!=FeatureDestination.Daily)onOpenFeature(FeatureDestination.Daily)
+                }
+            }
             Scaffold(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(if(sideChat&&petAllowed)Modifier.imePadding() else Modifier),
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbar) },
+                bottomBar = {if(petAllowed&&nearChat&&!sideChat)petContent()},
                 topBar = {
                     Column {
                         if (!ownsPageChrome) {
@@ -263,6 +302,7 @@ fun MainShell(
                                 onMore = { showWindowContext = true }
                             )
                         }
+                        if(petAllowed&&!nearChat)petContent()
                         if (canShowRelease) shownRelease?.let { release ->
                             SnowLetterSurface(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -321,16 +361,23 @@ fun MainShell(
                 }) {
                     val feature = state.activeFeature
                     if (feature == null) {
+                      Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.Bottom){
+                        Box(Modifier.weight(1f).fillMaxSize()){
                         ChatWindow(
                             state = state,
+                            onFinishSearchPreview = onFinishSearchPreview,
                             dogtalk = dogtalk,
                             crossWindowRepository = crossWindowRepository,
                             crossWindow = crossWindow,
                             onCrossWindowChange = onCrossWindowChange,
                             onUploadAttachment = onUploadAttachment,
                             onRemovePendingAttachment = onRemovePendingAttachment,
-                            onComposerDraftChange = onComposerDraftChange,
-                            onSend = onSend,
+                            onComposerDraftChange = { value ->
+                                if (petPreferences.allows(true) && petPreferences.activity) petTyping = android.os.SystemClock.elapsedRealtimeNanos()
+                                if(inputAllowed&&value.isNotBlank()&&inputLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))inputActivity.observe(android.os.SystemClock.elapsedRealtime())else inputActivity.reset()
+                                onComposerDraftChange(value)
+                            },
+                            onSend = {text->val seconds=if(inputAllowed&&inputLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)&&text.isNotBlank())inputActivity.takeGrant()else{inputActivity.reset();null};onSendWithInput(text,seconds)},
                             onSendImage = onSendImage,
                             onExportRecovery = onExportRecovery,
                             onResumeRecovery = onResumeRecovery,
@@ -346,6 +393,9 @@ fun MainShell(
                             },
                             onPlaceholder = onPlaceholder
                         )
+                        }
+                        if(petAllowed&&sideChat)Box(Modifier.weight(.8f)){petContent()}
+                      }
                     } else {
                         FeatureLandingScreen(
                             feature = feature,
@@ -363,6 +413,10 @@ fun MainShell(
                             messages = state.messages,
                             onBackToChat = { openModelBoxOnLanding = false; openUpdateOnLanding = false; onBackToChat() },
                             onOpenSearchHit = onSelectSearchHit,
+                            onRestHomeSend = onRestHomeSend,
+                            openRestHome = petVisit,
+                            onRestHomeOpened = { petVisit = false },
+                            onRestHomeVisible = { homeVisible = it },
                             onRefresh = onRefresh,
                             onUpdateMyriAvatar = onUpdateMyriAvatar,
                             onSelectModel = onSelectModel,
@@ -401,6 +455,7 @@ fun MainShell(
             WindowContextSheet(
                 conversationId = state.activeConversationId,
                 settings = state.contextSettings,
+                settingsBusy = state.isStreaming || state.isFinalizing || state.historyLoading,
                 thoughtSoilEnabled = state.thoughtSoil?.autoRefreshEnabled ?: true,
                 dreamApi = dreamApi,
                 onSettingsChange = onSetContextSettings,

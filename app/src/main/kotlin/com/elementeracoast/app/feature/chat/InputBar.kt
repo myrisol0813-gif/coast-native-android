@@ -52,12 +52,20 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import com.elementeracoast.app.core.model.ChatAttachment
 import com.elementeracoast.app.ui.theme.CoastChatTokens
 import com.elementeracoast.app.ui.theme.SnowLetterSurface
 import com.elementeracoast.app.ui.theme.SnowLetterSurfaceRole
 import com.elementeracoast.app.ui.theme.snowLetterComposerGlyphColor
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun CoastComposer(
     conversationId: String,
@@ -205,7 +213,7 @@ fun CoastComposer(
                             value = value,
                             onValueChange = onValueChange,
                             enabled = enabled && !isStreaming && !attachmentUploading,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().testTag("chat_composer_input").semantics { testTagsAsResourceId=true },
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = CoastChatTokens.ComposerTextSize,
@@ -242,10 +250,22 @@ fun CoastComposer(
             val actionForeground = snowLetterComposerGlyphColor(
                 if (isStreaming) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimary
             )
+            // Name the actual clickable owner, not its decorative glyph.
+            // The accessibility action and the visible icon share canSend/isStreaming.
+            val actionLabel = when {
+                isStreaming -> "停止"
+                canSend -> "发送"
+                else -> "通话"
+            }
             RoundComposerButton(
                 background = actionBackground,
                 foreground = actionForeground,
                 alpha = if (isFinalizing) .45f else 1f,
+                modifier = Modifier.testTag("chat_composer_primary").semantics {
+                    testTagsAsResourceId = true
+                    contentDescription = actionLabel
+                    role = Role.Button
+                },
                 enabled = !isFinalizing && ((enabled && !attachmentUploading) || isStreaming),
                 onClick = {
                     when {
@@ -264,11 +284,7 @@ fun CoastComposer(
                         canSend -> Icons.Default.ArrowUpward
                         else -> Icons.Default.Call
                     },
-                    contentDescription = when {
-                        isStreaming -> "停止"
-                        canSend -> "发送"
-                        else -> "通话"
-                    },
+                    contentDescription = null,
                     modifier = Modifier.size(CoastChatTokens.ComposerActionGlyph)
                 )
             }
@@ -294,6 +310,7 @@ private fun RoundComposerButton(
     foreground: Color,
     enabled: Boolean = true,
     alpha: Float = 1f,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
@@ -301,7 +318,7 @@ private fun RoundComposerButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by if (orbitActive) orbitPressScale(pressed) else animateFloatAsState(if (pressed) .94f else 1f, label = "composer press")
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(CoastChatTokens.ComposerTouchTarget)
             .alpha(alpha)
             .clickable(

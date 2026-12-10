@@ -293,6 +293,15 @@ class CoastApiClient(
 
     // Shared owner document only. The public APK has no bundled private catalogue;
     // callers must supply a validated catalogue before editing or painting it.
+    internal suspend fun getRestFurniture(room:String):JsonObject{
+        require(config.localTransport==null&&room in setOf("living","study","bedroom"))
+        return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/furniture/"+room)).get().build()).jsonObject
+    }
+    internal suspend fun putRestFurniture(room:String,expected:Int,layout:JsonObject):JsonObject{
+        require(config.localTransport==null&&room in setOf("living","study","bedroom"))
+        val payload=buildJsonObject{put("expected_revision",expected);put("layout",layout)}
+        return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/furniture/"+room)).put(jsonBody(payload.toString())).build()).jsonObject
+    }
     internal suspend fun getRestHomeAppearance(): JsonObject {
         require(config.localTransport==null){"本机模式不访问在线形象库。"}
         return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/appearance")).get().build()).jsonObject
@@ -301,6 +310,20 @@ class CoastApiClient(
         require(config.localTransport==null){"本机模式不访问在线形象库。"}
         val payload=buildJsonObject{put("expected_revision",expectedRevision);put("household",household)}
         return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/appearance")).put(jsonBody(payload.toString())).build()).jsonObject
+    }
+    internal suspend fun getRestJournal(path:String="",query:Map<String,String> = emptyMap()):JsonObject{
+        require(config.localTransport==null&&path in setOf("","/notes","/cycles","/events"))
+        val suffix=query.entries.joinToString("&"){encodeQuery(it.key)+"="+encodeQuery(it.value)}
+        return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/journal"+path+if(suffix.isEmpty())"" else "?"+suffix)).get().build()).jsonObject
+    }
+    internal suspend fun postRestJournalEvent(event:JsonObject):JsonObject{
+        require(config.localTransport==null)
+        return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/journal/events")).post(jsonBody(event.toString())).build()).jsonObject
+    }
+    internal suspend fun putRestJournalSettings(expected:Int,settings:JsonObject):JsonObject{
+        require(config.localTransport==null)
+        val payload=buildJsonObject{put("expected_revision",expected);put("settings",settings)}
+        return jsonRequestElement(Request.Builder().url(config.url("/api/rest-home/journal/settings")).put(jsonBody(payload.toString())).build()).jsonObject
     }
     suspend fun getDailyProfile(): RemoteDailyProfile =
         jsonRequest(Request.Builder().url(config.url("/api/daily/profile")).get().build(), RemoteDailyProfileResponse.serializer()).profile

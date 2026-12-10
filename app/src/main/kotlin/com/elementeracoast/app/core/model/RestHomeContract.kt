@@ -2,6 +2,11 @@ package com.elementeracoast.app.core.model
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.int
 
 /**
  * Presentation identity is independent of runtime model, conversation, events
@@ -16,7 +21,7 @@ internal object RestHomeContract {
     private val hex=Regex("#[0-9a-fA-F]{6}")
     data class Body(val palettes:Set<String>,val variants:Set<String> = emptySet(),val slots:Set<String> = emptySet(),val neck:Boolean=false,val viewWidth:Double?=null,val viewHeight:Double?=null)
     data class Anchor(val id:String,val x:Double,val y:Double,val action:String="idle",val scale:Double=1.0)
-    data class Furniture(val width:Double,val height:Double,val front:Boolean=false,val anchors:List<Anchor> = emptyList())
+    data class Furniture(val width:Double,val height:Double,val front:Boolean=false,val anchors:List<Anchor> = emptyList(),val name:String="",val colorSlots:Map<String,Map<String,String>> = emptyMap())
     data class Room(val width:Double,val height:Double)
     data class Catalog(val version:String,val bodies:Map<String,Body>,val furniture:Map<String,Furniture>,val rooms:Map<String,Room>)
     @Serializable data class Appearance(
@@ -57,6 +62,17 @@ internal object RestHomeContract {
     }
     fun encode(catalog:Catalog,doc:Household)=wireJson.encodeToString(Household.serializer(),validate(catalog,doc))
     fun decode(catalog:Catalog,raw:String)=validate(catalog,wireJson.decodeFromString(Household.serializer(),raw))
+    /** Only an acknowledged successful response can establish an empty or saved baseline. */
+    fun decodeReceipt(catalog:Catalog,response:JsonObject):Household? {
+        require(response["ok"]==JsonPrimitive(true)){"形象库读取或保存未确认。"}
+        val rev=response.getValue("revision").jsonPrimitive
+        require(!rev.isString)
+        val revision=rev.int
+        require(revision>=0)
+        val value=response.getValue("household")
+        require((value==JsonNull)==(revision==0))
+        return if(value==JsonNull)null else decode(catalog,value.toString()).also{require(it.revision==revision)}
+    }
     fun initial(catalog:Catalog,model:Appearance,human:Appearance)=validate(catalog,
         Household(appearances=listOf(model,human),bindings=mapOf("model" to model.id,"human" to human.id)))
     fun apply(catalog:Catalog,doc:Household,expectedRevision:Int,edit:Edit):Household {
@@ -87,14 +103,14 @@ internal object RestHomeContract {
         return validate(catalog,next.copy(revision=current.revision+1))
     }
     @Serializable data class Instance(val id:String,val assetId:String,val assetVersion:String,val x:Double,val y:Double,
-        val scale:Double=1.0,val mirror:Boolean=false,val visible:Boolean=true)
+        val scale:Double=1.0,val mirror:Boolean=false,val visible:Boolean=true,val colors:Map<String,String> = emptyMap(),val association:String?=null,val targetId:String?=null)
     data class WorldAnchor(val id:String,val x:Double,val y:Double,val action:String="idle",val scale:Double=1.0)
     data class Actor(val role:String,val appearance:Appearance,val anchorId:String,val pose:String,val x:Double,val y:Double) {
         val id:String get()="actor:$role"
     }
     data class Layer(val instance:Instance,val part:String,val width:Double,val height:Double,val anchors:List<WorldAnchor>,val actor:Actor?=null)
     data class Scene(val roomId:String,val width:Double,val height:Double,val layers:List<Layer>)
-    fun scene(catalog:Catalog,roomId:String,instances:List<Instance>,household:Household?=null):Scene {
+    fun scene(catalog:Catalog,roomId:String,instances:List<Instance>,household:Household?=null,humanAnchor:Pair<String,String>?=null,modelAnchor:Pair<String,String>?=null):Scene {
         val room=requireNotNull(catalog.rooms[roomId]);require(room.width.isFinite()&&room.height.isFinite()&&room.width>0&&room.height>0)
         val ids=mutableSetOf<String>()
         val layers=instances.flatMap{i->
@@ -122,12 +138,14 @@ internal object RestHomeContract {
             else->emptyList()
         }
         val slots=layers.filter{it.part!="front"}.flatMap{layer->layer.anchors.map{layer to it}}
-            .sortedBy{(layer,_)->prefer.indexOf(layer.instance.assetId).takeIf{it>=0}?:100}.iterator()
+            .sortedBy{(layer,_)->prefer.indexOf(layer.instance.assetId).takeIf{it>=0}?:100}.toMutableList()
         val occupants=mutableMapOf<String,MutableList<Layer>>()
         for(role in roles){
             if(role=="human"&&!doc.humanEnabled)continue
-            if(!slots.hasNext())break
-            val (layer,anchor)=slots.next()
+            if(slots.isEmpty())break
+            val selection=if(role=="human")humanAnchor else modelAnchor
+            val chosen=if(selection!=null)slots.indexOfFirst{(l,a)->l.instance.id==selection.first&&a.id==selection.second} else -1
+            val (layer,anchor)=slots.removeAt(if(chosen>=0)chosen else 0)
             val appearance=doc.appearances.single{it.id==doc.bindings.getValue(role)}
             val body=catalog.bodies.getValue(appearance.bodyId)
             val vw=requireNotNull(body.viewWidth);val vh=requireNotNull(body.viewHeight)

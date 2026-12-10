@@ -9,9 +9,15 @@ internal object RestHomeMasterCatalog {
     private fun JsonObject.str(key:String)=getValue(key).jsonPrimitive.content
     private fun JsonObject.num(key:String)=getValue(key).jsonPrimitive.double
     private fun JsonObject.flag(key:String)=getValue(key).jsonPrimitive.boolean
-    data class Loaded(val catalog:RestHomeContract.Catalog,val layouts:Map<String,List<RestHomeContract.Instance>>)
+    data class Loaded(val catalog:RestHomeContract.Catalog,val layouts:Map<String,List<RestHomeContract.Instance>>,
+        val documents:Map<String,JsonObject>)
     fun load(read:(String)->String):Loaded {
-        fun document(path:String)=Json.parseToJsonElement(read(path)).jsonObject.also{require(it.getValue("version").jsonPrimitive.int==1)}
+        // Fixed catalog files, including the approved prop mount metadata. Retain the same successfully
+        // parsed and validated objects for the artwork consumer.
+        val documents=linkedMapOf<String,JsonObject>()
+        fun document(path:String)=documents.getOrPut(path){
+            Json.parseToJsonElement(read(path)).jsonObject.also{require(it.getValue("version").jsonPrimitive.int==1)}
+        }
         val index=document("creatures/index.json")
         val definitions=document("creatures/appearance.json").getValue("bodies").jsonObject
         val bodies=index.getValue("bodies").jsonArray.map{it.jsonObject}.associate{b->
@@ -31,7 +37,7 @@ internal object RestHomeMasterCatalog {
             }
             require(box.size==4&&box.all{it.isFinite()}&&box[2]>0&&box[3]>0)
             require(anchors.map{it.id}.toSet().size==anchors.size)
-            require(furniture.put(a.str("id"),RestHomeContract.Furniture(box[2],box[3],a.flag("hasFront"),anchors))==null)
+            require(furniture.put(a.str("id"),RestHomeContract.Furniture(box[2],box[3],a.flag("hasFront"),anchors,a.str("name"),(a["colorSlots"] as? JsonObject)?.mapValues{(_,v)->v.jsonObject.mapValues{it.value.jsonPrimitive.content}}.orEmpty()))==null)
         }
         val rooms=linkedMapOf<String,RestHomeContract.Room>()
         val layouts=linkedMapOf<String,List<RestHomeContract.Instance>>()
@@ -51,6 +57,9 @@ internal object RestHomeMasterCatalog {
         for(path in listOf("extras/afternoon.json","extras/stationery.json"))
             document(path).getValue("assets").jsonArray.map{it.jsonObject}.forEach(::add)
         require(furniture.size==55)
-        return Loaded(RestHomeContract.Catalog(VERSION,bodies,furniture,rooms),layouts)
+        val props=document("props/mounts.json")
+        require(props.getValue("mounts").jsonObject.keys==bodies.keys)
+        require(props.getValue("props").jsonArray.map{it.jsonObject.str("id")}.toSet()==setOf("book","flower","cookie","tea","letter"))
+        return Loaded(RestHomeContract.Catalog(VERSION,bodies,furniture,rooms),layouts,documents.toMap())
     }
 }

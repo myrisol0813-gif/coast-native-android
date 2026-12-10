@@ -77,7 +77,7 @@ internal class LocalDirectChatRepository(
                 val policy=if(plan)LocalInputBudget.resolve(context,output,false,null) else requireNotNull(resolved).let{(provider,model)->
                     client.inputBudget(provider,model,context,output,claim.mayContinue||claim.tools>0&&(cfg.localModelToolsEnabled||cfg.localModelWriteEnabled||cfg.crossWindowAuto))}
                 val prepared=withContext(Dispatchers.IO){
-                    knowledge.context(ChatSyncMapper.contextMessages(claim.history,tid,recent),policy.comfort,knowledge.surfaceFor(cid),cid,attachmentIds,tid,request.crossWindow,request.realityContext?:RemoteRealityContext(),policy,groupDogtalk=if(index==0)null else deliveredDogtalk)
+                    knowledge.context(ChatSyncMapper.contextMessages(claim.history,tid,recent),policy.comfort,knowledge.surfaceFor(cid),cid,attachmentIds,tid,request.crossWindow,(request.realityContext?:RemoteRealityContext()).let{if(index==0)it else it.copy(foregroundInput=null)},policy,groupDogtalk=if(index==0)null else deliveredDogtalk,modelId=request.model)
                 }
                 if(index==0)deliveredDogtalk=prepared.receipt.dogtalk.context.takeIf{prepared.receipt.dogtalk.delivered}.orEmpty()
                 val previous=withContext(Dispatchers.IO){localReplyPreviousMedia(store,cid,claim.previous,policy.vision)}
@@ -115,9 +115,10 @@ internal class LocalDirectChatRepository(
                         }).collect{event->
                             when(event){
                                 is com.elementeracoast.app.feature.chatgpt.NativeChatEvent.Delta->{content+=event.text;emit(ReplyRunEvent.Delta(mid,event.text))}
-                                is com.elementeracoast.app.feature.chatgpt.NativeChatEvent.Tool->ToolActivityBus.publish(event.id,event.name,event.ok)
+                                is com.elementeracoast.app.feature.chatgpt.NativeChatEvent.Tool->ToolActivityBus.publish(event.id,event.name,event.ok,cid,event.name)
                                 is com.elementeracoast.app.feature.chatgpt.NativeChatEvent.Completed->{
                                     content=event.text
+                                    session?.confirmInteractionDelivery()
                                     planStopReason=event.sequenceStopReason
                                     runs.addAll(event.furnitureRuns)
                                     val usage=event.usage.takeIf{it.reported}?.let{
@@ -134,7 +135,7 @@ internal class LocalDirectChatRepository(
                     LocalSequenceControl(claim.mayContinue,claim.tools,claim.tokens,policy.wireLimit),previous.first).collect{event->
                     when(event){
                         is LocalProviderEvent.Delta->{content+=event.text;emit(ReplyRunEvent.Delta(mid,event.text))}
-                        is LocalProviderEvent.Tool->{runs.addAll(event.result.furnitureRuns);ToolActivityBus.publish(event.id,event.name,event.result.ok)}
+                        is LocalProviderEvent.Tool->{runs.addAll(event.result.furnitureRuns);ToolActivityBus.publish(event.id,event.name,event.result.ok,cid,event.name)}
                         is LocalProviderEvent.Done->{done=event}
                     }
                 }}
@@ -146,6 +147,7 @@ internal class LocalDirectChatRepository(
                 val result=withContext(Dispatchers.IO){ledger.commit(cid,seq,variant,receipt)}
                     ?:throw CoastApiException(CoastApiErrorKind.Request,"reply_commit_unconfirmed","回复未确认写入；不会自动重放。")
                 val canonical=result.first
+                withContext(Dispatchers.IO){runCatching{store.readConsistent{s->LocalRestJournal(s).observe(cid,canonical)}}}
                 val savedVariant=canonical.turns.single{it.id==tid}.assistant.variantsByUserVariant.getValue(source.user.active.toString()).single{it.id==mid}
                 saved++
                 emit(ReplyRunEvent.Committed(mid,index,LocalHistoryRevision.receipt(canonical),savedVariant))
@@ -179,7 +181,7 @@ internal class LocalDirectChatRepository(
         val policy=try{client.inputBudget(provider,model,contextBudget,maxOutputTokens,switches.localModelToolsEnabled||switches.localModelWriteEnabled||switches.crossWindowAuto)}catch(e:IllegalArgumentException){
             throw CoastApiException(CoastApiErrorKind.Request,"local_context_budget",e.message.orEmpty())
         }
-        val prepared=try{knowledge.context(messages,policy.comfort,knowledge.surfaceFor(conversationId),conversationId,attachmentIds,turnId,crossWindow.toRemote(),realityContext,policy)}catch(e:IllegalArgumentException){
+        val prepared=try{knowledge.context(messages,policy.comfort,knowledge.surfaceFor(conversationId),conversationId,attachmentIds,turnId,crossWindow.toRemote(),realityContext,policy,modelId=modelId)}catch(e:IllegalArgumentException){
             throw CoastApiException(CoastApiErrorKind.Request,"local_context_budget",e.message.orEmpty())
         }
         val source=historyWithUser.turns.firstOrNull{it.id==turnId}
@@ -198,7 +200,7 @@ internal class LocalDirectChatRepository(
                 is LocalProviderEvent.Delta -> { content += event.text; emit(ChatProgress.Delta(event.text)) }
                 is LocalProviderEvent.Tool -> {
                     runs.addAll(event.result.furnitureRuns)
-                    ToolActivityBus.publish(event.id,event.name,event.result.ok)
+                    ToolActivityBus.publish(event.id,event.name,event.result.ok,conversationId,event.name)
                 }
                 is LocalProviderEvent.Done -> {
                     if (content.isBlank()&&image?.saved!=true&&session?.stickerSaved!=true) throw CoastApiException(CoastApiErrorKind.Model, "local_empty_reply", "供应商没有返回可显示的文字。")

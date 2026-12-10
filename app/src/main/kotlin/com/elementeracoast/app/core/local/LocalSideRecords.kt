@@ -123,8 +123,9 @@ internal class LocalSideRecords(private val store:LocalPersistence) {
         val next=row.copy(data=JsonObject(row.data+mapOf("body" to JsonPrimitive(body.trim()),"kind" to JsonPrimitive(if(row.data.str("kind")=="highlight")"annotation" else row.data.str("kind")),"updated_at" to JsonPrimitive(System.currentTimeMillis()))))
         save(old.map{if(it.key==row.key)next else it});return wireNote(next.data)
     }
-    fun treasureRows(kind:String,q:String,cid:String,tid:String,cursor:Int):JsonObject{
-        val selected=rows().filter{it.kind=="vault_treasures"}.map{it.data}.filter{(kind=="all"||it.str("kind")==kind)&&(cid.isEmpty()||it.str("conversation_id")==cid)&&(tid.isEmpty()||it.optional("turn_id")==tid)&&(q.isEmpty()||listOf(it.str("excerpt"),it.str("notes")).any{t->t.contains(q,true)})}.sortedByDescending{it.number("updated_at")}
+    fun treasureRows(kind:String,q:String,cid:String,tid:String,cursor:Int,targetId:String=""):JsonObject{
+        val visibleSourceIds=if(targetId.isNotEmpty())RemoteCacheStore(store,strictReads=true).conversations().filter{it.deletedAt==null}.map{it.id}.toSet()else emptySet()
+        val selected=rows().filter{it.kind=="vault_treasures"}.map{it.data}.filter{(targetId.isEmpty()||it.str("id")==targetId&&it.str("conversation_id") in visibleSourceIds)&&(kind=="all"||it.str("kind")==kind)&&(cid.isEmpty()||it.str("conversation_id")==cid)&&(tid.isEmpty()||it.optional("turn_id")==tid)&&(q.isEmpty()||listOf(it.str("excerpt"),it.str("notes")).any{t->t.contains(q,true)})}.sortedByDescending{it.number("updated_at")}
         return page(selected.map(::treasureWire),cursor)
     }
     fun media(kind:String,q:String,cursor:Int):JsonObject{
