@@ -1,6 +1,11 @@
 package com.elementeracoast.app.feature.daily.resthome
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,11 +57,22 @@ private val labels=mapOf(
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:RestHomeHouseholds,
-    foreground:Boolean,onSaved:(Home.Household)->Unit,onCancel:()->Unit){
+    foreground:Boolean,onSaved:(Home.Household,String?,Boolean)->Unit,onCancel:()->Unit){
     val scope=rememberCoroutineScope()
     val cache=remember(art){RestHomeRenderCache(art)}
     DisposableEffect(cache){onDispose{cache.close()}}
     var doc by remember(editor){mutableStateOf(editor.document)}
+    val context=LocalContext.current.applicationContext
+    val initialBadges=remember(editor){art.privateBadgesSnapshot().takeIf{art.privateBadgeStore.available}.orEmpty()}
+    var badges by remember(editor){mutableStateOf(initialBadges)}
+    val undoBadges=remember(editor){ArrayDeque<Pair<Boolean,Map<String,PrivateBadge>>>()}
+    var undoCount by remember(editor){mutableIntStateOf(0)}
+    var importTarget by remember(editor){mutableStateOf<String?>(null)}
+    fun rememberUndo(canonical:Boolean){
+        undoBadges.addLast(canonical to badges)
+        if(undoBadges.size>64)undoBadges.removeFirst()
+        undoCount=undoBadges.size
+    }
     var role by remember(editor){mutableStateOf("model")}
     var selected by remember(editor){mutableStateOf(doc.bindings.getValue(role))}
     var panel by remember{mutableStateOf("body")}
@@ -71,6 +87,34 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
     val selectedId=selected
     val boundId=doc.bindings.getValue(role)
     val a=doc.appearances.single{it.id==selectedId}
+    val badge=badges[a.id]
+    val badgeAvailable=remember(editor){art.privateBadgeStore.available}
+    fun changeBadge(id:String,next:PrivateBadge?){
+        val changed=if(next==null)badges-id else badges+(id to next)
+        if(changed==badges)return
+        if(changed.values.sumOf{it.png.byteCount.toLong()}>PrivateBadgeStore.MAX_TOTAL||changed.size>PrivateBadgeStore.MAX_ENTRIES){
+            issue="私人徽章总空间已满（4 MiB，最多1024项）；请先移除不用的图片。";return
+        }
+        rememberUndo(false);badges=changed;issue=null
+    }
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        val target=importTarget
+        if(uri==null||target==null){importTarget=null;return@rememberLauncherForActivityResult}
+        scope.launch{
+            try{
+                val png=withContext(Dispatchers.IO){
+                    check(art.privateBadgeStore.available)
+                    PrivateBadgeStore.select(context,uri)
+                }
+                if(doc.appearances.any{it.id==target}&&art.privateBadgeStore.available){
+                    val prior=badges[target]
+                    changeBadge(target,PrivateBadge(png,prior?.size?:100,prior?.y?:0))
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){issue="导入失败：请选择含透明背景的有效 PNG（≤256 KiB，最长边≤1024像素）。旧徽章未改变。"}
+            finally{importTarget=null}
+        }
+    }
     val bound=boundId==selectedId
     val def=art.definitions.getValue(a.bodyId).jsonObject
     val body=art.catalog.bodies.getValue(a.bodyId)
@@ -78,12 +122,24 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
         selected=id;nameDraft=doc.appearances.single{it.id==id}.name;colorSlot=null
     }
     fun mutate(edit:Home.Edit){
-        if(saving)return
-        try{editor.edit(edit);doc=editor.document;issue=null}
+        if(saving||importTarget!=null)return
+        try{
+            if(edit is Home.Edit.Copy&&badges[edit.sourceId]!=null){
+                if(badges.values.sumOf{it.png.byteCount.toLong()}+badges.getValue(edit.sourceId).png.byteCount>PrivateBadgeStore.MAX_TOTAL||badges.size>=PrivateBadgeStore.MAX_ENTRIES){
+                    issue="私人徽章总空间已满；请先移除不用的图片。";return
+                }
+            }
+            editor.edit(edit);rememberUndo(true);doc=editor.document;issue=null
+            when(edit){
+                is Home.Edit.Copy->badges[edit.sourceId]?.let{badges=badges+(edit.newId to it)}
+                is Home.Edit.Delete->badges=badges-edit.id
+                else->Unit
+            }
+        }
         catch(e:IllegalArgumentException){issue="形象编辑未完成；请检查名称、绑定与存储上限。"}
     }
     fun update(next:Home.Appearance){if(next!=a)mutate(Home.Edit.Put(next))}
-    fun cancel(){if(!saving)onCancel()}
+    fun cancel(){if(!saving&&importTarget==null)onCancel()}
     BackHandler{cancel()}
     deleteId?.let{id->
         AlertDialog(onDismissRequest={deleteId=null},title={Text("删除这份形象？")},
@@ -122,7 +178,7 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
     val preview: @Composable (Modifier)->Unit={previewModifier->
             Surface(modifier=previewModifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.38f)){
                 Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
-                    WardrobePreview(cache,a,pose,foreground,Modifier.fillMaxSize(),"衣帽间预览")
+                    WardrobePreview(cache,a,pose,foreground,Modifier.fillMaxSize(),"衣帽间预览",badge)
                 }
             }
     }
@@ -211,6 +267,32 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                         item(key="palette-reset"){TextButton(enabled=!saving&&a.colors.isNotEmpty(),onClick={update(a.copy(colors=emptyMap()))}){Text("恢复预设颜色")}}
                     }
                     else->{
+                        item(key="private-badge-import"){
+                            Text("私人徽章",style=MaterialTheme.typography.titleSmall)
+                            Text("仅此设备 · 不上传、不随形象导出。透明 PNG ≤256 KiB，最长边≤1024像素；总空间4 MiB。",style=MaterialTheme.typography.labelSmall)
+                            if(!badgeAvailable)Text("请先进入本机工作区或已登录会话。",style=MaterialTheme.typography.labelSmall)
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                TextButton(modifier=Modifier.testTag("rest_wardrobe_badge_import").semantics{testTagsAsResourceId=true},enabled=!saving&&importTarget==null&&badgeAvailable,onClick={
+                                    importTarget=a.id
+                                    try{picker.launch(arrayOf("image/png"))}catch(_:Exception){importTarget=null;issue="无法打开系统文件选择器。"}
+                                }){Text(if(badge==null)"导入 PNG" else "替换 PNG")}
+                                if(badge!=null)TextButton(modifier=Modifier.testTag("rest_wardrobe_badge_remove").semantics{testTagsAsResourceId=true},enabled=!saving&&importTarget==null,onClick={changeBadge(a.id,null)}){Text("移除私人徽章")}
+                            }
+                        }
+                        if(badge!=null){
+                            item(key="private-badge-size"){
+                                Text("大小 "+badge.size+"%",style=MaterialTheme.typography.labelSmall)
+                                Slider(value=badge.size.toFloat(),valueRange=30f..200f,enabled=!saving&&importTarget==null,
+                                    modifier=Modifier.testTag("rest_wardrobe_badge_size").semantics{testTagsAsResourceId=true;contentDescription="徽章大小"},
+                                    onValueChange={changeBadge(a.id,badge.copy(size=it.toInt().coerceIn(30,200)))})
+                            }
+                            item(key="private-badge-y"){
+                                Text("上下 "+badge.y,style=MaterialTheme.typography.labelSmall)
+                                Slider(value=badge.y.toFloat(),valueRange=-100f..100f,enabled=!saving&&importTarget==null,
+                                    modifier=Modifier.testTag("rest_wardrobe_badge_y").semantics{testTagsAsResourceId=true;contentDescription="徽章上下"},
+                                    onValueChange={changeBadge(a.id,badge.copy(y=it.toInt().coerceIn(-100,100)))})
+                            }
+                        }
                         item(key="accessory-glasses"){WardrobeChoice("眼镜",listOf("none","round","square","sun","mono").map{it to labels.getValue(it)},a.glasses,!saving,tag="rest_wardrobe_glasses"){update(a.copy(glasses=it))}}
                         if(body.neck)item(key="accessory-neck"){WardrobeChoice("颈饰",listOf("none","tie","bow","scarf").map{it to labels.getValue(it)},a.neck,!saving){update(a.copy(neck=it))}}
                         item(key="accessory-colors"){
@@ -220,7 +302,7 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
                         if(def["sleepHat"]?.jsonPrimitive?.booleanOrNull==true)WardrobeToggle("睡帽",a.hat,!saving){update(a.copy(hat=it))}
                         if(a.bodyId=="snake")WardrobeToggle("蛇信",a.tongue,!saving){update(a.copy(tongue=it))}
                         if(a.bodyId=="lion")WardrobeToggle("鬃毛挑染",a.maneStreaks,!saving){update(a.copy(maneStreaks=it))}
-                        Text("第三方徽章尚未获得公开发行核准；未自动改动既有徽章。眼镜和颈饰沿用母版锚点。",style=MaterialTheme.typography.labelSmall)
+                        Text("不预装第三方徽章；旧在线形象字段不自动修改。私人图片只在当前本机工作区或登录会话可见。新登录不会自动继承。",style=MaterialTheme.typography.labelSmall)
                         if(a.badge!="none")TextButton(enabled=!saving,onClick={update(a.copy(badge="none"))}){Text("移除当前徽章")}
                         }
                     }
@@ -230,15 +312,32 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
     val footer: @Composable ()->Unit={
             Text(issue?: "试装未写入历史 · 形象库 1,700,000 UTF-8 字节 · 撤销最近64次编辑",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                OutlinedButton(enabled=!saving&&editor.canUndo,onClick={
-                    editor.undo();doc=editor.document
+                OutlinedButton(enabled=!saving&&importTarget==null&&undoCount>0,onClick={
+                    val (canonical,prior)=undoBadges.removeLast();undoCount=undoBadges.size
+                    if(canonical){editor.undo();doc=editor.document}
+                    badges=prior
                     select(if(doc.appearances.any{it.id==selected})selected else doc.bindings.getValue(role));issue=null
                 }){Text("撤销")}
-                OutlinedButton(modifier=Modifier.testTag("rest_wardrobe_cancel"),enabled=!saving,onClick=::cancel){Text("取消试装")}
-                Button(modifier=Modifier.weight(1f).testTag("rest_wardrobe_save"),enabled=!saving&&nameDraft.isNotBlank()&&nameDraft==a.name&&foreground,onClick={
+                OutlinedButton(modifier=Modifier.testTag("rest_wardrobe_cancel"),enabled=!saving&&importTarget==null,onClick=::cancel){Text("取消试装")}
+                Button(modifier=Modifier.weight(1f).testTag("rest_wardrobe_save"),enabled=!saving&&importTarget==null&&nameDraft.isNotBlank()&&nameDraft==a.name&&foreground,onClick={
                     saving=true;issue="正在确认保存…"
                     scope.launch{
-                        try{val saved=store.save(editor);onSaved(saved)}
+                        try{
+                            val nextBadges=badges.filterKeys{id->doc.appearances.any{it.id==id}}
+                            val baseline=editor.discard()
+                            // A badge-only edit never triggers a household PUT.
+                            val saved=if(nextBadges!=initialBadges&&editor.baseRevision>0&&doc.copy(revision=baseline.revision)==baseline)baseline else store.save(editor)
+                            if(nextBadges!=initialBadges){
+                                try{
+                                    withContext(Dispatchers.IO){art.privateBadgeStore.save(initialBadges,nextBadges)}
+                                }catch(e:CancellationException){throw e}
+                                catch(_:Exception){
+                                    onSaved(saved,"私人徽章保存未确认；请重进衣帽间核对。已确认的形象设置不重复提交。",true)
+                                    return@launch
+                                }
+                            }
+                            onSaved(saved,null,nextBadges!=initialBadges)
+                        }
                         catch(e:CancellationException){throw e}
                         catch(e:Exception){issue="保存未确认；草稿仍保留。请刷新核对已有版本，不自动重试。"}
                         finally{saving=false}
@@ -267,20 +366,20 @@ internal fun RestHomeWardrobe(art:RestHomeArtwork,editor:RestHomeEditor,store:Re
 }
 
 @Composable
-private fun WardrobePreview(cache:RestHomeRenderCache,a:Home.Appearance,pose:String,foreground:Boolean,modifier:Modifier,label:String){
+private fun WardrobePreview(cache:RestHomeRenderCache,a:Home.Appearance,pose:String,foreground:Boolean,modifier:Modifier,label:String,privateBadge:PrivateBadge?=null){
     var size by remember{mutableStateOf(IntSize.Zero)}
     var frame by remember{mutableStateOf<android.graphics.Bitmap?>(null)}
-    var ready by remember{mutableStateOf<Pair<Home.Appearance,String>?>(null)}
+    var ready by remember{mutableStateOf<Triple<Home.Appearance,String,PrivateBadge?>?>(null)}
     var failure by remember{mutableStateOf(false)}
-    val key=a to pose
+    val key=Triple(a,pose,privateBadge)
     val actualTheme=com.elementeracoast.app.ui.theme.LocalCoastAppearance.current.preset.name
-    LaunchedEffect(cache,a,pose,size,foreground){
+    LaunchedEffect(cache,a,pose,size,foreground,privateBadge){
         if(!foreground||size.width<=0||size.height<=0)return@LaunchedEffect
         failure=false
         try{
             // Coalesce color wheel adjustments; draw the original at actual displayed pixels.
             delay(45)
-            val bodySize=cache.preview(a,pose,size.width,size.height)
+            val bodySize=cache.preview(a,pose,size.width,size.height,privateBadge=privateBadge)
             frame=bodySize;ready=key
         }catch(e:CancellationException){throw e}
         catch(e:Exception){failure=true}
@@ -288,7 +387,7 @@ private fun WardrobePreview(cache:RestHomeRenderCache,a:Home.Appearance,pose:Str
     }
     Box(modifier.onSizeChanged{size=it}.then(if(label.isNotEmpty())Modifier.semantics{
         contentDescription=label
-        stateDescription=when{failure->"error";ready==key->"ready:"+a.bodyId+":"+pose+";palette="+a.palette+";variant="+a.variant.orEmpty()+";glasses="+a.glasses+";neck="+a.neck+";appearance="+a.id+";theme="+actualTheme+";width="+(frame?.width?:0)+";height="+(frame?.height?:0)+";";else->"loading"}
+        stateDescription=when{failure->"error";ready==key->"ready:"+a.bodyId+":"+pose+";palette="+a.palette+";variant="+a.variant.orEmpty()+";glasses="+a.glasses+";neck="+a.neck+";appearance="+a.id+";theme="+actualTheme+";width="+(frame?.width?:0)+";height="+(frame?.height?:0)+";privateBadge="+(privateBadge!=null)+";badgeSize="+(privateBadge?.size?:0)+";badgeY="+(privateBadge?.y?:0)+";";else->"loading"}
     }else Modifier),contentAlignment=Alignment.Center){
         if(frame!=null&&!failure&&ready==key)Image(requireNotNull(frame).asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
         if(failure)Text("母版未能绘制",style=MaterialTheme.typography.labelSmall)

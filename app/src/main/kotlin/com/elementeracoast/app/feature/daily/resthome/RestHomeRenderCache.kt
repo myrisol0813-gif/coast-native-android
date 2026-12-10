@@ -20,7 +20,7 @@ import kotlinx.serialization.json.jsonObject
  * its result or any subsequent layer from being published to a departed page. */
 internal class RestHomeRenderCache(private val art:RestHomeArtwork){
     private data class Key(val path:String,val part:String,val w:Int,val h:Int,
-        val appearance:RestHomeContract.Appearance?,val pose:String?,val colors:Map<String,String> = emptyMap(),val propId:String?=null,val motionMillis:Int?=null)
+        val appearance:RestHomeContract.Appearance?,val pose:String?,val colors:Map<String,String> = emptyMap(),val propId:String?=null,val motionMillis:Int?=null,val privateBadge:PrivateBadge?=null)
     private val cache=object:LruCache<Key,Bitmap>(48*1024*1024){
         override fun sizeOf(key:Key,value:Bitmap)=value.allocationByteCount
     }
@@ -53,7 +53,8 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
             val w=(layer.width*density).roundToInt().coerceAtLeast(1)
             val h=(layer.height*density).roundToInt().coerceAtLeast(1)
             require(w<=2048&&h<=2048){"图层尺寸超出原生栅格限制。"}
-            val key=Key(layer.path,layer.part,w,h,layer.actor?.appearance,layer.actor?.pose,layer.colors)
+            val badge=layer.actor?.appearance?.let(art::privateBadge)
+            val key=Key(layer.path,layer.part,w,h,layer.actor?.appearance,layer.actor?.pose,layer.colors,privateBadge=badge)
             val cached=synchronized(lock){check(!closed);cache.get(key)}
             val bitmap=if(cached!=null){hits++;cached}else{
                 misses++
@@ -64,10 +65,10 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
                     currentCoroutineContext().ensureActive()
                     onProgress("LAYER_SOURCE",index)
                     val p=SystemClock.elapsedRealtimeNanos()
-                    val source=art.paint(layer)
+                    val source=art.paint(layer,badge)
                     paintNanos+=SystemClock.elapsedRealtimeNanos()-p
                     onProgress("LAYER_NATIVE",index)
-                    NativeRaster.drawDetailed(source,layer.part,w,h)
+                    NativeRaster.drawDetailed(source,layer.part,w,h,privateBadge=badge)
                 }
                 val drawn=rendered.bitmap
                 timings+=rendered.timings
@@ -89,11 +90,11 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
     }
     /** Actual pixel-density wardrobe and thumbnail rendering, sharing the
      * same original renderer and bounded page cache as the room. */
-    suspend fun preview(a:RestHomeContract.Appearance,pose:String,width:Int,height:Int,propId:String?=null,motionMillis:Int?=null):Bitmap=withContext(Dispatchers.Default){
+    suspend fun preview(a:RestHomeContract.Appearance,pose:String,width:Int,height:Int,propId:String?=null,motionMillis:Int?=null,privateBadge:PrivateBadge?=art.privateBadge(a)):Bitmap=withContext(Dispatchers.Default){
         require(motionMillis==null||motionMillis in 0..3000&&motionMillis%125==0)
         require(width in 1..2048&&height in 1..2048)
         val visual=a.copy(id="preview",name="preview")
-        val key=Key(art.bodies.getValue(a.bodyId).str("file"),"whole",width,height,visual,pose,propId=propId,motionMillis=motionMillis)
+        val key=Key(art.bodies.getValue(a.bodyId).str("file"),"whole",width,height,visual,pose,propId=propId,motionMillis=motionMillis,privateBadge=privateBadge)
         val observing=motionMillis!=null&&RestHomeObservation.enabled
         val queued=if(observing)System.nanoTime() else 0L
         renderer.withLock{
@@ -105,14 +106,14 @@ internal class RestHomeRenderCache(private val art:RestHomeArtwork){
             currentCoroutineContext().ensureActive()
             val sourceKey=if(motionMillis!=null&&art.bodies.getValue(a.bodyId).getValue("config").jsonObject.str("kind")!="snake")key.copy(motionMillis=0) else null
             val previous=if(sourceKey!=null)synchronized(lock){check(!closed);motionSource?.takeIf{it.key==sourceKey}?.source}else null
-            val source=previous?:art.paintAppearance(visual,pose,propId,motionMillis).also{paintedSource->
+            val source=previous?:art.paintAppearance(visual,pose,propId,motionMillis,privateBadge).also{paintedSource->
                 if(sourceKey!=null&&paintedSource.length<=131072)synchronized(lock){
                     if(closed)throw CancellationException("rest home cache closed")
                     motionSource=MotionSource(sourceKey,paintedSource)
                 }
             }
             val painted=if(observing)System.nanoTime() else 0L
-            val rendered=NativeRaster.drawDetailed(source,"whole",width,height,motionMillis=motionMillis)
+            val rendered=NativeRaster.drawDetailed(source,"whole",width,height,motionMillis=motionMillis,privateBadge=privateBadge)
             val bitmap=rendered.bitmap
             try{
                 currentCoroutineContext().ensureActive()

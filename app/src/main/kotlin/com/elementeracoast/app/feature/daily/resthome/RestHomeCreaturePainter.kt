@@ -68,9 +68,9 @@ internal object RestHomeCreaturePainter {
         require(Regex("""scale\(\s*[0-9.]+\s*,\s*[0-9.]+\s*\)""").matches(transform)){"unsupported master sit keyframe"}
         pet.setAttribute("style",pet.getAttribute("style").trimEnd(';')+";transform:"+transform)
     }
-    fun paint(raw:String,body:JsonObject,def:JsonObject,accessories:JsonObject,a:RestHomeContract.Appearance,action:String,prop:JsonObject?=null,mount:JsonObject?=null,propSource:String?=null,motionMillis:Int?=null):String{
+    fun paint(raw:String,body:JsonObject,def:JsonObject,accessories:JsonObject,a:RestHomeContract.Appearance,action:String,prop:JsonObject?=null,mount:JsonObject?=null,propSource:String?=null,motionMillis:Int?=null,privateBadge:PrivateBadge?=null):String{
         require(body.str("id")==a.bodyId&&action in setOf("idle","cling","cheer","sad","sit","sleep"))
-        if(a.badge!="none")throw RestHomeBadgeUnavailable()
+        if(a.badge!="none"&&privateBadge==null)throw RestHomeBadgeUnavailable()
         val doc=parse(raw);val svg=doc.documentElement;require(svg.localName=="svg"&&svg.namespaceURI==NS)
         val all=elements(svg)
         fun byId(id:String)=all.firstOrNull{it.getAttribute("id")==id}
@@ -143,6 +143,33 @@ internal object RestHomeCreaturePainter {
             if(kind=="snake"&&a.neck=="scarf"&&action!="sleep"){
                 val clipped=group(doc,parent,before,mapOf("clip-path" to "url(#bodyClip)"));markup(doc,group(doc,clipped,null,attrs),neckMarkup)
             }else markup(doc,group(doc,parent,before,attrs),neckMarkup)
+        }
+        if(privateBadge!=null){
+            // Keep the original mount hierarchy, and use a generated empty
+            // group. The typed PNG is attached only after SVG validation.
+            val sleep=action=="sleep"
+            var parent=pet;var before:Element?=null
+            var anchor=cfg.getValue("badge").jsonArray.map{it.jsonPrimitive.double}
+            if(a.badgePlace=="head"){
+                parent=head;before=byId("hat")
+                anchor=when{
+                    kind=="penguin"->cfg.getValue("headBadge").jsonArray.map{it.jsonPrimitive.double}
+                    a.bodyId=="stoatA"->listOf(178.0,102.0,1.6)
+                    kind=="snake"->listOf(160.0,67.0,.62)
+                    kind=="bird"->listOf(160.0,65.0,.62)
+                    kind=="stoat"->listOf(160.0,87.0,.58)
+                    else->listOf(160.0,89.0,.65)
+                }
+            }else if(kind=="bird"){
+                parent=requireNotNull(byId(if(sleep)"sleepBody" else "standingBody"))
+                before=if(sleep)null else byId("wingL")
+                if(sleep)anchor=cfg.getValue("sleepB").jsonArray.map{it.jsonPrimitive.double}
+            }else if(kind=="snake"){
+                parent=if(sleep)head else pet;before=if(sleep)byId("eyes") else head
+                if(sleep)anchor=cfg.getValue("sleepB").jsonArray.map{it.jsonPrimitive.double}
+            }else before=byId("hands")
+            val (x,y,scale)=anchor
+            group(doc,parent,before,mapOf("data-private-png-mount" to "1","transform" to ("translate("+x+" "+(y+privateBadge.y)+") scale("+(scale*privateBadge.size/100)+")")))
         }
         if(prop!=null&&mount!=null&&action!="sleep"){
             val grip=prop.getValue("grip").jsonArray.map{it.jsonPrimitive.double}

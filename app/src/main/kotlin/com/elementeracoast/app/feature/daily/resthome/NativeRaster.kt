@@ -58,12 +58,27 @@ internal object NativeRaster {
         return Rendered(bitmap,"resvg-0.50.0",prior+Timings(serialize=t1-t0,jni=t2-t1,decode=t3-t2,
             validate=phases[0],fonts=phases[1],parse=phases[2],raster=phases[3],encode=phases[4]))
     }
-    fun drawDetailed(source:String,part:String,width:Int,height:Int,filters:Boolean=true,motionMillis:Int?=null):Rendered{
+    fun drawDetailed(source:String,part:String,width:Int,height:Int,filters:Boolean=true,motionMillis:Int?=null,privateBadge:PrivateBadge?=null):Rendered{
         val start=SystemClock.elapsedRealtimeNanos()
         val measure=PrepareMeasure()
         val doc=if(motionMillis==null)checkedDocument(source,part,width,height,filters,measure)else prepareDocument(source,part,width,height,filters,measure,motionMillis)
+        if(privateBadge!=null){
+            // Input SVG still rejects all image elements and external hrefs.
+            // Only a decoded, bounded PNG can populate this generated group.
+            require(part=="whole")
+            val mount=elements(doc.documentElement).single{it.getAttribute("data-private-png-mount")=="1"}
+            require(mount.localName=="g"&&!mount.hasChildNodes())
+            val png=privateBadge.png
+            val ratio=32.0/maxOf(png.width,png.height)
+            val w=png.width*ratio;val h=png.height*ratio
+            val image=doc.createElementNS("http://www.w3.org/2000/svg","image")
+            image.setAttribute("x",(-w/2).toString());image.setAttribute("y",(-h/2).toString())
+            image.setAttribute("width",w.toString());image.setAttribute("height",h.toString())
+            image.setAttributeNS("http://www.w3.org/1999/xlink","xlink:href",png.dataUrl)
+            mount.appendChild(image)
+        }
         val prepared=SystemClock.elapsedRealtimeNanos()
-        val primitive=StaticCircleScene.read(doc,width,height)
+        val primitive=if(privateBadge==null)StaticCircleScene.read(doc,width,height)else null
         return if(primitive!=null){
             val bitmap=primitive.draw()
             Rendered(bitmap,"android-skia-circle",Timings(prepare=prepared-start,primitive=SystemClock.elapsedRealtimeNanos()-prepared,prep=measure.stats()))

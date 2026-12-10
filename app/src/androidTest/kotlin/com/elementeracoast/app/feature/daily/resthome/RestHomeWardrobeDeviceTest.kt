@@ -330,6 +330,167 @@ class RestHomeWardrobeDeviceTest {
         }
     }
 
+
+    @Test fun actualPrivateBadgePickerSaveCancelAndScope(){
+        with(Fixture()){
+            assertFresh()
+            val original=seedHousehold()
+            val humanId=original.bindings.getValue("human")
+            val canonical=runBlocking{store.saveLocal(original.revision,original.copy(appearances=original.appearances.map{if(it.id==humanId)it.copy(badge="gpt")else it}))}
+            val privateStore=PrivateBadgeStore.production(context)
+            assertTrue(privateStore.read().isEmpty())
+            fun png(color:Int):ByteArray{
+                val b=android.graphics.Bitmap.createBitmap(96,48,android.graphics.Bitmap.Config.ARGB_8888)
+                val c=android.graphics.Canvas(b);c.drawRect(12f,8f,84f,40f,android.graphics.Paint().apply{this.color=color})
+                return try{java.io.ByteArrayOutputStream().also{assertTrue(b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it))}.toByteArray()}finally{b.recycle()}
+            }
+            val first=png(0xffdb216f.toInt())
+            val replacement=png(0xff159d74.toInt())
+            val invalid="not a png".encodeToByteArray()
+            val files=mutableListOf<android.net.Uri>()
+            fun download(name:String,raw:ByteArray){
+                val values=android.content.ContentValues().apply{
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME,name)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE,"image/png")
+                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH,android.os.Environment.DIRECTORY_DOWNLOADS+"/")
+                    put(android.provider.MediaStore.Downloads.IS_PENDING,1)
+                }
+                val uri=requireNotNull(context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values))
+                files.add(uri)
+                requireNotNull(context.contentResolver.openOutputStream(uri)).use{it.write(raw)}
+                context.contentResolver.update(uri,android.content.ContentValues().apply{put(android.provider.MediaStore.Downloads.IS_PENDING,0)},null,null)
+            }
+            fun choose(name:String){
+                option(if(privateStore.read().isEmpty())"导入 PNG" else "替换 PNG",4,"rest_wardrobe_badge_import")
+                awaitCondition("actual_system_document_picker",15){device.currentPackageName!=context.packageName}
+                if(!device.hasObject(By.text(name))){
+                    val menu=device.findObject(By.desc("Show roots"))?:device.findObject(By.desc("Show navigation drawer"))
+                    if(menu!=null){menu.click();await("Downloads",seconds=10).click()}
+                }
+                await(name,seconds=20).click()
+                awaitCondition("actual_picker_return",20){device.currentPackageName==context.packageName}
+            }
+            fun openWardrobe(){
+                await("动物形象").click();await("我的形象").click()
+                state("衣帽间预览","ready:cat:idle")
+                await("配饰").click()
+            }
+            fun shot(label:String):IntArray{
+                val bounds=android.graphics.Rect(await(label,true).visibleBounds)
+                val screen=requireNotNull(inst.uiAutomation.takeScreenshot())
+                return try{IntArray(bounds.width()*bounds.height()).also{screen.getPixels(it,0,bounds.width(),bounds.left,bounds.top,bounds.width(),bounds.height())}}finally{screen.recycle()}
+            }
+            fun slider(tag:String,index:Int,value:Float){
+                listControl("rest_wardrobe_options","衣帽间选项",index,By.res(tag).enabled(true),tag)
+                val node=requireNotNull(findNode(tag,freshRoot()))
+                val action=android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id
+                assertTrue(node.isVisibleToUser&&node.isEnabled&&node.actionList.any{it.id==action})
+                assertTrue(node.performAction(action,android.os.Bundle().apply{
+                    putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,value)
+                }))
+            }
+            try{
+                download("R95-synthetic-a.png",first);download("R95-synthetic-b.png",replacement);download("R95-invalid.png",invalid)
+                openHome();state("休憩箱画面 living","actors=1")
+                val bareRoom=shot("休憩箱画面 living")
+                openWardrobe();state("衣帽间预览","privateBadge=false;badgeSize=0;badgeY=0")
+                val bare=shot("衣帽间预览")
+                choose("R95-synthetic-a.png")
+                state("衣帽间预览","privateBadge=true;badgeSize=100;badgeY=0")
+                val imported=shot("衣帽间预览")
+                assertFalse("actual preview pixels change",bare.contentEquals(imported))
+                assertTrue(privateStore.read().isEmpty())
+                slider("rest_wardrobe_badge_size",5,160f)
+                state("衣帽间预览","privateBadge=true;badgeSize=160;badgeY=0")
+                val scaled=shot("衣帽间预览");assertFalse(imported.contentEquals(scaled))
+                slider("rest_wardrobe_badge_y",6,-22f)
+                state("衣帽间预览","privateBadge=true;badgeSize=160;badgeY=-22")
+                val shifted=shot("衣帽间预览");assertFalse(scaled.contentEquals(shifted))
+                assertTrue(privateStore.read().isEmpty())
+                await("保存形象库").click()
+                state("休憩箱画面 living","actors=1")
+                val saved=privateStore.read().getValue(humanId)
+                assertEquals(160,saved.size);assertEquals(-22,saved.y);assertArrayEquals(first,saved.png.originalBytes())
+                assertEquals(canonical,runBlocking{store.read()})
+                assertFalse("actual room includes private pixels",bareRoom.contentEquals(shot("休憩箱画面 living")))
+                checkpoint("R95_NATIVE_PICKER_PREVIEW_SAVE_OK")
+                openHome();state("休憩箱画面 living","actors=1")
+                openWardrobe();state("衣帽间预览","privateBadge=true;badgeSize=160;badgeY=-22")
+                choose("R95-synthetic-b.png")
+                state("衣帽间预览","privateBadge=true;badgeSize=160;badgeY=-22")
+                awaitCondition("replacement_preview_pixels"){!shifted.contentEquals(shot("衣帽间预览"))}
+                await("取消试装").click();state("休憩箱画面 living","actors=1")
+                assertEquals(saved,PrivateBadgeStore.production(context).read().getValue(humanId))
+                openWardrobe();state("衣帽间预览","privateBadge=true;badgeSize=160;badgeY=-22")
+                choose("R95-invalid.png")
+                awaitCondition("invalid_picker_rejected"){device.hasObject(By.textContains("导入失败"))}
+                state("衣帽间预览","privateBadge=true;badgeSize=160;badgeY=-22")
+                assertEquals(saved,privateStore.read().getValue(humanId))
+                await("取消试装").click();state("休憩箱画面 living","actors=1")
+                checkpoint("R95_NATIVE_REOPEN_CANCEL_INVALID_OK")
+
+                // The exact bytes stay out of the actual portable archive.
+                val zip=File(context.cacheDir,"r95-private-boundary.zip");check(!zip.exists())
+                try{
+                    val manifest=com.elementeracoast.app.core.local.ArchiveV2Local.export(NativeWorkspace.persistence(context),context.packageName,zip,restCatalog=art.catalog)
+                    assertTrue(manifest.records.any{it.module=="appearance"&&it.id=="rest-home-owner"})
+                    java.util.zip.ZipFile(zip).use{z->
+                        val entries=z.entries()
+                        while(entries.hasMoreElements()){
+                            val entry=entries.nextElement()
+                            assertFalse(entry.name.contains("private-png"))
+                            val bytes=z.getInputStream(entry).use{it.readBytes()}
+                            assertFalse(bytes.contentEquals(first))
+                            assertFalse(bytes.toString(Charsets.ISO_8859_1).contains(android.util.Base64.encodeToString(first,android.util.Base64.NO_WRAP)))
+                        }
+                    }
+                }finally{zip.delete()}
+                // Distinct synthetic identity namespaces through the same
+                // private storage implementation, including stale handles.
+                var identity:String?="r95-synthetic-session-a"
+                val a=PrivateBadgeStore.scoped(context){identity}
+                a.save(emptyMap(),mapOf(humanId to saved))
+                identity="r95-synthetic-session-b"
+                val b=PrivateBadgeStore.scoped(context){identity}
+                assertTrue(a.read().isEmpty());assertTrue(b.read().isEmpty())
+                assertTrue(runCatching{a.save(emptyMap(),mapOf(humanId to saved))}.isFailure)
+                identity="r95-synthetic-session-a"
+                assertEquals(saved,PrivateBadgeStore.scoped(context){identity}.read().getValue(humanId))
+                a.save(mapOf(humanId to saved),emptyMap())
+                assertEquals(saved,privateStore.read().getValue(humanId))
+                assertTrue(runCatching{PrivateBadgePng.decode(first.copyOf(first.size-1))}.isFailure)
+                assertTrue(runCatching{PrivateBadgePng.decode("<svg/>".encodeToByteArray())}.isFailure)
+                assertTrue(runCatching{PrivateBadgePng.read(ByteArray(PrivateBadgePng.MAX_BYTES+1).inputStream())}.isFailure)
+                checkpoint("R95_NATIVE_PRIVATE_SCOPE_EXPORT_OK")
+
+                // Actual native renderer follows the authored slot, keeps
+                // transparent original bytes and does not expose SVG images.
+                val fresh=RestHomeArtwork(context)
+                val actor=canonical.appearances.single{it.id==humanId}
+                val cache=RestHomeRenderCache(fresh)
+                try{
+                    val no=runBlocking{cache.preview(actor,"idle",320,270,privateBadge=null)}
+                    val yes=runBlocking{cache.preview(actor,"idle",320,270)}
+                    assertFalse(no.sameAs(yes))
+                    val bare=runBlocking{cache.preview(actor,"cheer",320,270,"book",125,privateBadge=null)}
+                    val held=runBlocking{cache.preview(actor,"cheer",320,270,"book",125)}
+                    assertFalse(bare.sameAs(held))
+                    assertTrue(runCatching{NativeRaster.draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"><image href=\"https://invalid.example/a.png\"/></svg>","whole",1,1)}.isFailure)
+                    assertTrue(runCatching{NativeRaster.draw("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"><image href=\"data:image/png;base64,AAAA\"/></svg>","whole",1,1)}.isFailure)
+                }finally{cache.close()}
+                openWardrobe();state("衣帽间预览","privateBadge=true;badgeSize=160;badgeY=-22")
+                option("移除私人徽章",4,"rest_wardrobe_badge_remove")
+                state("衣帽间预览","privateBadge=false;badgeSize=0;badgeY=0")
+                await("保存形象库").click();state("休憩箱画面 living","actors=1")
+                assertTrue(PrivateBadgeStore.production(context).read().isEmpty())
+                assertEquals(canonical,runBlocking{store.read()})
+                openHome();state("休憩箱画面 living","actors=1")
+                openWardrobe();state("衣帽间预览","privateBadge=false;badgeSize=0;badgeY=0")
+                checkpoint("R95_NATIVE_REMOVE_REOPEN_OK")
+            }finally{files.forEach{context.contentResolver.delete(it,null,null)}}
+        }
+    }
+
     @Test fun actualWardrobeSaveReopenCancel(){
         with(Fixture()){
             assertFresh()
@@ -640,13 +801,14 @@ class RestHomeWardrobeDeviceTest {
             checkpoint(if(branded)"R58_NATIVE_WEB_DUAL_ROOM_SELECTED_OK" else "R59_NATIVE_UNBRANDED_ROOM_SELECTED_OK")
             val result=sceneResult("bedroom")
             if(branded){
-                assertTrue(result,result.contains("phase=error:render:BADGE_UNAVAILABLE;household=saved;humanEnabled=true;modelPresent=true;furniture=ready"))
-                await("当前版本尚未包含未核准的徽章素材；原形象没有被修改。")
+                // R95 owner choice: preserve the old online badge metadata,
+                // but do not draw any packaged brand glyph without a local PNG.
+                assertTrue(result,result.contains(";phase=ready;household=saved;humanEnabled=true;modelPresent=true;furniture=ready"))
+                state("休憩箱画面 bedroom","actors=2")
                 assertEquals(expected,runBlocking{store.read()})
                 assertEquals(kotlinx.serialization.json.JsonNull,journal.settings()["model_anchor"])
-                inst.sendStatus(2,android.os.Bundle().apply{putString("coast_blocker","R58_NATIVE_WEB_DUAL_BADGE_UNAVAILABLE")})
-                // Boundary verification only. Branded visual acceptance remains blocked.
-                checkpoint("R59_NATIVE_BRANDED_BOUNDARY_OK")
+                assertTrue(PrivateBadgeStore.production(context).read().isEmpty())
+                checkpoint("R95_NATIVE_LEGACY_METADATA_WITHOUT_GLYPH_OK")
                 return@with
             }
             assertTrue(result,result.contains(";phase=ready;household=saved;humanEnabled=true;modelPresent=true;furniture=ready"))

@@ -248,7 +248,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     if(journal){RestJournalScreen(journalRepo,{journal=false},onOpenSource);return}
     wardrobe?.let{draft->
         RestHomeWardrobe(draft.art,draft.editor,draft.store,foreground,
-            onSaved={saved->householdRead=RestHomeReadState.Ready(saved);wardrobe=null},
+            onSaved={saved,message,badgeChanged->householdRead=RestHomeReadState.Ready(saved);wardrobe=null;if(badgeChanged){viewIssue=message;reload++}},
             onCancel={wardrobe=null})
         return
     }

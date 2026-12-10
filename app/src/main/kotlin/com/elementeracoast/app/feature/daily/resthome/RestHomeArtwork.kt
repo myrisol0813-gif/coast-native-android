@@ -10,6 +10,17 @@ import java.security.MessageDigest
 /** The installed originals are byte-verified against the approved source lock. */
 internal class RestHomeArtwork(context:Context){
     private val assets=context.applicationContext.assets
+    val privateBadgeStore=PrivateBadgeStore.production(context)
+    @Volatile private var privateBadges=runCatching{privateBadgeStore.read()}.getOrDefault(emptyMap())
+    @Volatile private var badgeVersion=PrivateBadgeStore.changeVersion.get()
+    fun privateBadgesSnapshot()=privateBadges
+    fun privateBadge(a:RestHomeContract.Appearance):PrivateBadge?=privateBadges[a.id]?.takeIf{privateBadgeStore.available}
+    fun reloadPrivateBadges(){
+        val version=PrivateBadgeStore.changeVersion.get()
+        if(version!=badgeVersion){
+            privateBadges=privateBadgeStore.read();badgeVersion=version
+        }
+    }
     private val root="rest-home/masters/"
     private val lock=Json.parseToJsonElement(assets.open(root+"source-lock.json").bufferedReader().use{it.readText()}).jsonObject
     init{require(lock.getValue("source_commit").jsonPrimitive.content==RestHomeMasterCatalog.VERSION)}
@@ -68,21 +79,23 @@ internal class RestHomeArtwork(context:Context){
         }
         return PaintPlan(room,scene.width,scene.height,layers)
     }
-    fun paint(layer:PaintLayer):String{
+    fun paint(layer:PaintLayer,privateBadge:PrivateBadge?=null):String{
         val actor=layer.actor?:return if(layer.assetId!=null&&layer.colors.isNotEmpty())RestFurniture.color(source(layer.path),catalog.furniture.getValue(layer.assetId),layer.colors)else source(layer.path)
-        return paintAppearance(actor.appearance,actor.pose)
+        return paintAppearance(actor.appearance,actor.pose,privateBadge=privateBadge)
     }
     fun namedAppearance(bodyId:String,id:String,name:String):RestHomeContract.Appearance{
         val def=definitions.getValue(bodyId).jsonObject
         return RestHomeContract.validate(catalog,RestHomeContract.Appearance(id,name,bodyId,catalog.version,
             def.str("defaultPalette"),def["defaultVariant"]?.jsonPrimitive?.contentOrNull))
     }
-    fun paintAppearance(a:RestHomeContract.Appearance,pose:String,propId:String?=null,motionMillis:Int?=null):String{
+    fun paintAppearance(a:RestHomeContract.Appearance,pose:String,propId:String?=null,motionMillis:Int?=null,privateBadge:PrivateBadge?=null):String{
         val body=bodies.getValue(a.bodyId)
         val prop=propId?.let{id->propCatalog.getValue("props").jsonArray.map{it.jsonObject}.single{it.str("id")==id}}
         val mount=if(prop==null)null else propCatalog.getValue("mounts").jsonObject.getValue(a.bodyId) as? JsonObject
         return RestHomeCreaturePainter.paint(source(body.str("file")),body,definitions.getValue(a.bodyId).jsonObject,accessories,
-            RestHomeContract.validate(catalog,a),pose,prop,mount,prop?.let{source(it.str("file"))},motionMillis)
+            // Imported legacy online badge metadata is retained, but this
+            // Native installation never draws a packaged brand glyph.
+            RestHomeContract.validate(catalog,a).copy(badge="none"),pose,prop,mount,prop?.let{source(it.str("file"))},motionMillis,privateBadge)
     }
 }
 internal fun JsonObject.str(key:String)=getValue(key).jsonPrimitive.content

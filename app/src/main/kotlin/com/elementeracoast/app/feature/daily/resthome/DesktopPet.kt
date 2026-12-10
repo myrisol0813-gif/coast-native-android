@@ -163,6 +163,7 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
                         try{
                             val mode=desktopPetMode(journal.state())
                             val household=if(mode!=null)households.read() else null
+                            if(household!=null)withContext(Dispatchers.IO){art.reloadPrivateBadges()}
                             frame=if(mode==null||household==null)null else {
                                 val model=household.appearances.first{it.id==household.bindings["model"]}
                                 val human=if(household.humanEnabled)household.appearances.first{it.id==household.bindings["human"]}else null
