@@ -157,12 +157,12 @@ internal class LocalToolSession private constructor(
         val now=h.turns.firstOrNull{it.id==turn}?:return false
         if(sequenceId!=null&&!LocalReplyRunStore(s).allowsMedia(cid,turn,requireNotNull(sourceTurn).let{it.user.variants[it.user.active].id},groupMessageId.orEmpty(),sequenceId))return false
         if(sequenceId==null&&LocalReplyRunStore(s).active(cid))return false
-        fun withoutTarget(t:RemoteTurn)=t.copy(assistant=t.assistant.copy(variantsByUserVariant=t.assistant.variantsByUserVariant.mapValues{(_,v)->v.filterNot{it.id==stickerMessageId}}))
-        val same=if(stickerMessageId!=null)withoutTarget(origin)==withoutTarget(now) else image?.sameTurn(origin,now)?: (now==origin)
+        val same=if(stickerMessageId!=null)sameMediaSource(origin,now,stickerMessageId) else image?.sameTurn(origin,now)?: (now==origin)
         if(cache.conversations().none{it.id==cid&&it.deletedAt==null}||!same)return false
         if(spec.name.startsWith("sticker_")){
             val v=now.assistant.variantsByUserVariant[now.user.active.toString()]?.singleOrNull{it.id==stickerMessageId}
-            if(v==null||v.hidden||now.user.variants.getOrNull(now.user.active)?.hidden!=false||v.finishReason !in setOf("sticker_tool_ready","sticker_saved","image_tool_ready","image_saved"))return false
+            val lazy=v==null&&sequenceId==null&&!stickerSaved&&image?.saved!=true&&now==origin
+            if(now.user.variants.getOrNull(now.user.active)?.hidden!=false||!lazy&&(v==null||v.hidden||v.finishReason !in setOf("sticker_tool_ready","sticker_saved","image_tool_ready","image_saved")))return false
             return when(spec.name){
                 "sticker_add"->stickerAdd&&h.contextSettings.stickerAddEnabled&&h.contextSettings.localModelWriteEnabled
                 "sticker_search"->stickerSend&&h.contextSettings.stickerSendEnabled&&h.contextSettings.localModelToolsEnabled&&h.contextSettings.localModelWriteEnabled
@@ -263,7 +263,7 @@ internal class LocalToolSession private constructor(
                 }
                 "sticker_send"->{
                     val uid=requireNotNull(sourceTurn).let{it.user.variants[it.user.active].id}
-                    val sent=lib.deliver(cid,turn,uid,requireNotNull(stickerMessageId),string("sticker_id",160),true,sequenceId)
+                    val sent=lib.deliver(cid,turn,uid,requireNotNull(stickerMessageId),string("sticker_id",160),true,sequenceId,if(sequenceId==null&&!stickerSaved&&image?.saved!=true)sourceTurn else null,modelId)
                     stickerSaved=true
                     buildJsonObject{put("ok",true);put("status","saved");put("reused",sent.reused);putJsonObject("attachment"){put("id",sent.attachment.id);put("type","image");put("mime",sent.attachment.mime);put("size",sent.attachment.size)}}
                 }
@@ -489,7 +489,12 @@ internal class LocalToolSession private constructor(
             if(!cross&&!tools&&!write)return null
             val sourceTurn=h.turns.firstOrNull{it.id==turn}?:return null
             val journal=runCatching{LocalRestJournal(store).prepare(cid,turn,modelId,tools,write)}.getOrNull()
-            val mediaId=messageId?.takeIf{mid->(h.contextSettings.stickerAddEnabled||h.contextSettings.stickerSendEnabled)&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")&&requireNotNull(sourceTurn).let{it.assistant.variantsByUserVariant[it.user.active.toString()]}?.any{it.id==mid&&!it.hidden&&it.finishReason in setOf("image_tool_ready","sticker_tool_ready")}==true}
+            val mediaId=messageId?.takeIf{mid->
+                val list=sourceTurn.assistant.variantsByUserVariant[sourceTurn.user.active.toString()].orEmpty()
+                val slot=list.singleOrNull{it.id==mid}
+                (h.contextSettings.stickerAddEnabled||h.contextSettings.stickerSendEnabled)&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")&&
+                    (slot?.let{!it.hidden&&it.finishReason in setOf("image_tool_ready","sticker_tool_ready")}==true||sequenceId==null&&slot==null&&list.size<20)
+            }
             return LocalToolSession(store,cid,turn,sourceTurn,cross,tools,write,modelId,base,wireLimit,web?.takeIf{request?.mode!="keyword"&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},voice?.takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},image,mediaId,mediaId!=null&&tools&&write&&h.contextSettings.stickerSendEnabled,mediaId!=null&&write&&h.contextSettings.stickerAddEnabled,sequenceId,messageId,(h.contextSettings.workbenchPrompt?:com.elementeracoast.app.core.model.DEFAULT_WORKBENCH_PROMPT).takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")}.orEmpty(),journalSource=journal,restMaster=restMaster?:if(journal?.let{it.rest&&it.activeId!=null}==true)runCatching{NativeWorkspace.masterFor(store)}.getOrNull()else null)
         }
     }

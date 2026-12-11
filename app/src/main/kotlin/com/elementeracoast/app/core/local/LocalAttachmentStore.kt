@@ -242,7 +242,7 @@ internal class ManualImageFailure(val type:String,override val message:String,va
 
 /** Explicit owner request, exact reserved branch, no repeated provider request.
  * The network is deliberately outside the workspace transaction and router lock. */
-internal fun runLocalManualImageGeneration(store:LocalPersistence,config:LocalProviderConfig?,input:JsonObject,discover:(String)->List<LocalImageProvider.Model> = {key->LocalImageProvider().discover(key)},generate:(LocalImageProvider.Config,JsonObject)->LocalImageProvider.Generated={c,p->LocalImageProvider().generate(c,p)},modelTool:Boolean=false,visionSupported:Boolean?=null,expectedModel:String?=null,onSaved:((SavedGeneratedImage)->Unit)?=null,sequenceId:String?=null):JsonObject{
+internal fun runLocalManualImageGeneration(store:LocalPersistence,config:LocalProviderConfig?,input:JsonObject,discover:(String)->List<LocalImageProvider.Model> = {key->LocalImageProvider().discover(key)},generate:(LocalImageProvider.Config,JsonObject)->LocalImageProvider.Generated={c,p->LocalImageProvider().generate(c,p)},modelTool:Boolean=false,visionSupported:Boolean?=null,expectedModel:String?=null,onSaved:((SavedGeneratedImage)->Unit)?=null,sequenceId:String?=null,lazySource:RemoteTurn?=null,replyModel:String?=null):JsonObject{
     fun fail(type:String,message:String,status:Int=400):Nothing=throw ManualImageFailure(type,message,status)
     if(input.keys!=setOf("conversation_id","turn_id","user_variant_id","message_id","prompt"))fail("image_request_invalid","生成图像请求无效。")
     fun str(k:String)=(input[k] as? JsonPrimitive)?.takeIf{it.isString}?.content?:fail("image_request_invalid","缺少消息版本或绘图提示。")
@@ -268,12 +268,13 @@ internal fun runLocalManualImageGeneration(store:LocalPersistence,config:LocalPr
         val k=i.toString();val branch=t.assistant.variantsByUserVariant[k].orEmpty()
         val target=branch.singleOrNull{it.id==mid}
         if(modelTool&&!h.contextSettings.localModelWriteEnabled)fail("image_permission_revoked","本机模型写入权限未开启。",403)
-        if(existing.any{it.finishReason=="image_pending"}||(if(modelTool) target==null||target.hidden||target.finishReason !in setOf("image_tool_ready","sticker_saved")||target.attachments.size>=12||target.attachments.any{it.stickerDelivery?.messageId!=mid}||existing.count{it.id==mid}!=1 else existing.any{it.id==mid}))fail("image_already_reserved","已有生成任务或此请求已使用；不会再次生成。",409)
-        if(!modelTool&&branch.size>=20)fail("image_branch_full","当前回复版本已满。",409)
+        val lazy=modelTool&&sequenceId==null&&target==null&&lazySource==t&&existing.none{it.id==mid}
+        if(existing.any{it.finishReason=="image_pending"}||(if(modelTool) !lazy&&(target==null||target.hidden||target.finishReason !in setOf("image_tool_ready","sticker_saved")||target.attachments.size>=12||target.attachments.any{it.stickerDelivery?.messageId!=mid}||existing.count{it.id==mid}!=1) else existing.any{it.id==mid}))fail("image_already_reserved","已有生成任务或此请求已使用；不会再次生成。",409)
+        if((!modelTool||lazy)&&branch.size>=20)fail("image_branch_full","当前回复版本已满。",409)
         val now=java.time.Instant.now().toString()
-        val pending=RemoteVariant(id=mid,content="",createdAt=now,modelId=model,finishReason="image_pending",generationSource="chat")
-        val variants=if(modelTool)branch.map{if(it.id==mid)it.copy(finishReason="image_pending",createdAt=now)else it}else branch+pending
-        val next=t.copy(assistant=t.assistant.copy(variantsByUserVariant=t.assistant.variantsByUserVariant+(k to variants),activeByUserVariant=if(modelTool)t.assistant.activeByUserVariant else t.assistant.activeByUserVariant+(k to branch.size)))
+        val pending=RemoteVariant(id=mid,content="",createdAt=now,modelId=if(lazy)replyModel?:model else model,finishReason="image_pending",generationSource="chat")
+        val variants=if(modelTool&&!lazy)branch.map{if(it.id==mid)it.copy(finishReason="image_pending",createdAt=now)else it}else branch+pending
+        val next=t.copy(assistant=t.assistant.copy(variantsByUserVariant=t.assistant.variantsByUserVariant+(k to variants),activeByUserVariant=if(modelTool&&!lazy)t.assistant.activeByUserVariant else t.assistant.activeByUserVariant+(k to branch.size)))
         cache.putHistory(cid,h.copy(updatedAt=now,turns=h.turns.map{if(it.id==tid)next else it}))
         LocalReplyRunStore(s).syncMediaHistory(cid,sequenceId)
     }
