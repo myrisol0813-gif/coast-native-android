@@ -47,7 +47,8 @@ class LocalCoastTransportTest {
         val store=MemoryLocalPersistence();val api=client(store)
         fun create()=call(api,"/api/chat/conversations","POST").second.getValue("conversation").jsonObject.getValue("id").jsonPrimitive.content
         val cid=create();val other=create();val path="/api/chat/history?conversation_id="+cid
-        assertEquals(200,call(api,path,"PUT","""{"turns":[{"id":"t1","user":{"variants":[{"id":"u1","content":"selected\\n\\nnot saved"}]}}]}""").first)
+        assertEquals(200,call(api,path,"PUT","""{"turns":[{"id":"t1","user":{"variants":[{"id":"u1","content":"selected\n\nnot saved"}]}}]}""").first)
+        assertEquals("selected\n\nnot saved",com.elementeracoast.app.core.remote.RemoteCacheStore(store).history(cid)!!.turns.single().user.variants.single().content)
         val originals=LocalAttachmentStore(store)
         val kept=originals.upload(cid,"keep.txt","text/plain",byteArrayOf(1,2,3))
         val discarded=originals.upload(cid,"discard.txt","text/plain",byteArrayOf(4,5))
