@@ -111,6 +111,12 @@ internal class LocalAttachmentStore(private val store:LocalPersistence){
         if(content.isNotEmpty())next[index]=next[index].copy(content=next[index].content+"\n\n"+content.joinToString("\n\n"))
         return AttachmentContext(next,RemoteDeskAttachments(uploaded=ids.size,deliveredToModel=items.size,delivered=items,vision=RemoteDeskAttachmentVision(supported=false,imagesDelivered=images.size)),images)
     }
+    fun moveSavedOriginals(cid:String,owner:String,ids:Set<String>){
+        val rows=entries();val selected=rows.filter{it.metadata.str("conversation_id")==cid&&it.metadata.str("id") in ids}
+        require(selected.map{it.metadata.str("id")}.toSet()==ids){"独立原件缺失，未删除窗口。"}
+        selected.forEach{bytes(it)}
+        writeIndex(rows.map{if(it in selected)it.copy(metadata=JsonObject(it.metadata+mapOf("conversation_id" to JsonPrimitive(owner),"turn_id" to JsonNull)))else it})
+    }
     fun deleteConversation(cid:String){
         val rows=entries();val removed=rows.filter{it.metadata.str("conversation_id")==cid}
         writeIndex(rows-removed.toSet())

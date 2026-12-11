@@ -194,7 +194,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
             return response(r,if(method=="POST"&&path=="/api/chat/partitions")201 else 200,LocalChatPartitions(store).execute(method,path.removePrefix("/api/chat/partitions"),payload))
         }
         if (path == "/api/chat/conversations") {
-            if (method == "GET") return ok(r, "conversations" to array(RemoteConversation.serializer(), cache.conversations()))
+            if (method == "GET") return ok(r, "conversations" to array(RemoteConversation.serializer(), cache.conversations().filter{it.source!="saved_materials"}))
             if (method == "POST") {
                 val b = body(r)
                 val room = b.str("room_type").orEmpty().takeIf { it in setOf("main", "radio", "lighthouse") } ?: "main"
@@ -214,14 +214,15 @@ class LocalCoastTransport(private val store: LocalPersistence,
                 return ok(r, "conversation" to element(RemoteConversation.serializer(), next))
             }
             if (method == "DELETE") {
+                if(current.source=="saved_materials")return failure(r,409,"saved_materials","独立珍藏请从对应资料入口管理。")
                 if(LocalReplyRunStore(store).active(cid)||LocalDreamLedger(store).active(cid))return failure(r,409,"generation_active","当前窗口正在执行活动。")
                 store.atomic{staged->
                     require(!LocalDreamLedger(staged).active(cid)){"窗口正在自主唤醒。"}
-                    LocalSideRecords(staged).removeConversation(cid)
+                    retainSavedMaterials(staged,current)
                     LocalDogtalkStore(staged).deleteConversation(cid)
                     LocalDreamArchive(staged).remove(cid)
                     val c=RemoteCacheStore(staged,strictReads=true)
-                    c.putConversations(all.filterNot{it.id==cid});c.removeHistory(cid)
+                    c.putConversations(c.conversations().filterNot{it.id==cid});c.removeHistory(cid)
                     LocalRikkaImport(staged).deletedSource(current)
                     LocalChatProjects(staged).removeConversation(cid)
                     LocalChatPartitions(staged).removeConversation(cid)
@@ -230,6 +231,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
                     s.write(LocalSoilStore.Rows(old.current.filterNot{it["conversation_id"]?.jsonPrimitive?.content==cid},old.history.filterNot{it["conversation_id"]?.jsonPrimitive?.content==cid}))
                     val audit=LocalToolAudit(staged);audit.write(audit.read().filterNot{it["conversation_id"]?.jsonPrimitive?.content==cid})
                 }
+                toolSessions.keys.removeAll{it.startsWith(cid+":")}
                 return ok(r)
             }
         }
@@ -243,6 +245,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
                 return ok(r,"source" to JsonPrimitive("local"),"history" to element(RemoteHistory.serializer(),LocalHistoryRevision.receipt(h)))
             }
             if (method == "PUT") {
+                if(cache.conversations().any{it.id==cid&&it.source=="saved_materials"})return failure(r,409,"saved_materials","独立珍藏不能写入聊天记录。")
                 val input=json.decodeFromJsonElement(RemoteHistory.serializer(),body(r))
                 val h=store.readConsistent{s->
                     val c=RemoteCacheStore(s,strictReads=true)

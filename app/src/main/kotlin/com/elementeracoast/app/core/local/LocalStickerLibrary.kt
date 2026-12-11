@@ -57,6 +57,9 @@ internal class LocalStickerLibrary(private val store:LocalPersistence){
         val e=Entry("sticker_"+UUID.randomUUID(),source.id,attachment.id,desc,"owner",true,System.currentTimeMillis())
         write(s,entries(s)+e);e
     }
+    fun moveSavedOriginals(cid:String,owner:String){
+        val old=entries(store);write(store,old.map{if(it.conversationId==cid)it.copy(conversationId=owner)else it})
+    }
     fun listOwner():List<Entry> = store.readConsistent{entries(it)}
     fun archiveRows():List<JsonObject>{
         val live=RemoteCacheStore(store,strictReads=true).conversations().filter{it.deletedAt==null}.map{it.id}.toSet()
