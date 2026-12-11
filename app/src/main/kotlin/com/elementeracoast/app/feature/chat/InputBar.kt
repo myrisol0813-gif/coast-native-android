@@ -316,7 +316,9 @@ private fun RoundComposerButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by if (orbitActive) orbitPressScale(pressed) else animateFloatAsState(if (pressed) .94f else 1f, label = "composer press")
+    val orbit = orbitActive
+    val scale by animateFloatAsState(if (pressed && !orbit) .94f else 1f, label = "composer press")
+    val travel by orbitKeyTravel(pressed && orbit)
     Box(
         modifier = modifier
             .size(CoastChatTokens.ComposerTouchTarget)
@@ -330,7 +332,7 @@ private fun RoundComposerButton(
         contentAlignment = Alignment.Center
     ) {
         SnowLetterSurface(
-            modifier = Modifier.size(CoastChatTokens.ComposerVisualButton).graphicsLayer { scaleX = scale; scaleY = scale },
+            modifier = Modifier.size(CoastChatTokens.ComposerVisualButton).graphicsLayer { scaleX = scale; scaleY = scale; translationY = travel.dp.toPx() },
             role = SnowLetterSurfaceRole.ComposerButton,
             pressed = pressed,
             fallbackColor = background,

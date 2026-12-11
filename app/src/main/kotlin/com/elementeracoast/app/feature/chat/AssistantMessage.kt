@@ -38,6 +38,9 @@ import com.elementeracoast.app.core.model.ChatMessage
 import com.elementeracoast.app.core.model.MessageAction
 import com.elementeracoast.app.core.model.ReplySegments
 import com.elementeracoast.app.core.model.ThoughtSoilSnapshot
+import com.elementeracoast.app.ui.theme.OrbitGearRing
+import com.elementeracoast.app.ui.theme.orbitActive
+import com.elementeracoast.app.ui.theme.orbitSignal
 import com.elementeracoast.app.ui.theme.CoastChatTokens
 import com.elementeracoast.app.ui.theme.SnowLetterSurface
 import com.elementeracoast.app.ui.theme.SnowLetterSurfaceRole
@@ -71,7 +74,7 @@ internal fun AssistantMessage(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            AssistantAvatar(avatarBitmap, onAvatarClick)
+            AssistantAvatar(avatarBitmap, isStreamingTail, onAvatarClick)
             if (timeLabel.isNotBlank()) {
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -204,10 +207,29 @@ private fun ThoughtSoilHeaderPill(soil: ThoughtSoilSnapshot, onClick: () -> Unit
 }
 
 @Composable
-private fun AssistantAvatar(bitmap: ImageBitmap?, onClick: () -> Unit) {
+private fun AssistantAvatar(bitmap: ImageBitmap?, streaming: Boolean, onClick: () -> Unit) {
+    if (orbitActive) {
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.size(CoastChatTokens.AssistantAvatarSize).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            OrbitGearRing(streaming, Modifier.size(CoastChatTokens.AssistantAvatarSize))
+            AssistantAvatarFace(bitmap, Modifier.size(CoastChatTokens.AssistantAvatarSize - 8.dp)
+                .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant))
+            if (streaming) androidx.compose.foundation.layout.Box(
+                Modifier.align(Alignment.BottomEnd).size(5.dp).background(orbitSignal, CircleShape)
+            )
+        }
+        return
+    }
     val modifier = Modifier.size(CoastChatTokens.AssistantAvatarSize).clip(CircleShape)
         .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f), CircleShape)
         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .82f)).clickable(onClick = onClick)
+    AssistantAvatarFace(bitmap, modifier)
+}
+
+@Composable
+private fun AssistantAvatarFace(bitmap: ImageBitmap?, modifier: Modifier) {
     if (bitmap != null) {
         Image(bitmap = bitmap, contentDescription = "更换助手头像", contentScale = ContentScale.Crop, modifier = modifier)
     } else {
