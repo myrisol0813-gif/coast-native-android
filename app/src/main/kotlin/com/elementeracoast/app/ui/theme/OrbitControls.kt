@@ -185,13 +185,19 @@ internal fun OrbitGearRing(active: Boolean, modifier: Modifier = Modifier) {
         val radius = size.minDimension / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
         val path = Path()
-        val points = 48
-        for (i in 0 until points) {
-            val radians = i * 2.0 * Math.PI / points
-            val r = radius * if (i % 4 == 1 || i % 4 == 2) .96f else .83f
-            val x = center.x + cos(radians).toFloat() * r
-            val y = center.y + sin(radians).toFloat() * r
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        // Eight broad, chamfered teeth rather than twelve fine serrations.
+        val teeth = 8
+        val pitch = 2.0 * Math.PI / teeth
+        val shoulders = doubleArrayOf(-.49, -.34, -.24, .24, .34, .49)
+        val profile = floatArrayOf(.80f, .80f, .98f, .98f, .80f, .80f)
+        for (tooth in 0 until teeth) {
+            for (step in shoulders.indices) {
+                val radians = (tooth + shoulders[step]) * pitch
+                val r = radius * profile[step]
+                val x = center.x + cos(radians).toFloat() * r
+                val y = center.y + sin(radians).toFloat() * r
+                if (tooth == 0 && step == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
         }
         path.close()
         onDrawBehind {
