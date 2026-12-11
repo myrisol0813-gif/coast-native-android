@@ -138,7 +138,7 @@ function shellHTML(closable) {
     <div class="ec-keys">${tracks.map((t,i)=>key(t.room,['聊天','电波','来信'][i],i)).join('')}${key('play','音乐')}${key('sticker','贴纸')}${key('skin','外观')}${key('open','进入房间')}</div>
     <section class="ec-music" hidden>
       <div class="ec-lyrics"><span></span><strong></strong><span></span></div>
-      <input type="range" class="ec-seek" min="0" max="1" value="0" aria-label="播放进度" disabled>
+      <label class="ec-seek-label"><span>播放进度</span><input type="range" class="ec-seek" min="0" max="1" value="0" aria-label="播放进度" disabled></label>
       <div class="ec-music-controls"><button data-do="musicBack" aria-label="返回导航">←</button><button data-do="record-prev" aria-label="上一首" disabled>Ⅰ◀</button><button data-do="record-play" aria-label="播放或暂停音乐" disabled>▶</button><button data-do="record-next" aria-label="下一首" disabled>▶Ⅰ</button><button data-do="musicList" aria-label="唱片柜">♫</button></div>
       <div class="ec-record-list" hidden></div><small class="ec-record-error" role="status"></small>
     </section>
@@ -166,11 +166,13 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    dismiss(false);music=value;
    $('.ec-keys').hidden=value;$('.ec-music').hidden=!value;
    $('.ec-record-list').hidden=true;$('.ec-lcd').disabled=value;
+   if(value)$('.ec-lcd').setAttribute('aria-label','当前曲目');
    if(value){
      motion?.cancel();
      $('.ec-record').innerHTML='<span class="ec-spinner"><span class="ec-generic-disc"></span></span>';
      $('.ec-pic').innerHTML=glyph('play');
      $('.ec-glass').setAttribute('aria-label','播放或暂停音乐');
+     $('.ec-music-controls [data-do="musicBack"]').focus({preventScroll:true});
      update(currentSnapshot,null,'',false);send('music');
    }else{
      unit.classList.remove('ec-playing');$('.ec-record').innerHTML=disc(index);

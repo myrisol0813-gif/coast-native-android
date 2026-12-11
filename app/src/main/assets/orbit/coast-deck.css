@@ -167,7 +167,8 @@
 .ec-lyrics { height:27cqw;display:grid;align-content:center;gap:1.4cqw;padding:2cqw;text-align:center;background:#fbf4e2;color:#817e70;border-radius:2cqw;overflow:hidden; }
 .ec-lyrics strong { color:#3b5559;font-size:4.5cqw; }
 .ec-lyrics span,.ec-lyrics strong { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.ec-seek { width:100%;accent-color:var(--special);margin:2cqw 0; }
+.ec-seek-label { display:block;margin-top:1.5cqw;font-size:3cqw; }
+.ec-seek { display:block;width:100%;accent-color:var(--special);margin:1cqw 0 2cqw; }
 .ec-music-controls { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1cqw; }
 .ec-music .ec-music-controls button { color:var(--ec-lcd);background:var(--keys);border-radius:2cqw;min-height:10cqw;font-size:4cqw; }
 .ec-music .ec-music-controls button[data-do="record-play"] { background:var(--special); }
