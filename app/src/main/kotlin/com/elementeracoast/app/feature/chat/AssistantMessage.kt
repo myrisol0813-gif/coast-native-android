@@ -40,6 +40,7 @@ import com.elementeracoast.app.core.model.ReplySegments
 import com.elementeracoast.app.core.model.ThoughtSoilSnapshot
 import com.elementeracoast.app.ui.theme.OrbitGearRing
 import com.elementeracoast.app.ui.theme.orbitActive
+import com.elementeracoast.app.ui.theme.orbitPanel
 import com.elementeracoast.app.ui.theme.orbitSignal
 import com.elementeracoast.app.ui.theme.CoastChatTokens
 import com.elementeracoast.app.ui.theme.SnowLetterSurface
@@ -189,12 +190,7 @@ internal fun AssistantMessage(
 @Composable
 private fun ThoughtSoilHeaderPill(soil: ThoughtSoilSnapshot, onClick: () -> Unit) {
     val label = "思维壤 · ${soil.afterthoughts.size} 条余思"
-    SnowLetterSurface(
-        modifier = Modifier.clickable(onClick = onClick),
-        role = SnowLetterSurfaceRole.StatusCard,
-        fallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .42f),
-        fallbackShape = RoundedCornerShape(999.dp)
-    ) {
+    val pillContent: @Composable () -> Unit = {
         Text(
             text = label,
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
@@ -203,6 +199,18 @@ private fun ThoughtSoilHeaderPill(soil: ThoughtSoilSnapshot, onClick: () -> Unit
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+    if (orbitActive) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.orbitPanel(inset = true, display = true).clickable(onClick = onClick)
+        ) { pillContent() }
+    } else {
+        SnowLetterSurface(
+            modifier = Modifier.clickable(onClick = onClick),
+            role = SnowLetterSurfaceRole.StatusCard,
+            fallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .42f),
+            fallbackShape = RoundedCornerShape(999.dp)
+        ) { pillContent() }
     }
 }
 
