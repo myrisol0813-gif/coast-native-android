@@ -81,7 +81,7 @@ internal fun CoastTopBar(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         state.activeFeature.title,
-                        color = if (orbitActive) orbitCream else androidx.compose.material3.LocalContentColor.current,
+                        color = if (orbitActive) orbitCaseInk else androidx.compose.material3.LocalContentColor.current,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -89,7 +89,7 @@ internal fun CoastTopBar(
                     )
                     Text(
                         state.activeFeature.subtitle,
-                        color = if (orbitActive) orbitCream else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (orbitActive) orbitCaseInk else MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

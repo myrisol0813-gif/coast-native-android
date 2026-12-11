@@ -248,7 +248,7 @@ fun CoastComposer(
             Spacer(Modifier.size(CoastChatTokens.ComposerGap))
 
             val actionBackground = if (orbitActive) {
-                if (isStreaming) orbitStatusBar else orbitSignal
+                if (isStreaming) orbitDisplayFace else orbitSignalFace
             } else if (isStreaming) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
             val actionForeground = snowLetterComposerGlyphColor(
                 if (orbitActive) orbitInk else if (isStreaming) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimary
