@@ -45,8 +45,8 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 34
-        versionCode = 157
-        versionName = "0.1.155"
+        versionCode = 158
+        versionName = "0.1.156"
         buildConfigField("String", "COAST_API_BASE_URL", "\"https://app.elementeracoast.com\"")
         // Feature availability is on; each window must still explicitly authorize execution.
         // Build overrides remain available for diagnostic or restricted distributions.
