@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -146,7 +145,7 @@ internal fun Modifier.orbitMessageFrame(fill: Color): Modifier {
 internal fun OrbitGearRing(active: Boolean, modifier: Modifier = Modifier) {
     val angle = remember { Animatable(0f) }
     LaunchedEffect(active) {
-        if (active) {
+        if (active && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled())) {
             while (true) {
                 val start = angle.value % 360f
                 angle.snapTo(start)
@@ -157,7 +156,11 @@ internal fun OrbitGearRing(active: Boolean, modifier: Modifier = Modifier) {
                 angle.snapTo(0f)
             }
         } else if (angle.value != 0f) {
-            angle.animateTo(angle.value + 12f, tween(600, easing = FastOutSlowInEasing))
+            if (android.os.Build.VERSION.SDK_INT >= 26 && !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                angle.snapTo(0f)
+            } else {
+                angle.animateTo(angle.value + 12f, tween(600, easing = FastOutSlowInEasing))
+            }
         }
     }
     Box(modifier.graphicsLayer { rotationZ = angle.value }.drawWithCache {
