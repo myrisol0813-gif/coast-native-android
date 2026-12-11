@@ -31,8 +31,9 @@ import kotlinx.coroutines.delay
     }
     DisposableEffect(Unit){
         val future=MediaController.Builder(context,SessionToken(context,ComponentName(context,RecordsService::class.java))).buildAsync()
-        future.addListener({try{controller=future.get()}catch(e:Exception){error=e.message?:"播放器不可用"}},androidx.core.content.ContextCompat.getMainExecutor(context))
-        onDispose{MediaController.releaseFuture(future)}
+        var disposed=false
+        future.addListener({if(!disposed)try{controller=future.get()}catch(e:Exception){error=e.message?:"播放器不可用"}},androidx.core.content.ContextCompat.getMainExecutor(context))
+        onDispose{disposed=true;MediaController.releaseFuture(future)}
     }
     LaunchedEffect(controller,tracks){
         val c=controller?:return@LaunchedEffect

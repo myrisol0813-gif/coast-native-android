@@ -2,6 +2,19 @@ package com.elementeracoast.app.feature.shell
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.content.ComponentName
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.elementeracoast.app.feature.records.RecordsService
+import com.elementeracoast.app.feature.records.RecordsStore
+import com.elementeracoast.app.feature.records.RecordsContract
+import com.elementeracoast.app.feature.records.recordItem
+import kotlinx.coroutines.delay
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -23,12 +36,70 @@ import kotlinx.coroutines.launch
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
-    var records by remember { mutableStateOf(false) }
-    if (records) { com.elementeracoast.app.feature.records.RecordsSheet { records = false }; return }
+    val context = LocalContext.current
+    val store = remember { RecordsStore(context) }
+    var music by remember { mutableStateOf(false) }
+    var controller by remember { mutableStateOf<MediaController?>(null) }
+    var connectionError by remember { mutableStateOf("") }
+    if(music) DisposableEffect(Unit) {
+        val future = MediaController.Builder(context, SessionToken(context, ComponentName(context, RecordsService::class.java))).buildAsync()
+        var disposed = false
+        future.addListener({
+            if (!disposed) try { controller = future.get() } catch (e: Exception) { connectionError = e.message ?: "播放器不可用" }
+        }, ContextCompat.getMainExecutor(context))
+        onDispose { disposed = true; controller = null; MediaController.releaseFuture(future) }
+    }
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     var player by remember { mutableStateOf<WebView?>(null) }
     var closing by remember { mutableStateOf(false) }
+    LaunchedEffect(player, music, controller, connectionError) {
+        val view = player ?: return@LaunchedEffect
+        if(!music)return@LaunchedEffect
+        val tracks = store.tracks()
+        val list = tracks.map { mapOf("id" to it.id, "title" to it.title) }
+        while (true) {
+            val c = controller
+            val t = tracks.find { it.id == c?.currentMediaItem?.mediaId }
+            val state = when {
+                connectionError.isNotEmpty() || c?.playerError != null -> "error"
+                c == null || t == null -> "idle"
+                c.playbackState == Player.STATE_ENDED -> "ended"
+                c.playbackState == Player.STATE_BUFFERING -> "buffering"
+                c.isPlaying -> "playing"
+                else -> "paused"
+            }
+            val snapshot = RecordsContract.snapshot(t, state, c?.currentPosition ?: -1L, c?.duration ?: -1L)
+            view.evaluateJavascript("window.orbitRecords?.update(" + Json.encodeToString(snapshot) + "," + Json.encodeToString(list) + "," + Json.encodeToString(connectionError.ifEmpty { c?.playerError?.message.orEmpty() }) + "," + (c!=null) + ")", null)
+            delay(350)
+        }
+    }
+    val musicCommand = rememberUpdatedState<(Uri) -> Unit> { uri ->
+        val action=uri.lastPathSegment
+        if(action=="music"){connectionError="";music=true}
+        else if(action=="music-back"){music=false}
+        else {
+            val c = controller
+            if (c != null) try {
+                val tracks = store.tracks()
+                fun select(id: String) {
+                    val i = tracks.indexOfFirst { it.id == id }
+                    if (i >= 0) { c.setMediaItems(tracks.map(::recordItem), i, 0); c.prepare(); c.play() }
+                }
+                when (action) {
+                    "record-play" -> if (c.playWhenReady) c.pause() else if (c.currentMediaItem != null) {
+                        if (c.playbackState == Player.STATE_IDLE) c.prepare()
+                        if (c.playbackState == Player.STATE_ENDED) c.seekTo(0)
+                        c.play()
+                    } else tracks.firstOrNull()?.let { select(it.id) }
+                    "record-prev" -> c.seekToPreviousMediaItem()
+                    "record-next" -> c.seekToNextMediaItem()
+                    "record-seek" -> uri.getQueryParameter("ms")?.toLongOrNull()?.let { if (c.duration > 0) c.seekTo(it.coerceIn(0L,c.duration)) }
+                    "record-select" -> uri.getQueryParameter("id")?.let { select(it) }
+                }
+            } catch(e:Exception){connectionError=e.message?:"播放操作失败"}
+        }
+    }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(190)) }
     val finish = rememberUpdatedState<(RoomType?) -> Unit> { room ->
         if (!closing) {
@@ -47,8 +118,8 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
         AndroidView(
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 alpha = progress.value
-                scaleX = .945f + .055f * progress.value
-                scaleY = scaleX
+                // Keep WebView accessibility and hit-test coordinates stable
+                // while the dialog fades in.
             },
             factory = { context ->
                 WebView(context).apply {
@@ -63,7 +134,7 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
                             val uri: Uri = request.url
                             if (request.isForMainFrame && uri.scheme == "orbit" && uri.host == "deck") {
                                 val action = uri.lastPathSegment
-                                if (action == "music") records = true
+                                if (action == "music" || action == "music-back" || action?.startsWith("record-") == true) musicCommand.value(uri)
                                 else if (action == "close") finish.value(null)
                                 else RoomType.entries.firstOrNull { it.wireValue == action }?.let { finish.value(it) }
                             }

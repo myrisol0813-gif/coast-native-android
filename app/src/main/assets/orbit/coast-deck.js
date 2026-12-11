@@ -136,6 +136,12 @@ function shellHTML(closable) {
       <span class="ec-out"><span class="ec-levels" aria-hidden="true">${seq(13,i=>`<i style="--h:${[23,50,33,80,47,93,64,32,60,82,44,26,51][i]}%;--d:${.37+(i*7%5)*.09}s"></i>`)}</span><span class="ec-time">00:00</span></span>
     </button>
     <div class="ec-keys">${tracks.map((t,i)=>key(t.room,['聊天','电波','来信'][i],i)).join('')}${key('play','音乐')}${key('sticker','贴纸')}${key('skin','外观')}${key('open','进入房间')}</div>
+    <section class="ec-music" hidden>
+      <div class="ec-lyrics"><span></span><strong></strong><span></span></div>
+      <input type="range" class="ec-seek" min="0" max="1" value="0" aria-label="播放进度" disabled>
+      <div class="ec-music-controls"><button data-do="musicBack" aria-label="返回导航">←</button><button data-do="record-prev" aria-label="上一首" disabled>Ⅰ◀</button><button data-do="record-play" aria-label="播放或暂停音乐" disabled>▶</button><button data-do="record-next" aria-label="下一首" disabled>▶Ⅰ</button><button data-do="musicList" aria-label="唱片柜">♫</button></div>
+      <div class="ec-record-list" hidden></div><small class="ec-record-error" role="status"></small>
+    </section>
     <div class="ec-tray" hidden><div class="ec-trayhead"><strong></strong><button type="button" data-do="dismiss" aria-label="收起">${glyph('close')}</button></div><div class="ec-options"></div></div>
    </div>
   </div>
@@ -154,7 +160,52 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
  host.innerHTML=shellHTML(Boolean(onClose));
  const $=s=>host.querySelector(s), unit=$('.ec-unit'), tray=$('.ec-tray'), time=$('.ec-time');
  let [index, sticker, skin] = selection;
- let playing=false, menu='', trigger=null;
+ let music=false, menu='', trigger=null, currentSnapshot=null, listSignature='';
+ const send=(action,query='')=>location.assign('orbit://deck/'+action+query);
+ function showMusic(value){
+   dismiss(false);music=value;
+   $('.ec-keys').hidden=value;$('.ec-music').hidden=!value;
+   $('.ec-record-list').hidden=true;$('.ec-lcd').disabled=value;
+   if(value){
+     motion?.cancel();
+     $('.ec-record').innerHTML='<span class="ec-spinner"><span class="ec-generic-disc"></span></span>';
+     $('.ec-pic').innerHTML=glyph('play');
+     $('.ec-glass').setAttribute('aria-label','播放或暂停音乐');
+     update(currentSnapshot,null,'',false);send('music');
+   }else{
+     unit.classList.remove('ec-playing');$('.ec-record').innerHTML=disc(index);
+     draw();time.textContent='00:00';send('music-back');
+   }
+ }
+ function update(s,tracks,error,connected){
+   if(s)currentSnapshot=s;
+   if(!music)return;
+   const actual=currentSnapshot;
+   unit.classList.toggle('ec-playing',actual?.state==='playing');
+   $('.ec-label small').textContent='RECORD';
+   $('.ec-label b').textContent=actual?.title||'尚未选曲';
+   const sec=Math.floor((actual?.position_ms||0)/1000);
+   time.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+   const lines=$('.ec-lyrics').children;
+   lines[0].textContent=actual?.lyrics?.previous?.text||'';
+   lines[1].textContent=actual?.lyrics?.current?.text||'';
+   lines[2].textContent=actual?.lyrics?.next?.text||'';
+   const seek=$('.ec-seek');seek.disabled=!connected||!(actual?.duration_ms>0);
+   if(document.activeElement!==seek){seek.max=actual?.duration_ms||1;seek.value=actual?.position_ms||0;}
+   $('[data-do="record-play"]').textContent=['playing','buffering'].includes(actual?.state)?'Ⅱ':'▶';
+   for(const b of host.querySelectorAll('[data-do^="record-"]'))b.disabled=!connected;
+   $('.ec-record-error').textContent=error||'';
+   if(tracks){
+     const sig=JSON.stringify(tracks);
+     if(sig!==listSignature){
+       listSignature=sig;const list=$('.ec-record-list');list.replaceChildren();
+       for(const t of tracks){const b=document.createElement('button');b.dataset.do='record-select';b.dataset.id=t.id;b.textContent=t.title;b.disabled=!connected;list.append(b);}
+       if(!tracks.length)list.textContent='请在海岸日报导入音频。';
+     }
+   }
+ }
+ $('.ec-seek').addEventListener('change',e=>send('record-seek','?ms='+encodeURIComponent(e.target.value)));
+ window.orbitRecords={update};
  const simple=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
  let motion;
  function draw(direction=0) {
@@ -207,7 +258,7 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    if(k==='sticker'||k==='skin')return options(k,b);
    if(k==='pick'){
       if(menu==='sticker')sticker=Number(b.dataset.index);else skin=Number(b.dataset.index);
-      draw();dismiss();
+      if(!music)draw();else {$('.ec-sticker').innerHTML=decal(sticker);$('.ec-sticker').hidden=sticker===3;unit.dataset.case=skin;onChange?.({index,sticker,skin});}dismiss();
       if(trigger?.hidden)$('.ec-key[data-do="sticker"]').focus({preventScroll:true});
       if(trigger.dataset.do==='sticker'&&!simple())$('.ec-sticker').animate?.([{transform:'rotate(10deg) scale(1.18)',opacity:.55},{transform:'rotate(-9deg) scale(.96)',offset:.72},{transform:'rotate(-7deg)'}],{duration:230});
       return;
@@ -216,9 +267,11 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    if(k==='close'){onClose?.();}
    if(k==='open'){onOpen?.(tracks[index],{index,sticker,skin});}
    if(k==='track' && Number(b.dataset.channel)!==index)turn(Number(b.dataset.channel)-index);
-   if(k==='play'||k==='playDisc'){
-     location.assign('orbit://deck/music');
-   }
+   if(k==='play'||k==='playDisc'){if(music)send('record-play');else showMusic(true);}
+   if(k==='musicBack')showMusic(false);
+   if(k==='musicList')$('.ec-record-list').hidden=!$('.ec-record-list').hidden;
+   if(k==='record-select')send(k,'?id='+encodeURIComponent(b.dataset.id));
+   else if(k.startsWith('record-'))send(k);
  }
  function key(e){
    if(!menu)return;
@@ -234,7 +287,7 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
  host.addEventListener('click',click);host.addEventListener('keydown',key);
  draw();
  return {stop(){dismiss(false);},destroy(){
-   motion?.cancel();host.removeEventListener('click',click);
+   delete window.orbitRecords;motion?.cancel();host.removeEventListener('click',click);
    host.removeEventListener('keydown',key);host.replaceChildren();
  }};
 }
