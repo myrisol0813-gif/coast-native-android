@@ -27,8 +27,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -38,40 +41,80 @@ internal val orbitInk = Color(0xFF203441)
 internal val orbitStatusBar = Color(0xFFB7D8CF)
 internal val orbitSignal = Color(0xFFED925E)
 internal const val ORBIT_GEAR_PERIOD_MS = 8500
+internal val orbitGearSize = 36.dp
+internal val orbitAvatarFaceSize = 28.dp
 internal val orbitCream = Color(0xFFFFF5DE)
-internal val orbitCase = Brush.linearGradient(listOf(Color(0xFF395564), Color(0xFF1D3443)))
+internal val orbitCaseColor = Color(0xFF29444F)
+internal val orbitCase = SolidColor(orbitCaseColor)
 internal val orbitActive: Boolean @Composable get() = LocalCoastAppearance.current.preset == CoastThemePreset.Orbit
 
-internal fun Modifier.orbitPanel(inset: Boolean = false, display: Boolean = false, radius: androidx.compose.ui.unit.Dp = if (inset) 8.dp else 6.dp, keyColor: Color? = null): Modifier {
-    val shape = RoundedCornerShape(radius)
-    val colors = when {
-        display -> listOf(Color(0xFF8FBDB6), Color(0xFFC8DED5), Color(0xFFB8DAD2))
-        inset -> listOf(Color(0xFFE2D2B7), Color(0xFFFFF9EB), Color(0xFFFFFAEE))
-        keyColor != null -> listOf(lerp(keyColor, Color.White, .12f), keyColor, lerp(keyColor, orbitInk, .22f))
-        else -> listOf(orbitCream, Color(0xFFF6EACF), Color(0xFFE1CDAB))
+/** Solid enamel faces, a flat side wall, and one small highlight. No gradient or blur.
+ * The side is clipped out under the face so translucent custom colors keep their alpha.
+ * All paint stays inside the original measured rectangle.
+ */
+internal fun Modifier.orbitSolidPlate(
+    fill: Color,
+    radius: Dp = 9.dp,
+    depth: Dp = 3.dp,
+    inset: Boolean = false,
+    display: Boolean = false,
+    rivets: Boolean = false,
+    signal: Boolean = false
+): Modifier = drawWithCache {
+    val h = size.height
+    val w = size.width
+    val sideHeight = depth.toPx().coerceIn(0f, h / 5f)
+    val faceHeight = (h - sideHeight).coerceAtLeast(0f)
+    val r = radius.toPx().coerceAtMost(minOf(w, faceHeight) / 2f)
+    val face = Path().apply {
+        addRoundRect(RoundRect(0f, 0f, w, faceHeight, CornerRadius(r)))
     }
-    return this.shadow(if (inset) 0.dp else 2.dp, shape)
-        .background(Brush.verticalGradient(colors), shape)
-        .drawWithCache {
-            val rim = 1.dp.toPx()
-            val edge = radius.toPx()
-            val innerSize = Size((size.width - rim * 4).coerceAtLeast(0f), (size.height - rim * 4).coerceAtLeast(0f))
-            onDrawBehind {
-                if (innerSize.width > 0f && innerSize.height > 0f) {
-                    drawRoundRect(
-                        if (inset) orbitInk.copy(alpha = .16f) else Color.White.copy(alpha = .55f),
-                        topLeft = Offset(rim * 2, rim * 2), size = innerSize,
-                        cornerRadius = CornerRadius((edge - rim).coerceAtLeast(0f)), style = Stroke(rim)
-                    )
-                    if (size.width > edge * 2) drawLine(
-                        if (inset) orbitInk.copy(alpha = .28f) else orbitInk.copy(alpha = .22f),
-                        Offset(edge, if (inset) rim * 2 else size.height - rim * 2),
-                        Offset(size.width - edge, if (inset) rim * 2 else size.height - rim * 2), rim
-                    )
-                }
+    val side = lerp(fill.copy(alpha = 1f), orbitInk, if (display) .28f else .26f).copy(alpha = fill.alpha)
+    val edge = lerp(fill.copy(alpha = 1f), orbitInk, if (display) .38f else .34f).copy(alpha = fill.alpha)
+    val highlight = Color.White.copy(alpha = .64f * fill.alpha)
+    val rim = .75.dp.toPx()
+    val insetLine = 3.dp.toPx()
+    val rivetRadius = 1.8.dp.toPx()
+    onDrawBehind {
+        if (w <= 0f || faceHeight <= 0f) return@onDrawBehind
+        if (sideHeight > 0f) clipPath(face, clipOp = ClipOp.Difference) {
+            drawRoundRect(side, size = size, cornerRadius = CornerRadius(r))
+        }
+        drawPath(face, fill)
+        drawPath(face, edge, style = Stroke(rim))
+        if (w > 2 * (r + insetLine) && faceHeight > insetLine * 2) {
+            drawLine(
+                if (inset) edge.copy(alpha = .32f * fill.alpha) else highlight,
+                Offset(r + insetLine, insetLine),
+                Offset(w - r - insetLine, insetLine),
+                strokeWidth = rim
+            )
+        }
+        if (rivets && w >= 38.dp.toPx() && faceHeight >= 24.dp.toPx()) {
+            val pin = 7.dp.toPx()
+            val pinColor = lerp(fill.copy(alpha = 1f), orbitInk, .48f).copy(alpha = fill.alpha)
+            for (x in listOf(pin, w - pin)) {
+                drawCircle(pinColor, rivetRadius, Offset(x, pin))
             }
         }
-        .border(1.dp, if (display) Color(0xFF526F71) else if (keyColor != null) lerp(keyColor, orbitInk, .38f) else Color(0xFFAF997B), shape)
+        if (signal && faceHeight >= 32.dp.toPx()) {
+            val strip = 3.5.dp.toPx()
+            val length = 14.dp.toPx().coerceAtMost(faceHeight - 14.dp.toPx())
+            drawRoundRect(Color(0xFF71998E).copy(alpha = fill.alpha),
+                topLeft = Offset(.5.dp.toPx(), 17.dp.toPx().coerceAtMost(faceHeight - length - 3.dp.toPx())),
+                size = Size(strip, length), cornerRadius = CornerRadius(strip / 2))
+        }
+    }
+}
+
+internal fun Modifier.orbitPanel(inset: Boolean = false, display: Boolean = false, radius: Dp = if (inset) 8.dp else 6.dp, keyColor: Color? = null): Modifier {
+    val fill = when {
+        keyColor != null -> keyColor
+        display -> Color(0xFFB7D8CF)
+        inset -> Color(0xFFFFFAEE)
+        else -> orbitCream
+    }
+    return orbitSolidPlate(fill, radius, depth = if (inset) 0.dp else 3.dp, inset = inset, display = display)
 }
 
 @Composable
@@ -81,14 +124,14 @@ internal fun orbitPressScale(pressed: Boolean, down: Float = .945f): State<Float
 )
 
 @Composable
-internal fun OrbitIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+internal fun OrbitIconButton(onClick: () -> Unit, topBias: Dp = 0.dp, content: @Composable () -> Unit) {
     if (!orbitActive) { IconButton(onClick = onClick, content = content); return }
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val travel by orbitKeyTravel(pressed)
     CompositionLocalProvider(LocalContentColor provides orbitInk) {
         IconButton(onClick, Modifier.size(48.dp), interactionSource = source) {
-            Box(Modifier.size(orbitKeyHeight).graphicsLayer { translationY = travel.dp.toPx() }.orbitPanel(),
+            Box(Modifier.size(orbitKeyHeight).graphicsLayer { translationY = (travel.dp - topBias).toPx() }.orbitPanel(),
                 contentAlignment = Alignment.Center) { content() }
         }
     }
@@ -109,33 +152,8 @@ internal fun orbitMessageFill(role: SnowLetterSurfaceRole, appearance: CoastAppe
 }
 
 /** Cached enamel face with tiny corner fasteners, all within the original bubble bounds. */
-internal fun Modifier.orbitMessageFrame(fill: Color): Modifier {
-    val shape = RoundedCornerShape(12.dp)
-    return background(fill, shape).drawWithCache {
-        val rim = .8.dp.toPx()
-        val corner = 12.dp.toPx()
-        val inner = 2.dp.toPx()
-        val rivet = 1.25.dp.toPx()
-        val inset = 6.dp.toPx()
-        val edge = orbitInk.copy(alpha = .27f * fill.alpha)
-        val light = Color.White.copy(alpha = .62f * fill.alpha)
-        val innerSize = Size((size.width - inner * 2).coerceAtLeast(0f), (size.height - inner * 2).coerceAtLeast(0f))
-        onDrawBehind {
-            if (innerSize.width > 0f && innerSize.height > 0f) {
-                drawRoundRect(light, topLeft = Offset(inner, inner), size = innerSize,
-                    cornerRadius = CornerRadius(corner - inner), style = Stroke(rim))
-            }
-            if (size.width >= 40.dp.toPx() && size.height >= 28.dp.toPx()) {
-                for (x in listOf(inset, size.width - inset)) {
-                    val point = Offset(x, inset)
-                    drawCircle(edge, rivet, point)
-                    drawLine(light, point + Offset(-rivet * .55f, rivet * .55f),
-                        point + Offset(rivet * .55f, -rivet * .55f), rim)
-                }
-            }
-        }
-    }.border(.8.dp, orbitInk.copy(alpha = .30f * fill.alpha), shape)
-}
+internal fun Modifier.orbitMessageFrame(fill: Color, assistant: Boolean = false): Modifier =
+    orbitSolidPlate(fill, radius = 12.dp, depth = 4.dp, rivets = true, signal = assistant)
 
 /** Only the current streaming avatar gets a clock; historical rings remain static.
  * Read the angle in the layer, not in composition, so streamed message text is not
@@ -167,13 +185,19 @@ internal fun OrbitGearRing(active: Boolean, modifier: Modifier = Modifier) {
         val radius = size.minDimension / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
         val path = Path()
-        val points = 48
-        for (i in 0 until points) {
-            val radians = i * 2.0 * Math.PI / points
-            val r = radius * if (i % 4 == 1 || i % 4 == 2) .96f else .83f
-            val x = center.x + cos(radians).toFloat() * r
-            val y = center.y + sin(radians).toFloat() * r
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        // Eight broad, chamfered teeth rather than twelve fine serrations.
+        val teeth = 8
+        val pitch = 2.0 * Math.PI / teeth
+        val shoulders = doubleArrayOf(-.49, -.34, -.24, .24, .34, .49)
+        val profile = floatArrayOf(.80f, .80f, .98f, .98f, .80f, .80f)
+        for (tooth in 0 until teeth) {
+            for (step in shoulders.indices) {
+                val radians = (tooth + shoulders[step]) * pitch
+                val r = radius * profile[step]
+                val x = center.x + cos(radians).toFloat() * r
+                val y = center.y + sin(radians).toFloat() * r
+                if (tooth == 0 && step == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
         }
         path.close()
         onDrawBehind {

@@ -16,6 +16,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
+import com.elementeracoast.app.ui.theme.orbitActive
+import com.elementeracoast.app.ui.theme.orbitPanel
+import com.elementeracoast.app.ui.theme.orbitStatusBar
+import com.elementeracoast.app.ui.theme.orbitCream
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,15 +87,15 @@ internal fun ModelMetadataTraceChip(
     Text(
         text = "推理痕迹与模型回波",
         modifier = modifier
-            .background(
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (state.expanded) .68f else .50f),
-                RoundedCornerShape(CoastChatTokens.MetadataRadius)
-            )
-            .border(
-                width = androidx.compose.ui.unit.Dp.Hairline,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .72f),
-                shape = RoundedCornerShape(CoastChatTokens.MetadataRadius)
-            )
+            .then(if (orbitActive) Modifier.orbitPanel(radius = 8.dp, keyColor = if (state.expanded) orbitStatusBar else orbitCream)
+                else Modifier.background(
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (state.expanded) .68f else .50f),
+                    RoundedCornerShape(CoastChatTokens.MetadataRadius)
+                ).border(
+                    width = androidx.compose.ui.unit.Dp.Hairline,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .72f),
+                    shape = RoundedCornerShape(CoastChatTokens.MetadataRadius)
+                ))
             .clickable { state.expanded = !state.expanded }
             .padding(
                 horizontal = CoastChatTokens.MetadataHorizontalPadding,

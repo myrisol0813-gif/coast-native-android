@@ -33,6 +33,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.elementeracoast.app.ui.theme.orbitActive
+import com.elementeracoast.app.ui.theme.orbitPanel
+import com.elementeracoast.app.ui.theme.orbitCream
+import com.elementeracoast.app.ui.theme.orbitStatusBar
 import com.elementeracoast.app.ui.theme.SnowLetterSurface
 import com.elementeracoast.app.ui.theme.SnowLetterSurfaceRole
 
@@ -89,7 +93,8 @@ private fun MemoryTabCell(tab: MemoryTab, active: MemoryTab, modifier: Modifier,
     val selected = tab == active
     Column(
         modifier = modifier
-            .background(if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .42f), RoundedCornerShape(16.dp))
+            .then(if (orbitActive) Modifier.orbitPanel(radius = 9.dp, keyColor = if (selected) orbitStatusBar else orbitCream)
+                else Modifier.background(if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .42f), RoundedCornerShape(16.dp)))
             .clickable { onSelect(tab) }
             .padding(vertical = 13.dp),
         horizontalAlignment = Alignment.CenterHorizontally

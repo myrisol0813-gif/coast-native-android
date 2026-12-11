@@ -100,7 +100,7 @@ fun CoastComposer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (orbitActive) androidx.compose.ui.graphics.Color(0xFFE9D8B9) else MaterialTheme.colorScheme.background)
+            .background(if (orbitActive) orbitCaseColor else MaterialTheme.colorScheme.background)
             .navigationBarsPadding()
     ) {
         PendingAttachmentTray(
@@ -247,9 +247,11 @@ fun CoastComposer(
 
             Spacer(Modifier.size(CoastChatTokens.ComposerGap))
 
-            val actionBackground = if (isStreaming) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
+            val actionBackground = if (orbitActive) {
+                if (isStreaming) orbitStatusBar else orbitSignal
+            } else if (isStreaming) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
             val actionForeground = snowLetterComposerGlyphColor(
-                if (isStreaming) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimary
+                if (orbitActive) orbitInk else if (isStreaming) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimary
             )
             // Name the actual clickable owner, not its decorative glyph.
             // The accessibility action and the visible icon share canSend/isStreaming.

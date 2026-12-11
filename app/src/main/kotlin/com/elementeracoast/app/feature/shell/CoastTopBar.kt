@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,7 +74,7 @@ internal fun CoastTopBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (state.activeFeature != null) {
-                OrbitIconButton(onClick = onBack) {
+                OrbitIconButton(onClick = onBack, topBias = 2.dp) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                 }
                 Spacer(Modifier.width(6.dp))
@@ -95,7 +96,7 @@ internal fun CoastTopBar(
                     )
                 }
             } else {
-                OrbitIconButton(onClick = onOpenDrawer) {
+                OrbitIconButton(onClick = onOpenDrawer, topBias = 2.dp) {
                     Icon(
                         CoastChatIcons.Menu,
                         contentDescription = "打开侧边栏",
@@ -121,7 +122,7 @@ internal fun CoastTopBar(
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
-                            Modifier.fillMaxWidth().height(orbitKeyHeight)
+                            Modifier.fillMaxWidth().height(orbitKeyHeight).offset(y = (-2).dp)
                                 .orbitPanel(inset = true, display = true, radius = 4.dp)
                                 .padding(horizontal = 5.dp),
                             contentAlignment = Alignment.CenterStart
@@ -173,21 +174,21 @@ internal fun CoastTopBar(
                         }
                     }
                 }
-                OrbitIconButton(onClick = onRefresh) {
+                OrbitIconButton(onClick = onRefresh, topBias = 2.dp) {
                     Icon(
                         Icons.Default.Refresh,
                         contentDescription = "刷新海岸状态",
                         modifier = Modifier.size(CoastChatTokens.TopBarActionGlyph)
                     )
                 }
-                OrbitIconButton(onClick = onNewConversation) {
+                OrbitIconButton(onClick = onNewConversation, topBias = 2.dp) {
                     Icon(
                         painter = painterResource(R.drawable.ic_coast_new_chat),
                         contentDescription = "新建当前类型窗口",
                         modifier = Modifier.size(CoastChatTokens.TopBarActionGlyph)
                     )
                 }
-                OrbitIconButton(onClick = onMore) {
+                OrbitIconButton(onClick = onMore, topBias = 2.dp) {
                     Icon(
                         Icons.Default.MoreHoriz,
                         contentDescription = "更多",

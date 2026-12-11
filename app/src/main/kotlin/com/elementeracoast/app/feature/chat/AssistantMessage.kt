@@ -39,7 +39,10 @@ import com.elementeracoast.app.core.model.MessageAction
 import com.elementeracoast.app.core.model.ReplySegments
 import com.elementeracoast.app.core.model.ThoughtSoilSnapshot
 import com.elementeracoast.app.ui.theme.OrbitGearRing
+import com.elementeracoast.app.ui.theme.orbitGearSize
+import com.elementeracoast.app.ui.theme.orbitAvatarFaceSize
 import com.elementeracoast.app.ui.theme.orbitActive
+import com.elementeracoast.app.ui.theme.orbitPanel
 import com.elementeracoast.app.ui.theme.orbitSignal
 import com.elementeracoast.app.ui.theme.CoastChatTokens
 import com.elementeracoast.app.ui.theme.SnowLetterSurface
@@ -189,12 +192,7 @@ internal fun AssistantMessage(
 @Composable
 private fun ThoughtSoilHeaderPill(soil: ThoughtSoilSnapshot, onClick: () -> Unit) {
     val label = "思维壤 · ${soil.afterthoughts.size} 条余思"
-    SnowLetterSurface(
-        modifier = Modifier.clickable(onClick = onClick),
-        role = SnowLetterSurfaceRole.StatusCard,
-        fallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .42f),
-        fallbackShape = RoundedCornerShape(999.dp)
-    ) {
+    val pillContent: @Composable () -> Unit = {
         Text(
             text = label,
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
@@ -204,17 +202,29 @@ private fun ThoughtSoilHeaderPill(soil: ThoughtSoilSnapshot, onClick: () -> Unit
             overflow = TextOverflow.Ellipsis
         )
     }
+    if (orbitActive) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.orbitPanel(inset = true, display = true).clickable(onClick = onClick)
+        ) { pillContent() }
+    } else {
+        SnowLetterSurface(
+            modifier = Modifier.clickable(onClick = onClick),
+            role = SnowLetterSurfaceRole.StatusCard,
+            fallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .42f),
+            fallbackShape = RoundedCornerShape(999.dp)
+        ) { pillContent() }
+    }
 }
 
 @Composable
 private fun AssistantAvatar(bitmap: ImageBitmap?, streaming: Boolean, onClick: () -> Unit) {
     if (orbitActive) {
         androidx.compose.foundation.layout.Box(
-            modifier = Modifier.size(CoastChatTokens.AssistantAvatarSize).clickable(onClick = onClick),
+            modifier = Modifier.size(orbitGearSize).clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            OrbitGearRing(streaming, Modifier.size(CoastChatTokens.AssistantAvatarSize))
-            AssistantAvatarFace(bitmap, Modifier.size(CoastChatTokens.AssistantAvatarSize - 8.dp)
+            OrbitGearRing(streaming, Modifier.size(orbitGearSize))
+            AssistantAvatarFace(bitmap, Modifier.size(orbitAvatarFaceSize)
                 .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant))
             if (streaming) androidx.compose.foundation.layout.Box(
                 Modifier.align(Alignment.BottomEnd).size(5.dp).background(orbitSignal, CircleShape)
