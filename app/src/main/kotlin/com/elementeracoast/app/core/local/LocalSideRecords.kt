@@ -338,7 +338,7 @@ internal object ArchiveV2SideRecords{
                 val kind=v.getValue("kind").jsonPrimitive.content;val id=v.getValue("source_id").jsonPrimitive.content
                 if(cid in detachedOwners){
                     require(v["turn_id"]==JsonNull&&v["message_id"]==JsonNull&&histories.getValue(requireNotNull(cid)).turns.isEmpty())
-                    if(kind in setOf("audio","image","file"))LocalSideRecords.source(kind,cid,id,histories.getValue(cid),next,attachments,soil)
+                    if(kind in setOf("audio","image","file"))LocalSideRecords.source(kind,requireNotNull(cid),id,histories.getValue(cid),next,attachments,soil)
                 }else{
                     val src=LocalSideRecords.source(kind,requireNotNull(cid),id,histories.getValue(cid),next,attachments,soil)
                     require(src.turn==v["turn_id"]?.jsonPrimitive?.contentOrNull&&src.message==v["message_id"]?.jsonPrimitive?.contentOrNull&&src.role==v.getValue("role").jsonPrimitive.content){"拾潮原始位置不一致。"}

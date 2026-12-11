@@ -23,6 +23,13 @@ internal class LocalReplyRunStore(private val store:LocalPersistence){
     private val json=Json{ignoreUnknownKeys=true;encodeDefaults=true}
     private val id=Regex("[A-Za-z0-9_.:-]{1,160}")
     private fun checkIds(vararg ids:String)=require(ids.all(id::matches)){"连续回复身份无效。"}
+    // Canonical history names every committed sequence; the active slot
+    // also names the last uncommitted/failed sequence.
+    fun removeConversation(cid:String,history:RemoteHistory?){
+        val ids=history?.turns.orEmpty().flatMap{it.assistant.variantsByUserVariant.values.flatten()}.mapNotNull{it.replySequence?.id}.toSet()+store.get(activeKey(cid))
+        ids.filter{it.isNotBlank()}.forEach{store.remove(rowKey(cid,it))}
+        store.remove(activeKey(cid))
+    }
     private fun activeKey(cid:String)="local.reply.active.$cid"
     private fun rowKey(cid:String,seq:String)="local.reply.run.$cid.$seq"
     private fun get(s:LocalPersistence,cid:String,seq:String):Row?=s.get(rowKey(cid,seq)).takeIf{it.isNotBlank()}?.let{json.decodeFromString(Row.serializer(),it)}

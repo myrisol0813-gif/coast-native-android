@@ -31,5 +31,5 @@ internal fun retainSavedMaterials(store:LocalPersistence,source:RemoteConversati
     side.removeConversation(cid,owner,kept)
     memory.write(old.copy(entries=old.entries.mapNotNull{if(it.value("conversation_id")!=cid)it else if(it in scoped)JsonObject(it+("conversation_id" to JsonPrimitive(owner)))else null},pockets=old.pockets.filterNot{it.value("conversation_id")==cid}))
     val calendar=LocalCalendarStore(store)
-    calendar.restoreSnapshot(JsonArray(calendar.snapshot().map{v->val row=v.jsonObject;if(row.value("conversation_id")==cid)JsonObject(row-mapOf("conversation_id" to JsonNull,"source_turn_id" to JsonNull).keys)else row}))
+    calendar.restoreSnapshot(JsonArray(calendar.snapshot().map{v->val row=v.jsonObject;if(row.value("conversation_id")==cid)JsonObject(row-setOf("conversation_id","source_turn_id"))else row}))
 }

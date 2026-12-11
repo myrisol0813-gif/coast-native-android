@@ -222,6 +222,10 @@ class LocalCoastTransport(private val store: LocalPersistence,
                     LocalDogtalkStore(staged).deleteConversation(cid)
                     LocalDreamArchive(staged).remove(cid)
                     val c=RemoteCacheStore(staged,strictReads=true)
+                    val history=c.history(cid)
+                    LocalReplyRunStore(staged).removeConversation(cid,history)
+                    history?.turns.orEmpty().flatMap{it.user.variants+it.assistant.variantsByUserVariant.values.flatten()}.forEach{staged.remove("local.echo."+cid+"."+it.id)}
+                    staged.remove("remote.cache.memory-pockets."+cid+".v1")
                     c.putConversations(c.conversations().filterNot{it.id==cid});c.removeHistory(cid)
                     LocalRikkaImport(staged).deletedSource(current)
                     LocalChatProjects(staged).removeConversation(cid)
