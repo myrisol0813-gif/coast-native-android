@@ -148,6 +148,49 @@ class CoastShellViewModelTest {
     }
 
     @Test
+    fun cancellationDuringUserWriteDistinguishesBeforeCommitAndLostReceipt(){
+        for(committed in listOf(false,true)){
+            val fixture=Fixture();val a=fixture.conversations.seed(RoomType.Main,"Cancellation")
+            var cancel:(()->Unit)?=null
+            val vm=fixture.vm{stop,_->cancel=stop;AutoCloseable{}}
+            vm.selectConversation(a.id);vm.updateComposerDraft("cancelled input")
+            vm.uploadAttachment("cancel.txt","text/plain",byteArrayOf(1))
+            val attachments=vm.state.value.pendingAttachments
+            val gate=CompletableDeferred<Unit>()
+            if(committed)fixture.chat.receiptGate=gate else fixture.chat.persistGate=gate
+            vm.sendMessage(vm.state.value.composerDraft)
+            assertEquals(0,fixture.chat.streamCalls)
+            requireNotNull(cancel).invoke()
+            gate.complete(Unit);fixture.chat.receiptGate=null;fixture.chat.persistGate=null
+            assertFalse(vm.state.value.isFinalizing)
+            assertEquals(if(committed)1 else 0,fixture.chat.histories.getValue(a.id).turns.size)
+            assertEquals(if(committed)"" else "cancelled input",vm.state.value.composerDraft)
+            assertEquals(if(committed)emptyList() else attachments,vm.state.value.pendingAttachments)
+            if(committed)vm.updateComposerDraft("next input")
+            vm.sendMessage(vm.state.value.composerDraft)
+            assertEquals(1,fixture.chat.streamCalls)
+            assertEquals(if(committed)listOf("cancelled input","next input") else listOf("cancelled input"),fixture.chat.histories.getValue(a.id).turns.map{it.user.variants.single().content})
+            assertEquals("",vm.state.value.composerDraft)
+        }
+    }
+
+    @Test
+    fun lateExactReceiptDoesNotClearNewerComposerDraft(){
+        val fixture=Fixture();val a=fixture.conversations.seed(RoomType.Main,"Late receipt")
+        val vm=fixture.vm();vm.selectConversation(a.id);vm.updateComposerDraft("first input")
+        val gate=CompletableDeferred<Unit>();fixture.chat.receiptGate=gate
+        vm.sendMessage("first input")
+        assertEquals(1,fixture.chat.histories.getValue(a.id).turns.size)
+        vm.updateComposerDraft("newer input")
+        fixture.chat.receiptGate=null;gate.complete(Unit)
+        assertEquals("newer input",vm.state.value.composerDraft)
+        assertEquals(1,fixture.chat.streamCalls)
+        vm.sendMessage(vm.state.value.composerDraft)
+        assertEquals(listOf("first input","newer input"),fixture.chat.histories.getValue(a.id).turns.map{it.user.variants.single().content})
+        assertEquals(2,fixture.chat.streamCalls)
+    }
+
+    @Test
     fun r94ContextCacheFailureReleasesWriteOwner() {
         val fixture=Fixture()
         val a=fixture.conversations.seed(RoomType.Main,"Synthetic context")
@@ -873,6 +916,7 @@ class CoastShellViewModelTest {
         var failStream = false
         var streamGate: CompletableDeferred<Unit>? = null
         var persistGate: CompletableDeferred<Unit>? = null
+        var receiptGate: CompletableDeferred<Unit>? = null
         var failNextPersist=false
         var lostReceiptMutation:String?=null
         var failNextCacheWrite=false
@@ -909,6 +953,7 @@ class CoastShellViewModelTest {
                 throw CoastApiException(CoastApiErrorKind.Network,"synthetic_lost_receipt","Synthetic lost receipt")
             }
             histories[conversationId] = saved
+            receiptGate?.await()
             return saved
         }
 
