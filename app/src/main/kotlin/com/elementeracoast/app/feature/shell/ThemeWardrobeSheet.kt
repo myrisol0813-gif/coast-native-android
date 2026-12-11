@@ -69,7 +69,7 @@ internal fun ThemePalettePanel(current: CoastThemePreset, onSelect: (CoastThemeP
     snowLetterVisuals: SnowLetterVisualSettings? = null,
     onSnowLetterVisualsChange: (SnowLetterVisualSettings) -> Unit = {}
 ) {
-    val special = CoastThemePreset.entries.filter { it.name in setOf("SnowLetter", "CreamPaper", "StarryCoast") }
+    val special = CoastThemePreset.entries.filter { it.name in setOf("SnowLetter", "CreamPaper", "StarryCoast", "Orbit") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("全局配色", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         CoastThemePreset.entries.filterNot { it in special }.forEach { preset ->

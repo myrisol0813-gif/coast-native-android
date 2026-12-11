@@ -45,7 +45,11 @@ internal val orbitGearSize = 36.dp
 internal val orbitAvatarFaceSize = 28.dp
 internal val orbitCream = Color(0xFFFFF5DE)
 internal val orbitCaseColor = Color(0xFF29444F)
-internal val orbitCase = SolidColor(orbitCaseColor)
+internal val orbitCase: SolidColor @Composable get() = SolidColor(LocalCoastAppearance.current.orbitPalette.housing)
+internal val orbitKeyFace: Color @Composable get() = LocalCoastAppearance.current.orbitPalette.key
+internal val orbitDisplayFace: Color @Composable get() = LocalCoastAppearance.current.orbitPalette.display
+internal val orbitSignalFace: Color @Composable get() = LocalCoastAppearance.current.orbitPalette.signal
+internal val orbitCaseInk: Color @Composable get() = LocalCoastAppearance.current.orbitPalette.caseInk
 internal val orbitActive: Boolean @Composable get() = LocalCoastAppearance.current.preset == CoastThemePreset.Orbit
 
 /** Solid enamel faces, a flat side wall, and one small highlight. No gradient or blur.
@@ -107,12 +111,13 @@ internal fun Modifier.orbitSolidPlate(
     }
 }
 
+@Composable
 internal fun Modifier.orbitPanel(inset: Boolean = false, display: Boolean = false, radius: Dp = if (inset) 8.dp else 6.dp, keyColor: Color? = null): Modifier {
     val fill = when {
         keyColor != null -> keyColor
-        display -> Color(0xFFB7D8CF)
-        inset -> Color(0xFFFFFAEE)
-        else -> orbitCream
+        display -> orbitDisplayFace
+        inset -> if (LocalCoastAppearance.current.orbitPalette == OrbitPalette.Original) Color(0xFFFFFAEE) else LocalCoastAppearance.current.orbitPalette.card
+        else -> orbitKeyFace
     }
     return orbitSolidPlate(fill, radius, depth = if (inset) 0.dp else 3.dp, inset = inset, display = display)
 }
@@ -146,8 +151,8 @@ internal fun orbitKeyTravel(pressed: Boolean): State<Float> = animateFloatAsStat
 
 internal fun orbitMessageFill(role: SnowLetterSurfaceRole, appearance: CoastAppearance): Color {
     val color = if (role == SnowLetterSurfaceRole.UserBubble) {
-        appearance.userBubbleColor ?: Color(0xFFD0E2D7)
-    } else Color(0xFFFFF9EB)
+        appearance.orbitUserBubbleColor ?: appearance.orbitPalette.userBubble
+    } else appearance.orbitAssistantBubbleColor ?: appearance.orbitPalette.card
     return color.copy(alpha = color.alpha * appearance.messageSurfaceAlpha.coerceIn(.55f, 1f))
 }
 

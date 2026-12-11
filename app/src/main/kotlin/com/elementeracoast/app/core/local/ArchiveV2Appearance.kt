@@ -11,7 +11,7 @@ internal object ArchiveV2Appearance {
     const val ID="native-appearance"
     private const val ROOT="wolf."
     private const val ABSENT="\u0000absent"
-    private val fields=setOf("themePreset","bubble","accent","fontMode","paperMode","cloudOutlineEnabled","readingWeight","messageSurfaceAlpha","chatBackgroundName","chatBackgroundDimAlpha","localFontName")
+    private val fields=setOf("themePreset","bubble","orbitPalette","orbitUserBubble","orbitAssistantBubble","accent","fontMode","paperMode","cloudOutlineEnabled","readingWeight","messageSurfaceAlpha","chatBackgroundName","chatBackgroundDimAlpha","localFontName")
     private val pathFields=mapOf("background" to "chatBackgroundPath","font" to "localFontPath")
     private val dirs=mapOf("background" to setOf("chat-background","chat-background-local","coast-appearance-local"),"font" to setOf("local-fonts","local-fonts-local","coast-appearance-local"))
     private val formats=mapOf("background" to setOf("png","jpg","webp"),"font" to setOf("ttf","otf"))
@@ -35,7 +35,8 @@ internal object ArchiveV2Appearance {
                 "fontMode"->require(CoastFontMode.entries.any{it.name==s})
                 "paperMode"->require(CoastPaperMode.entries.any{it.name==s})
                 "readingWeight"->require(CoastReadingWeight.entries.any{it.name==s})
-                "bubble","accent"->require(s.isEmpty()||Regex("#[0-9a-fA-F]{6}").matches(s))
+                "orbitPalette"->require(OrbitPalette.entries.any{it.name==s})
+                "bubble","accent","orbitUserBubble","orbitAssistantBubble"->require(s.isEmpty()||Regex("#[0-9a-fA-F]{6}").matches(s))
                 "cloudOutlineEnabled"->require(s in setOf("true","false"))
                 "messageSurfaceAlpha"->require(s.toFloatOrNull()?.let{it in .55f..1f}==true)
                 "chatBackgroundDimAlpha"->require(s.toFloatOrNull()?.let{it in 0f.. .65f}==true)
