@@ -100,7 +100,7 @@ fun CoastComposer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (orbitActive) orbitCaseColor else MaterialTheme.colorScheme.background)
+            .background(MaterialTheme.colorScheme.background)
             .navigationBarsPadding()
     ) {
         PendingAttachmentTray(
