@@ -84,7 +84,46 @@ class OrbitEntryDeviceTest {
         control("换一张贴纸").click()
         control("同轨纪念").click()
         mark("MUSIC_MODE")
-        control("音乐").click()
+        // Match the exact navigation key, not an ancestor or another label
+        // containing the word 音乐. Use the real WebView accessibility action.
+        fun exactMusicNode(node:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo?{
+            if(node==null)return null
+            if(node.isVisibleToUser&&node.isEnabled&&node.isClickable&&(node.contentDescription?.toString()=="音乐"||node.text?.toString()=="音乐"))return node
+            for(i in 0 until node.childCount)exactMusicNode(node.getChild(i))?.let{return it}
+            return null
+        }
+        var musicAccepted=false
+        for(i in 0 until 30){
+            if(android.os.Build.VERSION.SDK_INT>=34)instrumentation.uiAutomation.clearCache()
+            val node=exactMusicNode(instrumentation.uiAutomation.rootInActiveWindow)
+            if(node?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true){musicAccepted=true;break}
+            Thread.sleep(200)
+        }
+        assertTrue("Music key accessibility click must be accepted",musicAccepted)
+        mark("MUSIC_KEY_ACCEPTED")
+        // Inspect only fixed DOM state/geometry in this synthetic offline test.
+        // No message content, screenshots or WebView logs are printed.
+        if(android.os.Build.VERSION.SDK_INT>=29){
+            val latch=java.util.concurrent.CountDownLatch(1)
+            var result=""
+            instrumentation.runOnMainSync{
+                fun find(v:android.view.View):android.webkit.WebView?{
+                    if(v is android.webkit.WebView)return v
+                    if(v is android.view.ViewGroup)for(i in 0 until v.childCount)find(v.getChildAt(i))?.let{return it}
+                    return null
+                }
+                val view=android.view.inspector.WindowInspector.getGlobalWindowViews().asReversed().firstNotNullOfOrNull{find(it)}
+                if(view==null)latch.countDown()else view.evaluateJavascript("(function(){const u=document.querySelector('.ec-unit'),m=document.querySelector('.ec-music'),b=document.querySelector('[data-do=musicBack]');if(!u||!m||!b)return 'MISSING';const r=b.getBoundingClientRect();return (u.dataset.mode==='music'&&!m.hidden?'MUSIC':'NAV')+'_'+(r.width>0&&r.height>0&&r.bottom<=innerHeight&&r.top>=0?'VISIBLE':'CLIPPED');})()"){value->result=value;latch.countDown()}
+            }
+            assertTrue("Music DOM diagnostic completed",latch.await(6,java.util.concurrent.TimeUnit.SECONDS))
+            when(result.trim('"')){
+                "MUSIC_VISIBLE"->mark("MUSIC_DOM_VISIBLE")
+                "MUSIC_CLIPPED"->mark("MUSIC_DOM_CLIPPED")
+                "NAV_VISIBLE","NAV_CLIPPED"->mark("MUSIC_DOM_NAV")
+                else->mark("MUSIC_DOM_MISSING")
+            }
+            assertEquals("Music console must be visible in the actual WebView","MUSIC_VISIBLE",result.trim('"'))
+        }
         mark("MUSIC_RETURN_VISIBLE")
         val back=control("返回导航")
         assertTrue("Music return control has a visible hit area",!back.visibleBounds.isEmpty)

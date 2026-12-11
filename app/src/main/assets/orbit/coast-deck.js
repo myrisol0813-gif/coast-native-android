@@ -139,7 +139,7 @@ function shellHTML(closable) {
     <section class="ec-music" hidden>
       <div class="ec-lyrics"><span></span><strong></strong><span></span></div>
       <label class="ec-seek-label"><span>播放进度</span><input type="range" class="ec-seek" min="0" max="1" value="0" aria-label="播放进度" disabled></label>
-      <div class="ec-music-controls"><button data-do="musicBack" aria-label="返回导航">←</button><button data-do="record-prev" aria-label="上一首" disabled>Ⅰ◀</button><button data-do="record-play" aria-label="播放或暂停音乐" disabled>▶</button><button data-do="record-next" aria-label="下一首" disabled>▶Ⅰ</button><button data-do="musicList" aria-label="唱片柜">♫</button></div>
+      <div class="ec-music-controls"><button type="button" data-do="musicBack" aria-label="返回导航"><span aria-hidden="true">←</span><span class="ec-control-caption">导航</span></button><button data-do="record-prev" aria-label="上一首" disabled>Ⅰ◀</button><button data-do="record-play" aria-label="播放或暂停音乐" disabled>▶</button><button data-do="record-next" aria-label="下一首" disabled>▶Ⅰ</button><button data-do="musicList" aria-label="唱片柜">♫</button></div>
       <div class="ec-record-list" hidden></div><small class="ec-record-error" role="status"></small>
     </section>
     <div class="ec-tray" hidden><div class="ec-trayhead"><strong></strong><button type="button" data-do="dismiss" aria-label="收起">${glyph('close')}</button></div><div class="ec-options"></div></div>
@@ -163,7 +163,7 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
  let music=false, menu='', trigger=null, currentSnapshot=null, listSignature='';
  const send=(action,query='')=>location.assign('orbit://deck/'+action+query);
  function showMusic(value){
-   dismiss(false);music=value;
+   dismiss(false);music=value;unit.dataset.mode=value?"music":"navigation";
    $('.ec-keys').hidden=value;$('.ec-music').hidden=!value;
    $('.ec-record-list').hidden=true;$('.ec-lcd').disabled=value;
    if(value)$('.ec-lcd').setAttribute('aria-label','当前曲目');
@@ -172,7 +172,7 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
      $('.ec-record').innerHTML='<span class="ec-spinner"><span class="ec-generic-disc"></span></span>';
      $('.ec-pic').innerHTML=glyph('play');
      $('.ec-glass').setAttribute('aria-label','播放或暂停音乐');
-     $('.ec-music-controls [data-do="musicBack"]').focus({preventScroll:true});
+     // Keep the same viewport; the new controls are reachable by normal touch and accessibility.
      update(currentSnapshot,null,'',false);send('music');
    }else{
      unit.classList.remove('ec-playing');$('.ec-record').innerHTML=disc(index);

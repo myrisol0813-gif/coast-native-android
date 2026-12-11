@@ -171,6 +171,7 @@
 .ec-seek { display:block;width:100%;accent-color:var(--special);margin:1cqw 0 2cqw; }
 .ec-music-controls { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1cqw; }
 .ec-music .ec-music-controls button { color:var(--ec-lcd);background:var(--keys);border-radius:2cqw;min-height:10cqw;font-size:4cqw; }
+.ec-control-caption { display:block;font-size:2.8cqw;line-height:1.2; }
 .ec-music .ec-music-controls button[data-do="record-play"] { background:var(--special); }
 .ec-music button:disabled { opacity:.5; }
 .ec-record-list { max-height:22cqw;overflow:auto;background:var(--face);color:var(--tag);margin-top:2cqw;border-radius:2cqw;font-size:3.8cqw; }
