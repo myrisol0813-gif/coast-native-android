@@ -23,6 +23,8 @@ import kotlinx.coroutines.launch
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
+    var records by remember { mutableStateOf(false) }
+    if (records) { com.elementeracoast.app.feature.records.RecordsSheet { records = false }; return }
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     var player by remember { mutableStateOf<WebView?>(null) }
@@ -61,7 +63,8 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
                             val uri: Uri = request.url
                             if (request.isForMainFrame && uri.scheme == "orbit" && uri.host == "deck") {
                                 val action = uri.lastPathSegment
-                                if (action == "close") finish.value(null)
+                                if (action == "music") records = true
+                                else if (action == "close") finish.value(null)
                                 else RoomType.entries.firstOrNull { it.wireValue == action }?.let { finish.value(it) }
                             }
                             return true

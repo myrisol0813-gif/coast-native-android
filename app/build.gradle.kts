@@ -160,6 +160,8 @@ val installReadingFonts by tasks.registering {
 tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach { dependsOn(installReadingFonts) }
 
 dependencies {
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-session:1.4.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     val composeBom = platform("androidx.compose:compose-bom:2024.09.02")
     implementation(composeBom)

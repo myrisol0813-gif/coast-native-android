@@ -31,7 +31,7 @@ jobs:
         run: bash scripts/ci/prepare-renderer-ndk.sh
 
       - name: Test local workspace isolation
-        run: gradle :app:testDebugUnitTest --tests '*LocalCoastTransportTest' --no-daemon --stacktrace
+        run: gradle :app:testDebugUnitTest --tests '*LocalCoastTransportTest' --tests '*RecordsContractTest' --no-daemon --stacktrace
 
       - name: Read app version
         id: app_version
