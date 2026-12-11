@@ -100,6 +100,54 @@ class CoastShellViewModelTest {
     }
 
     @Test
+    fun rejectedUserWriteKeepsDraftAndAttachmentsUntilExplicitRetry() {
+        val fixture=Fixture()
+        val a=fixture.conversations.seed(RoomType.Main,"Write failure")
+        val original=ChatSyncMapper.appendUser(RemoteHistory(conversationId=a.id),"canonical original").history
+        fixture.chat.histories[a.id]=original
+        val vm=fixture.vm()
+        vm.selectConversation(a.id)
+        vm.updateComposerDraft("retry this")
+        vm.uploadAttachment("synthetic.txt","text/plain",byteArrayOf(1,2,3))
+        val attachments=vm.state.value.pendingAttachments
+        assertEquals(1,attachments.size)
+        fixture.chat.failNextPersist=true
+        vm.sendMessage(vm.state.value.composerDraft)
+        assertEquals(original,fixture.chat.histories[a.id])
+        assertEquals("retry this",vm.state.value.composerDraft)
+        assertEquals(attachments,vm.state.value.pendingAttachments)
+        assertEquals(0,fixture.chat.streamCalls)
+        assertFalse(vm.state.value.isFinalizing)
+        vm.sendMessage(vm.state.value.composerDraft)
+        assertEquals(1,fixture.chat.streamCalls)
+        assertEquals("",vm.state.value.composerDraft)
+        assertTrue(vm.state.value.pendingAttachments.isEmpty())
+        val stored=fixture.chat.histories.getValue(a.id)
+        assertEquals(listOf("canonical original","retry this"),stored.turns.map{it.user.variants.single().content})
+        assertEquals(attachments.single().id,stored.turns.last().user.variants.single().attachments.single().id)
+    }
+
+    @Test
+    fun ambiguousWriteDoesNotAcceptMismatchedUserVersionBodyOrAttachments() {
+        for(mismatch in listOf("id","body","attachments","none")){
+            val fixture=Fixture()
+            val a=fixture.conversations.seed(RoomType.Main,"Receipt "+mismatch)
+            val vm=fixture.vm()
+            vm.selectConversation(a.id)
+            vm.updateComposerDraft("submitted")
+            vm.uploadAttachment("synthetic.txt","text/plain",byteArrayOf(1))
+            val attachments=vm.state.value.pendingAttachments
+            fixture.chat.lostReceiptMutation=mismatch
+            vm.sendMessage(vm.state.value.composerDraft)
+            assertEquals(0,fixture.chat.streamCalls)
+            assertEquals(1,fixture.chat.histories.getValue(a.id).turns.size)
+            assertEquals(if(mismatch=="none")"" else "submitted",vm.state.value.composerDraft)
+            assertEquals(if(mismatch=="none")emptyList() else attachments,vm.state.value.pendingAttachments)
+            assertFalse(vm.state.value.isFinalizing)
+        }
+    }
+
+    @Test
     fun r94ContextCacheFailureReleasesWriteOwner() {
         val fixture=Fixture()
         val a=fixture.conversations.seed(RoomType.Main,"Synthetic context")
@@ -826,6 +874,7 @@ class CoastShellViewModelTest {
         var streamGate: CompletableDeferred<Unit>? = null
         var persistGate: CompletableDeferred<Unit>? = null
         var failNextPersist=false
+        var lostReceiptMutation:String?=null
         var failNextCacheWrite=false
         var lastRecentTurns = 0
         var lastContextBudget = 0
@@ -845,6 +894,20 @@ class CoastShellViewModelTest {
             persistGate?.await()
             if(fail)throw CoastApiException(CoastApiErrorKind.Network,"synthetic_save_failure","Synthetic save failure")
             val saved = history.copy(conversationId = conversationId)
+            val mutation=lostReceiptMutation
+            lostReceiptMutation=null
+            if(mutation!=null){
+                val turn=saved.turns.last()
+                val user=turn.user.variants.single()
+                val altered=when(mutation){
+                    "id"->user.copy(id="different-user")
+                    "body"->user.copy(content="different body")
+                    "attachments"->user.copy(attachments=emptyList())
+                    else->user
+                }
+                histories[conversationId]=saved.copy(turns=saved.turns.dropLast(1)+turn.copy(user=turn.user.copy(variants=listOf(altered))))
+                throw CoastApiException(CoastApiErrorKind.Network,"synthetic_lost_receipt","Synthetic lost receipt")
+            }
             histories[conversationId] = saved
             return saved
         }

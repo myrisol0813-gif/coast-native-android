@@ -777,8 +777,29 @@ class CoastShellViewModel(
                 }
                 showHistory(conversationId, appended.history)
 
+                fun acceptSubmittedInput() {
+                    if(restHomeIntent==null)clearAcceptedDraft(conversationId,conversation.roomType,text)
+                    val acceptedIds=pendingAttachments.map{it.id}.toSet()
+                    _state.update { current ->
+                        if(current.activeConversationId==conversationId)
+                            current.copy(pendingAttachments=current.pendingAttachments.filterNot{it.id in acceptedIds})
+                        else current
+                    }
+                }
                 val persistedUser = try {
-                    backend.chat.persistHistory(conversationId, appended.history)
+                    backend.chat.persistHistory(conversationId, appended.history).also {
+                        if(!ChatSyncMapper.confirmsUserWrite(appended,it))throw CoastApiException(
+                            CoastApiErrorKind.Request,"history_receipt_mismatch","未确认本轮用户消息保存结果，请检查原窗口。",409)
+                    }
+                } catch (error: CancellationException) {
+                    withContext(NonCancellable) {
+                        val fresh=runCatching{backend.chat.loadHistory(conversationId)}.getOrNull()
+                        if(fresh!=null){
+                            if(ChatSyncMapper.confirmsUserWrite(appended,fresh))acceptSubmittedInput()
+                            showHistory(conversationId,fresh)
+                        }
+                    }
+                    throw error
                 } catch (error: CoastApiException) {
                     val failed = backend.chat.failedHistory(
                         appended.history,
@@ -787,18 +808,14 @@ class CoastShellViewModel(
                         error
                     )
                     val fresh=runCatching{backend.chat.loadHistory(conversationId)}.getOrNull()
-                    if(fresh?.turns?.any{it.id==appended.turnId}==true){
-                        if(restHomeIntent==null)clearAcceptedDraft(conversationId,conversation.roomType,text)
-                        _state.update{it.copy(pendingAttachments=emptyList(),attachmentUploading=false)}
-                    }
+                    if(fresh!=null&&ChatSyncMapper.confirmsUserWrite(appended,fresh))acceptSubmittedInput()
                     showHistory(conversationId,fresh?:failed)
                     handleBackendError(error, "消息发送失败", keepAuthenticatedOnNetworkError = true)
                     return@launch
                 }
 
                 if(restHomeIntent!=null&&conversationId==submittedCid&&onRestAccepted!=null)withContext(Dispatchers.Main.immediate){onRestAccepted(appended.turnId)}
-                if(restHomeIntent==null)clearAcceptedDraft(conversationId, conversation.roomType, text)
-                _state.update { it.copy(pendingAttachments = emptyList(), attachmentUploading = false) }
+                acceptSubmittedInput()
 
                 if (conversation.roomType == RoomType.Lighthouse || (localMode && submittedModel.isBlank())) {
                     resetCrossWindow()

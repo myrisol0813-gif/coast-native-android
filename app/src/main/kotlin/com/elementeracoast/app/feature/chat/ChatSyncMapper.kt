@@ -46,6 +46,18 @@ object ChatSyncMapper {
         )
     }
 
+    /** A lost write receipt is resolved only by the exact canonical user version. */
+    fun confirmsUserWrite(expected: AppendedUser, actual: RemoteHistory): Boolean {
+        if (actual.conversationId != expected.history.conversationId) return false
+        val source = expected.history.turns.firstOrNull { it.id == expected.turnId } ?: return false
+        val stored = actual.turns.firstOrNull { it.id == expected.turnId } ?: return false
+        val user = source.user.variants.getOrNull(source.user.active) ?: return false
+        val confirmed = stored.user.variants.getOrNull(stored.user.active) ?: return false
+        return source.user.active == stored.user.active && user.id == confirmed.id &&
+            user.content == confirmed.content && user.attachments == confirmed.attachments &&
+            user.restHomeIntent == confirmed.restHomeIntent
+    }
+
     fun clearUserFailure(history: RemoteHistory, turnId: String): RemoteHistory = patchActiveUser(history, turnId) {
         it.copy(errorDetail = null)
     }

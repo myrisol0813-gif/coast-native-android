@@ -335,7 +335,7 @@ class LocalCoastTransportTest {
         assertTrue(runCatching{journal.stage("c2",base)}.isFailure)
     }
 
-    @Test fun repositoryRetainsRejectedWriteAndBlocksAutomaticReplay()=kotlinx.coroutines.runBlocking{
+    @Test fun repositoryRejectsStaleWriteWithoutBlockingNewSendOrReplayingOldJournal()=kotlinx.coroutines.runBlocking{
         val store=MemoryLocalPersistence()
         val pending=MemoryLocalPersistence()
         val transport=LocalCoastTransport(store)
@@ -353,13 +353,16 @@ class LocalCoastTransportTest {
         val failure=runCatching{repo.persistHistory(cid,stale)}.exceptionOrNull() as com.elementeracoast.app.core.network.CoastApiException
         assertEquals("history_changed",failure.type)
         val reopened=PendingHistoryJournal(pending)
-        val entry=reopened.list(cid).single()
-        assertEquals(stale,entry.history)
+        assertTrue(reopened.list(cid).isEmpty())
         assertEquals(saved,repo.loadHistory(cid))
-        val retry=runCatching{repo.persistHistory(cid,saved)}.exceptionOrNull() as com.elementeracoast.app.core.network.CoastApiException
-        assertEquals("history_recovery_pending",retry.type)
+        val entry=reopened.stage(cid,stale) // legacy record, not a new hidden backup
+        assertEquals(listOf(entry),repo.pendingHistory(cid))
+        val next=com.elementeracoast.app.feature.chat.ChatSyncMapper.appendUser(saved,"explicit next send")
+        val committed=repo.persistHistory(cid,next.history)
+        assertTrue(com.elementeracoast.app.feature.chat.ChatSyncMapper.confirmsUserWrite(next,committed))
+        assertEquals(listOf("saved first","explicit next send"),committed.turns.map{it.user.variants.single().content})
+        assertEquals(committed,repo.loadHistory(cid))
         assertEquals(listOf(entry),reopened.list(cid))
-        assertEquals(saved,repo.loadHistory(cid))
     }
 
     @Test fun sharedHistoryContractV1RetainsBranchesAndRejectsStaleWrites(){

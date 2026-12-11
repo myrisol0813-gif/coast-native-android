@@ -42,7 +42,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --no-build-cache --no-scan --console=plain >"$RUNNER_TEMP/formal-inference-build.log" 2>&1 || { echo 'FORMAL_INFERENCE_BUILD_FAILED'; exit 1; }
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --no-build-cache --no-scan --console=plain >"$RUNNER_TEMP/formal-inference-build.log" 2>&1 || {
+            echo 'FORMAL_INFERENCE_BUILD_FAILED'
+            python3 - "$RUNNER_TEMP/formal-inference-build.log" <<'PY'
+          import pathlib, re, sys
+          for line in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
+              if re.match(r"^> Task :[\w:.-]+ FAILED$", line):
+                  print(line)
+              elif re.match(r"^e: (?:file://)?", line):
+                  match = re.search(r"([\w.-]+\.kt):(\d+):(\d+)", line)
+                  if match:
+                      print("Kotlin diagnostic:", *match.groups())
+              elif "Could not resolve" in line or "Could not find" in line:
+                  match = re.search(r"Could not (?:resolve|find) ([\w.-]+:[\w.-]+:[\w.+-]+)", line)
+                  if match:
+                      print("Dependency resolution:", match.group(1))
+              elif "status code" in line.lower():
+                  match = re.search(r"status code\s+(\d{3})", line, re.I)
+                  if match:
+                      print("HTTP status:", match.group(1))
+              elif re.match(r"^Execution failed for task ':[\w:.-]+'\.$", line):
+                  print(line)
+          PY
+            exit 1
+          }
           echo FORMAL_INFERENCE_APKS_BUILT
           python3 scripts/verify_nano_old_song.py app/src/main/res/font/nano_old_song_a_regular.ttf
       - name: Verify bundled assets and report APK size
