@@ -13,6 +13,9 @@ internal class RecordsStore(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("records-v1", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
+    fun sidebarVisible() = prefs.getBoolean("sidebar",true)
+    fun setSidebarVisible(value:Boolean) { prefs.edit().putBoolean("sidebar",value).apply() }
+    fun preferences() = prefs
     fun tracks(): List<RecordTrack> = prefs.getString("tracks", null)?.let { json.decodeFromString<List<RecordTrack>>(it) } ?: emptyList()
     fun saveTracks(tracks: List<RecordTrack>) { check(prefs.edit().putString("tracks",json.encodeToString(tracks)).commit()) }
     fun importReference(uri: Uri): RecordTrack {

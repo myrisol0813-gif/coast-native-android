@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 @Composable internal fun RecordsSheet(onClose: () -> Unit) {
     val context=LocalContext.current
     val store=remember{RecordsStore(context)}
+    var sidebar by remember{mutableStateOf(store.sidebarVisible())}
     var tracks by remember{mutableStateOf(store.tracks())}
     var controller by remember{mutableStateOf<MediaController?>(null)}
     var snapshot by remember{mutableStateOf(RecordsContract.snapshot(null,"idle",0,-1))}
@@ -30,7 +31,7 @@ import kotlinx.coroutines.delay
     }
     DisposableEffect(Unit){
         val future=MediaController.Builder(context,SessionToken(context,ComponentName(context,RecordsService::class.java))).buildAsync()
-        future.addListener({try{controller=future.get()}catch(e:Exception){error=e.message?:"播放器不可用"}},context.mainExecutor)
+        future.addListener({try{controller=future.get()}catch(e:Exception){error=e.message?:"播放器不可用"}},androidx.core.content.ContextCompat.getMainExecutor(context))
         onDispose{MediaController.releaseFuture(future)}
     }
     LaunchedEffect(controller,tracks){
@@ -60,6 +61,7 @@ import kotlinx.coroutines.delay
                 TextButton(onClick={val c=controller?:return@TextButton;if(c.isPlaying)c.pause() else if(c.currentMediaItem!=null)c.play() else tracks.firstOrNull()?.let{play(it.id)}}){Text(if(snapshot.state=="playing")"暂停" else "播放")}
                 TextButton(onClick={controller?.seekToNextMediaItem()}){Text("下一首")}
             }
+            TextButton(onClick={sidebar=!sidebar;store.setSidebarVisible(sidebar)}){Text(if(sidebar)"侧栏显示：开启" else "侧栏显示：关闭")}
             TextButton(onClick={importer.launch(arrayOf("audio/*"))}){Text("导入音频（引用原件）")}
             LazyColumn(Modifier.heightIn(max=160.dp)){
                 items(tracks,key={it.id}){t->TextButton(onClick={play(t.id);lyricId=t.id;lyricText=t.lyrics_text}){Text(t.title)}}

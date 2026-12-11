@@ -157,8 +157,6 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
  let playing=false, menu='', trigger=null;
  const simple=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
  let motion;
- function updatePlay(){}
- function stop(){}
  function draw(direction=0) {
    const t=tracks[index], record=$('.ec-record');
    if(direction || !record.firstElementChild) record.innerHTML=disc(index);
@@ -183,8 +181,7 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    onChange?.({index,sticker,skin});
  }
  function turn(dir){
-    const restart=playing;
-    stop(true);index=(index+dir+3)%3;draw(dir);
+    index=(index+dir+3)%3;draw(dir);
 
  }
  function dismiss(restore=true){
@@ -216,8 +213,8 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
       return;
    }
    dismiss(false);
-   if(k==='close'){stop();onClose?.();}
-   if(k==='open'){stop();onOpen?.(tracks[index],{index,sticker,skin});}
+   if(k==='close'){onClose?.();}
+   if(k==='open'){onOpen?.(tracks[index],{index,sticker,skin});}
    if(k==='track' && Number(b.dataset.channel)!==index)turn(Number(b.dataset.channel)-index);
    if(k==='play'||k==='playDisc'){
      location.assign('orbit://deck/music');
@@ -235,8 +232,8 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    }
  }
  host.addEventListener('click',click);host.addEventListener('keydown',key);
- draw();updatePlay();
- return {stop(){dismiss(false);stop();},destroy(){
+ draw();
+ return {stop(){dismiss(false);},destroy(){
    motion?.cancel();host.removeEventListener('click',click);
    host.removeEventListener('keydown',key);host.replaceChildren();
  }};

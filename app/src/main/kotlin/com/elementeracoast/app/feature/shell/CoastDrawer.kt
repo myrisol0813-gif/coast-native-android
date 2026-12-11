@@ -113,6 +113,15 @@ internal fun CoastDrawer(
     onOpenOrbit: () -> Unit,
     onCycleTheme: () -> Unit
 ) {
+    val recordsContext=androidx.compose.ui.platform.LocalContext.current
+    val recordsStore=remember{com.elementeracoast.app.feature.records.RecordsStore(recordsContext)}
+    var recordsSidebarVisible by remember{mutableStateOf(recordsStore.sidebarVisible())}
+    androidx.compose.runtime.DisposableEffect(recordsStore){
+        val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->if(key=="sidebar")recordsSidebarVisible=recordsStore.sidebarVisible()}
+        recordsStore.preferences().registerOnSharedPreferenceChangeListener(listener)
+        onDispose{recordsStore.preferences().unregisterOnSharedPreferenceChangeListener(listener)}
+    }
+
     var query by remember { mutableStateOf("") }
     var sideRoomsExpanded by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.activeRoomType, state.activeFeature) {
@@ -249,7 +258,7 @@ internal fun CoastDrawer(
                 ),
                 verticalArrangement = Arrangement.spacedBy(CoastChatTokens.DrawerItemGap)
             ) {
-                if (state.theme == CoastThemePreset.Orbit) item(key = "orbit-player") {
+                if (recordsSidebarVisible) item(key = "orbit-player") {
                     val source = remember { MutableInteractionSource() }
                     val pressed by source.collectIsPressedAsState()
                     val scale by orbitPressScale(pressed, .985f)

@@ -232,6 +232,8 @@ fun DailyLanding(
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun DailyHome(scroll: LazyListState, onOpen: (DailyPage) -> Unit, onFutureWidgets: () -> Unit) {
+    var recordsOpen by remember { mutableStateOf(false) }
+    if(recordsOpen) com.elementeracoast.app.feature.records.RecordsSheet { recordsOpen=false }
     val mapping = listOf(
         Triple(DailyPage.Moments, DailyLandingItem("碳硅圈", "海岸内部朋友圈"), Icons.Default.FavoriteBorder),
         Triple(DailyPage.Diary, DailyLandingItem("日记", "留下今天的纸页"), Icons.Default.Edit),
@@ -256,6 +258,7 @@ private fun DailyHome(scroll: LazyListState, onOpen: (DailyPage) -> Unit, onFutu
         items(mapping, key = { it.first.name }) { (destination, item, icon) ->
             DailyHomeCard(item, icon, entryTag = if(destination==DailyPage.Pet)"daily_rest_home_entry" else null) { onOpen(destination) }
         }
+        item { DailyHomeCard(DailyLandingItem("唱片机", "音乐与侧栏入口"), Icons.Default.AutoStories) { recordsOpen=true } }
         item { DailyHomeCard(DailyLandingItem("未来小组件", "以后再慢慢长出来"), Icons.Default.Add, onClick = onFutureWidgets) }
     }
 }
