@@ -69,44 +69,35 @@ import org.junit.Test
 class CoastShellViewModelTest {
 
     @Test
-    fun pendingHistoryRequiresSuccessfulExportBeforeExplicitReturn()=kotlinx.coroutines.runBlocking {
+    fun pendingHistoryReturnWithoutExportRestoresUnsentTextAndExistingDraft()=kotlinx.coroutines.runBlocking {
         val fixture=Fixture()
         val a=fixture.conversations.seed(RoomType.Main,"Recovery origin")
         val b=fixture.conversations.seed(RoomType.Main,"Other")
-        val original=RemoteHistory(conversationId=a.id)
+        val original=ChatSyncMapper.appendUser(RemoteHistory(conversationId=a.id),"already saved").history
         val pending=ChatSyncMapper.appendUser(original,"unsaved recovery fixture").history
         val entry=com.elementeracoast.app.core.local.PendingHistoryJournal.Entry("ticket-one",a.id,pending)
         fixture.chat.histories[a.id]=original
         fixture.chat.recoveryRows[a.id]=listOf(entry)
         val vm=fixture.vm()
         vm.selectConversation(a.id)
+        vm.updateComposerDraft("newer draft")
         assertTrue(vm.state.value.historyRecovery!=null)
-        assertFalse(vm.state.value.historyRecoveryExported)
-        vm.sendMessage("must not replay")
-        assertEquals(0,fixture.chat.persistCalls)
-        vm.resumeSavedHistory(a.id)
-        assertEquals(listOf(entry),fixture.chat.recoveryRows[a.id])
-        vm.selectConversation(b.id)
-        assertEquals(null,vm.state.value.historyRecovery)
-        vm.selectConversation(a.id)
         vm.exportPendingHistory(a.id){throw java.io.IOException("fixture download failure")}
         assertFalse(vm.state.value.historyRecoveryExported)
-        var exported=""
-        vm.exportPendingHistory(a.id){exported=it}
-        assertTrue(exported.contains("unsaved recovery fixture"))
-        assertTrue(vm.state.value.historyRecoveryExported)
-        val later=entry.copy(ticket="ticket-two")
-        fixture.chat.recoveryRows[a.id]=listOf(entry,later)
         vm.resumeSavedHistory(a.id)
-        assertEquals(listOf(entry,later),fixture.chat.recoveryRows[a.id])
-        vm.exportPendingHistory(a.id){}
-        vm.resumeSavedHistory(a.id)
+        assertEquals("newer draft\n\nunsaved recovery fixture",vm.state.value.composerDraft)
         assertTrue(fixture.chat.recoveryRows[a.id].orEmpty().isEmpty())
         assertEquals(null,vm.state.value.historyRecovery)
+        assertEquals(original,fixture.chat.histories[a.id])
         assertEquals(0,fixture.chat.persistCalls)
         assertEquals(0,fixture.chat.streamCalls)
+        vm.selectConversation(b.id)
+        vm.selectConversation(a.id)
+        assertEquals("newer draft\n\nunsaved recovery fixture",vm.state.value.composerDraft)
+        vm.sendMessage(vm.state.value.composerDraft)
+        assertEquals(1,fixture.chat.streamCalls)
+        assertEquals("",vm.state.value.composerDraft)
     }
-
 
     @Test
     fun r94ContextCacheFailureReleasesWriteOwner() {

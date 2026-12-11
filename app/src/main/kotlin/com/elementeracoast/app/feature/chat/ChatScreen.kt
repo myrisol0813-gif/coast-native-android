@@ -302,7 +302,7 @@ fun ChatWindow(
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest={confirmRecovery=false},
                     title={androidx.compose.material3.Text("返回已保存的聊天？")},
-                    text={androidx.compose.material3.Text("继续后会移除这次的暂存记录，重新读取已保存的聊天。下载备份是可选的；未保存成功的内容不会自动补回，也不会重新发送消息。")},
+                    text={androidx.compose.material3.Text("重新读取已保存的聊天，并把未发送文字放回输入框（保留现有草稿）。不会自动发送。旧暂存附件仍可下载；未保存的助手回复可先选择下载。")},
                     confirmButton={androidx.compose.material3.TextButton(onClick={confirmRecovery=false;onResumeRecovery(state.activeConversationId)}){androidx.compose.material3.Text("返回已保存的聊天")}},
                     dismissButton={androidx.compose.material3.TextButton(onClick={confirmRecovery=false}){androidx.compose.material3.Text("暂不返回")}}
                 )
@@ -320,7 +320,7 @@ fun ChatWindow(
                 previewSource = attachmentPreviewSource,
                 isStreaming = state.isStreaming,
                 isFinalizing = state.isFinalizing,
-                enabled = !state.historyLoading && state.historyRecovery==null,
+                enabled = !state.historyLoading,
                 drawerOpen = dogtalkDrawerOpen,
                 onToggleDrawer = { dogtalkDrawerOpen = !dogtalkDrawerOpen },
                 onPickImage = { imagePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) },

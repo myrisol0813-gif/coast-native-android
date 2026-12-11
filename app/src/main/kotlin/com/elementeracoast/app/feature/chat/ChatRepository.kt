@@ -118,19 +118,11 @@ class DefaultChatRepository(
     override fun clearPendingHistory(conversationId:String,tickets:Set<String>){pendingJournal?.clear(conversationId,tickets)}
 
     private suspend fun writeHistory(conversationId:String,history:RemoteHistory,deleteRevision:String?=null):RemoteHistory {
-        // The journal is independent of the normal cache and the local authority.
-        // An unresolved operation must not be retried as a new overwrite.
-        val entry=try {
-            if(pendingJournal==null)null else pendingJournal.stageIfEmpty(conversationId,history)?:throw CoastApiException(
-                CoastApiErrorKind.Request,"history_recovery_pending","刚才的聊天可能没有保存成功，请先处理聊天备份。",409)
-        }catch(error:CoastApiException){throw error}
-        catch(_:Exception){throw CoastApiException(CoastApiErrorKind.Request,"history_recovery_unavailable","这台设备无法暂存聊天，本次没有提交保存。请保留当前页面的内容。",507)}
+        // New writes use the existing revision contract. The composer retains
+        // unsent input; old journals are read/exported only, never a send lock.
         val saved=api.putHistory(conversationId,history,deleteRevision)
         if(history.historyRevision!=null&&saved.historyRevision.isNullOrBlank())throw CoastApiException(
-            CoastApiErrorKind.Request,"history_receipt_missing","聊天可能没有保存成功，设备上仍保留一份暂存记录。",409)
-        if(entry!=null)try{
-            pendingJournal?.clear(conversationId,setOf(entry.ticket))
-        }catch(_:Exception){throw CoastApiException(CoastApiErrorKind.Request,"history_recovery_pending","聊天已收到保存结果，但暂存记录未能清理。请先检查聊天备份。",409)}
+            CoastApiErrorKind.Request,"history_receipt_missing","未确认聊天保存结果，请刷新窗口检查。",409)
         cacheReadback(conversationId,saved)
         return saved
     }
