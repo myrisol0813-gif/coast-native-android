@@ -191,10 +191,9 @@ internal class LocalDirectChatRepository(
         val source=historyWithUser.turns.firstOrNull{it.id==turnId}
         val uid=source?.user?.variants?.getOrNull(source.user.active)?.id.orEmpty()
         val mid=ChatSyncMapper.nextAssistantVariantId(historyWithUser,turnId)
-        val image=if(uid.isNotBlank())knowledge.imageTool(conversationId,turnId,uid,mid,providers,policy.vision)else null
+        val image=if(uid.isNotBlank())knowledge.imageTool(conversationId,turnId,uid,mid,providers,policy.vision,replyModel=modelId)else null
         val stickerEnabled=uid.isNotBlank()&&knowledge.surfaceFor(conversationId) in setOf("main_chat","radio")&&switches.localModelWriteEnabled&&(switches.stickerAddEnabled||switches.stickerSendEnabled&&switches.localModelToolsEnabled)
         val mediaReserved=image!=null||stickerEnabled
-        if(mediaReserved)history.persistHistory(conversationId,ChatSyncMapper.appendAssistant(historyWithUser,turnId,"",modelId,if(image!=null)"image_tool_ready"else "sticker_tool_ready",assistantVariantId=mid))
         val session=try{knowledge.toolSession(conversationId,turnId,crossWindow.toRemote(),prepared.receipt,modelId,policy.wireLimit,image,mid)}catch(e:IllegalArgumentException){throw CoastApiException(CoastApiErrorKind.Request,"local_tool_budget",e.message.orEmpty())}
         val runs=mutableListOf<com.elementeracoast.app.core.remote.RemoteFurnitureRun>()
         var content = ""
@@ -208,7 +207,7 @@ internal class LocalDirectChatRepository(
                 }
                 is LocalProviderEvent.Done -> {
                     if (content.isBlank()&&image?.saved!=true&&session?.stickerSaved!=true) throw CoastApiException(CoastApiErrorKind.Model, "local_empty_reply", "供应商没有返回可显示的文字。")
-                    val next = if(mediaReserved)ChatSyncMapper.completeReservedAssistant(history.loadHistory(conversationId),turnId,uid,mid,content,modelId,event.reason,runs,session?.receipt?:prepared.receipt,echo=event.metadata)
+                    val next = if(mediaReserved)ChatSyncMapper.finishMediaCapableReply(historyWithUser,history.loadHistory(conversationId),turnId,uid,mid,content,modelId,event.reason,runs,session?.receipt?:prepared.receipt,echo=event.metadata)
                     else ChatSyncMapper.appendAssistant(
                         history = ChatSyncMapper.clearUserFailure(historyWithUser, turnId), turnId = turnId,
                         content = content, modelId = modelId, finishReason = event.reason,furnitureRuns=runs,deskSlip=session?.receipt?:prepared.receipt,modelEcho=event.metadata)

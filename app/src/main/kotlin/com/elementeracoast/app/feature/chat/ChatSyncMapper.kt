@@ -139,6 +139,31 @@ object ChatSyncMapper {
         return history.copy(updatedAt=Instant.now().toString(),turns=history.turns.map{if(it.id==turnId)next else it})
     }
 
+    /** A tool may have inserted the exact current reply during inference.
+     * Adopt only that change, never a different branch or unrelated revision. */
+    fun finishMediaCapableReply(base:RemoteHistory,fresh:RemoteHistory,turnId:String,userId:String,messageId:String,
+        content:String,modelId:String,reason:String,runs:List<RemoteFurnitureRun> = emptyList(),desk:RemoteDeskSlip?=null,
+        echo:com.elementeracoast.app.core.remote.RemoteModelMetadata?=null):RemoteHistory {
+        fun conflict():Nothing=throw com.elementeracoast.app.core.network.CoastApiException(
+            com.elementeracoast.app.core.network.CoastApiErrorKind.Request,"history_changed","聊天记录已变化；未覆盖原记录。",409)
+        val before=base.turns.firstOrNull{it.id==turnId}?:conflict()
+        val after=fresh.turns.firstOrNull{it.id==turnId}?:conflict()
+        val i=after.user.active
+        if(after.user.variants.getOrNull(i)?.id!=userId||before.user.active!=i)conflict()
+        val key=i.toString()
+        val list=after.assistant.variantsByUserVariant[key].orEmpty()
+        val slot=list.singleOrNull{it.id==messageId}
+        if(slot!=null&&(list.lastOrNull()?.id!=messageId||slot.hidden||slot.content.isNotBlank()||slot.finishReason !in setOf("image_saved","sticker_saved","image_failed")||slot.attachments.any{it.imageGeneration?.messageId!=messageId&&it.stickerDelivery?.messageId!=messageId}))conflict()
+        val stripped=if(slot==null)fresh else fresh.copy(turns=fresh.turns.map{t->if(t.id!=turnId)t else t.copy(assistant=t.assistant.copy(
+            variantsByUserVariant=t.assistant.variantsByUserVariant+(key to list.dropLast(1)),
+            activeByUserVariant=before.assistant.activeByUserVariant))})
+        fun comparable(h:RemoteHistory)=clearUserFailure(h,turnId).copy(updatedAt="",historyRevision=null,archiveStorageUpdatedAt=null,conversationId=null)
+        if(comparable(base)!=comparable(stripped))conflict()
+        val clean=clearUserFailure(fresh,turnId)
+        return if(slot!=null)completeReservedAssistant(clean,turnId,userId,messageId,content,modelId,reason,runs,desk,echo=echo)
+        else appendAssistant(clean,turnId,content,modelId,reason,furnitureRuns=runs,deskSlip=desk,assistantVariantId=messageId,modelEcho=echo)
+    }
+
     fun contextMessages(history: RemoteHistory, targetTurnId: String, recentTurns: Int): List<RemoteChatMessage> {
         val rounds = mutableListOf<List<RemoteChatMessage>>()
         var grouped = false
