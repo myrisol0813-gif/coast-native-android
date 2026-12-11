@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -316,7 +317,9 @@ private fun RoundComposerButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by if (orbitActive) orbitPressScale(pressed) else animateFloatAsState(if (pressed) .94f else 1f, label = "composer press")
+    val orbit = orbitActive
+    val scale by animateFloatAsState(if (pressed && !orbit) .94f else 1f, label = "composer press")
+    val travel by orbitKeyTravel(pressed && orbit)
     Box(
         modifier = modifier
             .size(CoastChatTokens.ComposerTouchTarget)
@@ -330,7 +333,7 @@ private fun RoundComposerButton(
         contentAlignment = Alignment.Center
     ) {
         SnowLetterSurface(
-            modifier = Modifier.size(CoastChatTokens.ComposerVisualButton).graphicsLayer { scaleX = scale; scaleY = scale },
+            modifier = Modifier.size(CoastChatTokens.ComposerVisualButton).graphicsLayer { scaleX = scale; scaleY = scale; translationY = travel.dp.toPx() },
             role = SnowLetterSurfaceRole.ComposerButton,
             pressed = pressed,
             fallbackColor = background,

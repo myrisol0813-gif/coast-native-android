@@ -25,6 +25,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.elementeracoast.app.ui.theme.orbitActive
+import com.elementeracoast.app.ui.theme.orbitPanel
 import com.elementeracoast.app.ui.theme.CoastChatTokens
 import com.elementeracoast.app.ui.theme.CoastThemePreset
 import com.elementeracoast.app.ui.theme.LocalCoastAppearance
@@ -91,7 +93,7 @@ private fun PageAction(label: String?, onClick: (() -> Unit)?) {
     Text(
         label,
         modifier = Modifier
-            .coastSurfaceBackground(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
+            .then(if (orbitActive) Modifier.orbitPanel() else Modifier.coastSurfaceBackground(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),

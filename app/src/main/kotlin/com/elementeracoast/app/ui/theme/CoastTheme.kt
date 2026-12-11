@@ -94,7 +94,7 @@ fun CoastTheme(
         SideEffect {
             val activity = view.context as? Activity ?: return@SideEffect
             val window = activity.window
-            window.statusBarColor = colors.background.toArgb()
+            window.statusBarColor = (if (preset == CoastThemePreset.Orbit) orbitStatusBar else colors.background).toArgb()
             window.navigationBarColor = colors.background.toArgb()
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = palette.isLight
