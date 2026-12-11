@@ -1,33 +1,42 @@
 // All artwork is drawn locally. No remote fonts or media.
 export const tracks = [
-  { room:'main', title:'主聊天', code:'01', name:'Coast Mix', note:'KRYO  +  MYRI', bpm:78, notes:[62,69,73,76,74,69,66,64,59,66,69,74,73,69,64,66] },
-  { room:'radio', title:'无线电波', code:'02', name:'Night FM', note:'ORBIT  •  07.11', bpm:92, notes:[57,64,67,71,74,71,67,64,53,60,64,69,72,69,64,60] },
-  { room:'lighthouse', title:'灯塔来信', code:'03', name:'Sea Mail', note:'TO  THE  COAST', bpm:68, notes:[60,67,71,76,79,76,71,67,57,64,67,72,74,72,67,64] }
+  { room:'main', title:'主聊天', code:'01', name:'Tidal Memory', note:'KRYO  +  MYRI', bpm:78, notes:[62,69,73,76,74,69,66,64,59,66,69,74,73,69,64,66] },
+  { room:'radio', title:'无线电波', code:'02', name:'Far Signal', note:'ORBIT  •  07.11', bpm:92, notes:[57,64,67,71,74,71,67,64,53,60,64,69,72,69,64,60] },
+  { room:'lighthouse', title:'灯塔来信', code:'03', name:'Harbor Light', note:'TO  THE  COAST', bpm:68, notes:[60,67,71,76,79,76,71,67,57,64,67,72,74,72,67,64] }
 ];
 const ink = '#282632';
 const cap = 'stroke-linecap="round" stroke-linejoin="round"';
 const vec = (box,content,cls='') => '<svg xmlns="http://www.w3.org/2000/svg" class="'+cls+'" viewBox="'+box+'" aria-hidden="true" focusable="false">'+content+'</svg>';
 const seq = (n, draw) => Array.from({length:n},(_,i)=>draw(i)).join('');
 const stickerArt = [
-  // A white wolf with her nose tucked against a tiny horned snake.
-  `<path d="M15 80Q-1 69 14 47L17 15Q18 8 25 13L42 29Q53 25 61 28L77 12Q84 6 84 21L87 50Q101 57 109 77L98 92L48 96L26 92Z" fill="#fff9e6" stroke="#fff9e6" stroke-width="11" ${cap}/>
-   <path d="M16 47Q13 33 19 14Q20 10 25 15L42 31Q51 28 61 30L78 13Q82 10 82 18Q86 34 83 48L90 59L86 60Q94 78 73 84Q39 95 16 78L8 70L13 69L8 63L13 61L10 57Z" fill="#fffbee" stroke="${ink}" stroke-width="3.4" ${cap}/>
-   <path fill="#e99578" d="M22 23L35 34L21 41ZM76 22L78 40L67 34Z"/><path fill="#edc35e" d="M39 32L45 31L39 41L49 35L50 30L57 30L50 43L35 46Z"/>
-   <g fill="${ink}"><ellipse cx="26" cy="54" rx="4.4" ry="5.5"/><ellipse cx="58" cy="53" rx="4.4" ry="5.5"/></g><g fill="#fffbee"><circle cx="25" cy="52" r="1.7"/><circle cx="57" cy="51" r="1.7"/></g><path d="M36 65q4 6 7 -1q4 6 8 0" fill="none" stroke="${ink}" stroke-width="3.2" ${cap}/><path d="M37 59q1 -4 11 -1q1 4 -5 6q-5 -1 -6 -5" fill="${ink}"/><path d="M21 62h6m32 -1h5" stroke="#f39a83" stroke-width="6" ${cap}/>
-   <path d="M69 80C91 98 116 81 104 64Q102 60 96 59M87 83Q58 90 50 82" fill="none" stroke="${ink}" stroke-width="15" ${cap}/>
-   <path d="M70 79C91 95 112 83 103 66" fill="none" stroke="#d39b41" stroke-width="2" stroke-dasharray="4 4" ${cap}/>
-   <path d="M74 52L70 40L82 48L92 44L96 33L101 50" fill="#f5c250" stroke="${ink}" stroke-width="3" ${cap}/>
-   <path d="M68 58Q71 44 93 45Q107 45 107 60Q105 70 87 71L75 70Q61 67 68 58" fill="${ink}"/><g fill="#ffd374"><ellipse cx="78" cy="56" rx="3" ry="4"/><ellipse cx="96" cy="55" rx="3" ry="4"/></g><g fill="#fffbea"><circle cx="77.4" cy="54.5" r="1.2"/><circle cx="95.4" cy="53.5" r="1.2"/></g><path d="M84 62q3 3 6 -1" fill="none" stroke="#ffd374" stroke-width="1.7" ${cap}/><path d="M73 62h3m22 -1h3" stroke="#dc967e" stroke-width="2.5" ${cap}/><path d="M67 65l-6 1l-3 3m3 -3l-3 -1" fill="none" stroke="#d8544b" stroke-width="2" ${cap}/>
-   <path d="M21 81q0 -12 11 -9q12 3 8 15q-1 6 -13 3Q20 89 21 81ZM47 84q1 -14 10 -12q12 1 11 13q-1 8 -13 7q-9 0 -8 -8Z" stroke="${ink}" stroke-width="3.1" fill="#fffbee"/><path d="M29 89v-5m5 6v-4m20 5v-5m6 5v-4" stroke="${ink}" stroke-width="2" ${cap}/>
-   <path d="M95 13q-2 -11 7 -9q5 0 6 6q10 -8 12 1q2 7 -14 14Z" fill="#ef5846" stroke="#fff9e6" stroke-width="4" ${cap}/>`,
-  `<g stroke="#fffaea" stroke-width="10" ${cap}><path d="M13 48L7 16L43 25Q72 13 79 25L107 17L99 51Q110 85 78 86L63 98L41 90Q8 90 13 48Z" fill="#fffaea"/></g>
-  <g stroke="#4b3027" stroke-width="3.5" ${cap}><path d="M30 55Q8 47 8 20Q6 14 16 17Q36 18 44 35M73 31Q92 34 102 15Q111 25 95 52" fill="#ef9340"/><path d="M19 58Q15 18 59 20Q96 20 99 57Q102 87 60 88Q21 88 19 58Z" fill="#ffbb55"/><path d="M30 64Q31 45 50 50Q58 55 66 50Q89 41 91 63Q90 82 60 82Q31 82 30 64Z" fill="#fff5cd"/>
-  <path d="M55 86L36 78L38 97L56 91L75 97L78 79L59 86Z" fill="#478881"/><path d="M51 64q6 6 11 -1" fill="none"/></g>
-  <g fill="#41312b"><ellipse cx="41" cy="57" rx="6" ry="8"/><ellipse cx="74" cy="57" rx="6" ry="8"/></g><g fill="#fffbed"><path d="m41 51 1.1 2.4 2.3 1.1-2.3 1.1L41 58l-1.1-2.4-2.3-1.1 2.3-1.1Zm33 0 1.1 2.4 2.3 1.1-2.3 1.1L74 58l-1.1-2.4-2.3-1.1 2.3-1.1Z"/><circle cx="43" cy="61" r="1.2"/><circle cx="76" cy="61" r="1.2"/></g><path d="M32 65h4m43 0h4" stroke="#eeaa77" stroke-width="3.6" ${cap}/><path d="M52 31q7 -12 12 -6t-2 9" stroke="#fff0af" stroke-width="4" fill="none" ${cap}/><path d="M94 12l3 7 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3Z" fill="#fff4a3" stroke="#fff9ed" stroke-width="3"/>`,
+  `<g transform="rotate(-18 90 90)" stroke-linecap="round" stroke-linejoin="round">
+<path d="M104 61L16 53M105 69L12 82M107 79L19 111M115 84L43 141" fill="none" stroke="#fff9eb" stroke-width="7"/>
+<path d="M104 61L16 53M105 69L12 82M107 79L19 111M115 84L43 141" fill="none" stroke="#627981" stroke-width="2.6"/>
+<path d="M104 61L16 53M105 69L12 82M107 79L19 111M115 84L43 141" fill="none" stroke="#dfdfcf" stroke-width="1"/>
+<circle cx="119" cy="66" r="35" fill="#e6e8de" stroke="#fff9eb" stroke-width="8"/>
+<circle cx="119" cy="66" r="35" fill="#e1e5df" stroke="#627981" stroke-width="2"/>
+<path d="M85 75Q114 94 153 61A35 35 0 0 1 85 75Z" fill="#a1b4bb"/>
+<path d="M85 75Q114 94 153 61" fill="none" stroke="#627981" stroke-width="1.4"/>
+<path d="M93 59Q94 39 119 37Q106 44 104 62Z" fill="#fffdf1"/>
+<path d="M125 32Q108 57 118 100" fill="none" stroke="#f8f7eb" stroke-width="1.5"/>
+<path d="M91 83Q114 97 143 80" fill="none" stroke="#ccd8d7" stroke-width="2"/>
+<circle cx="100" cy="84" r="1.5" fill="#627981"/><circle cx="114" cy="88" r="1.5" fill="#627981"/><circle cx="137" cy="80" r="1.5" fill="#627981"/>
+</g><path d="M146 121l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z" fill="#eac17b" stroke="#fff9eb" stroke-width="2.5"/>`,
+  `<g stroke="#fff9eb" stroke-width="10" stroke-linejoin="round">
+<ellipse cx="61" cy="33" rx="15" ry="24" transform="rotate(-13 61 33)" fill="#ffd064"/><ellipse cx="99" cy="36" rx="14" ry="22" transform="rotate(19 99 36)" fill="#ffbc45"/><circle cx="80" cy="88" r="51" fill="#ffbd43"/><path d="M48 124Q46 119 53 120L80 130L107 120Q114 119 112 126V143Q112 150 105 146L80 137L55 146Q48 150 48 143Z" fill="#292d30"/></g>
+<ellipse cx="61" cy="33" rx="15" ry="24" transform="rotate(-13 61 33)" fill="#ffd064"/><ellipse cx="99" cy="36" rx="14" ry="22" transform="rotate(19 99 36)" fill="#ffbc45"/><circle cx="80" cy="88" r="51" fill="#ffbd43"/>
+<path d="M35 79Q37 45 76 40Q57 51 48 70Q42 80 35 79Z" fill="#ffdc83"/><ellipse cx="55" cy="27" rx="4.5" ry="12" transform="rotate(-13 55 27)" fill="#ffe9b0"/>
+<rect x="47" y="70" width="22" height="37" rx="11" fill="#292d30"/><path d="M58 74l4 6 6 4-6 4-4 6-4-6-6-4 6-4Z" fill="#fffdf5"/><circle cx="62" cy="99" r="2.8" fill="#fffdf5"/><rect x="85" y="70" width="22" height="37" rx="11" fill="#292d30"/><path d="M96 74l4 6 6 4-6 4-4 6-4-6-6-4 6-4Z" fill="#fffdf5"/><circle cx="100" cy="99" r="2.8" fill="#fffdf5"/>
+<path d="M119 88C119 104 124 115 137 118" stroke="#fff9eb" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M119 88C119 104 124 115 137 118" stroke="#292d30" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+<circle cx="96" cy="88" r="23" stroke="#292d30" stroke-width="3.5" fill="none"/><path d="M48 124Q46 119 53 120L80 130L107 120Q114 119 112 126V143Q112 150 105 146L80 137L55 146Q48 150 48 143Z" fill="#292d30"/>`,
   `<g transform="rotate(-22 61 54)" ${cap}><g fill="none" stroke="#fff9eb" stroke-width="10"><ellipse cx="61" cy="57" rx="57" ry="15"/><path d="M50 27L34 5M67 26L86 1M93 46L114 30"/><circle cx="59" cy="52" r="32"/></g><g fill="none" stroke="#293549" stroke-width="3.5"><path d="M50 27L34 5M67 26L86 1M93 46L114 30"/><circle cx="59" cy="52" r="32" fill="#b6ced2"/><path d="M39 29Q63 48 81 29M31 70Q59 49 87 71" stroke="#fefae2" stroke-width="5"/><circle cx="59" cy="51" r="16" fill="#354158"/><path d="M51 50L55 41L59 45L65 42L67 54Q60 63 51 54Z" fill="#fffee7" stroke="none"/><path d="M29 46Q-5 49 7 62Q23 79 93 69Q136 60 92 48" stroke="#df5740"/></g>
-  <circle cx="34" cy="5" r="4" fill="#ee5c43"/><circle cx="87" cy="2" r="4" fill="#ee5c43"/><path d="M23 76l3 9 10 2 -8 5 2 8 -8 -5 -9 4 4 -9 -6 -6 9 1Z" fill="#f1ac32" stroke="#fff9eb" stroke-width="4"/></g>`
+  <circle cx="34" cy="5" r="4" fill="#ee5c43"/><circle cx="87" cy="2" r="4" fill="#ee5c43"/><path d="M23 76l3 9 10 2 -8 5 2 8 -8 -5 -9 4 4 -9 -6 -6 9 1Z" fill="#f1ac32" stroke="#fff9eb" stroke-width="4"/></g>`,
+  '',
+  `<g stroke-linejoin="round"><path d="M12 87L27 77 43 77 47 40 43 36 61 18 78 36 74 40 78 77 105 87 108 102H12Z" stroke="#fff9eb" stroke-width="10" fill="#fff9eb"/><path d="M58 33L7 23 7 42 58 43M65 33l53-20v34L65 43" fill="#eed29a" stroke="#fff9eb" stroke-width="4"/><path d="M45 76L50 39H72L78 78" fill="#fff5dc" stroke="#30434d" stroke-width="3"/><path d="M48 57h27l1 10H47Z" fill="#c47556"/><path d="M43 36L61 18 79 36 75 40H47Z" fill="#30434d"/><rect x="54" y="36" width="14" height="10" rx="2" fill="#f5c66c" stroke="#30434d" stroke-width="2"/><path d="M11 89Q28 72 48 83T81 82 109 87V101H11Z" fill="#456879" stroke="#30434d" stroke-width="3"/><path d="M19 92q12-5 23 0m36 1q12-6 22-2" stroke="#c5dbd0" fill="none" stroke-width="3"/><path d="M99 57l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z" fill="#f0bc6a" stroke="#fff9eb" stroke-width="3"/></g>`,
+  `<g stroke-linejoin="round"><circle cx="60" cy="54" r="43" fill="#fff9eb" stroke="#fff9eb" stroke-width="9"/><circle cx="60" cy="54" r="39" fill="#233d50" stroke="#a4bbb1" stroke-width="3"/><ellipse cx="60" cy="54" rx="32" ry="13" transform="rotate(-29 60 54)" fill="none" stroke="#d2b678" stroke-width="2"/><circle cx="60" cy="54" r="11" fill="#e6b96c"/><circle cx="32" cy="67" r="6" fill="#e4e9db" stroke="#fff9eb" stroke-width="1.5"/><circle cx="87" cy="39" r="5" fill="#e88d5b" stroke="#fff9eb" stroke-width="1.5"/><path d="M60 24v10m-5-5h10M88 68v9m-4-4h8M33 28v7m-3-3h6" stroke="#f5e6be" stroke-width="2"/><path d="M18 91H102L95 105H25Z" fill="#e7d4ab" stroke="#fff9eb" stroke-width="5"/><text x="60" y="100" font-family="monospace" font-size="10" text-anchor="middle" fill="#30434d" font-weight="bold">07 / 11</text></g>`
+
 ];
-export function decal(i) { return i===3 ? '' : vec('-5 -8 135 118',stickerArt[i],'ec-decal'); }
+export function decal(i) { return !stickerArt[i] ? '' : vec(i===0?'0 0 180 180':i===1?'0 0 160 160':'-5 -8 135 118',stickerArt[i],'ec-decal'); }
 // The print and foil travel together. The lens and hub stay fixed.
 export function disc(i) {
  const t=tracks[i], id='orbit'+i;
@@ -45,9 +54,7 @@ export function disc(i) {
   `<circle cx="319" cy="308" r="51" fill="${sun}"/>
    <path d="M40 292h120m-76 13h42m182-31h88m-49 10h39m-124 47h108m-136-6h70" stroke="#fff7db" stroke-width="4"/>
    <path d="M96 241q18-7 33 9 7-23 34-23-22 6-31 34-18-19-36-20Zm240-18q10-6 23 4 8-14 24-13-16 4-23 20-13-10-24-11Z"/>`,
-  `<circle cx="342" cy="269" r="56" fill="${sun}"/><path d="M295 238a56 56 0 0 0 94 62 56 56 0 0 1-94-62" fill="#e7954a"/>
-   <ellipse cx="342" cy="269" rx="90" ry="13" transform="rotate(-26 342 269)" fill="none" stroke="${deep}" stroke-width="4" stroke-dasharray="285 79 46 170"/>
-   <g stroke="${deep}" fill="none" stroke-width="6"><path d="M95 330l31-86 31 86m-51-28h40l-33-23h26l-33 23M110 226q-17 17 0 32m32-32q17 17 0 32m-45-45q-28 29 0 58m58-58q28 29 0 58"/></g><circle cx="126" cy="243" r="9" fill="${sun}"/>`,
+  `<g transform="translate(336 264) rotate(-26)"><g stroke="${deep}" stroke-width="5" stroke-linecap="round"><path d="M-14 13L-145 36M-15 25L-123 96M12 35L-73 129M29 26L-6 133"/></g><circle r="48" fill="#ead9af" stroke="${deep}" stroke-width="3"/><path d="M-43 19Q-6 55 41 23Q31 57 -2 48Q-34 47 -43 19Z" fill="#827e9b"/><path d="M-43 19Q-6 55 41 23" fill="none" stroke="${deep}" stroke-width="2"/><path d="M-30 -24Q-14 -45 14 -40" fill="none" stroke="#fff9db" stroke-width="7" stroke-linecap="round"/><g fill="${deep}"><circle cx="-20" cy="30" r="2"/><circle cy="36" r="2"/><circle cx="20" cy="31" r="2"/></g></g><g stroke="${deep}" fill="none" stroke-width="3" opacity=".7"><path d="M99 210q-32 23 0 46m-15-58q-49 36 0 70m-16-82q-67 49 0 93"/></g><circle cx="109" cy="233" r="6" fill="${sun}"/>`, 
   `<path d="M325 221L460 176V241Z" fill="#ffeaa3"/><circle cx="124" cy="301" r="53" fill="${sun}"/>
    <path d="M291 336l16-102h35l15 102ZM298 210l26-22 26 22v7h-52Zm-2 18h56v9h-56Z"/><path d="M308 217h32v11h-32Z" fill="#fffacb"/><path d="M308 242h33l4 26-42-15ZM300 272l47 17 3 23-54-20Z" fill="#fef5ce"/><path d="M265 344l36-31 36 4 20-15 64 21 22 32Z"/>`
  ][i];
@@ -71,8 +78,8 @@ export function disc(i) {
   <path d="M0 381q83-14 98-44-14 49-98 69ZM188 392q64-24 122-6-48-10-122 6Zm124 14q38-13 86-6-40-1-86 6Z" fill="${light}"/>
   ${seaLines}
   <g text-anchor="middle" font-family="ui-monospace,monospace" font-weight="700">
-   <text font-size="10" letter-spacing="2.8"><textPath href="#${id}Top" startOffset="50%">ELEMENTERA COAST　✦　COMPACT DISC　/　${t.code}</textPath></text>
-   <text x="240" y="128" font-size="58" font-family="Georgia,serif" font-weight="bold" font-style="italic" letter-spacing="-3">${t.name}</text>
+   <text font-size="10" letter-spacing="2.8"><textPath href="#${id}Top" startOffset="50%">ELEMENTERA COAST　✦　SIGNAL ARCHIVE　/　${t.code}</textPath></text>
+   <text x="240" y="128" font-size="44" font-family="Georgia,serif" font-weight="bold" letter-spacing="-1">${t.name}</text>
    <text x="240" y="152" font-size="12" letter-spacing="3.2">${t.note}</text>
    <text font-size="11" fill="#fff9d8" letter-spacing="3"><textPath href="#${id}Bottom" startOffset="50%">✦　ORBIT　·　07 / 11　✦</textPath></text>
   </g>
@@ -105,7 +112,7 @@ const symbols = {
 };
 export const glyph = key => vec('0 0 24 24',symbols[key],'ec-glyph');
 const faces = ['原版奶油','石墨黑','莓果粉','白沙金','海盐灰绿'];
-const stickerNames = ['狼与蛇','点点','伴旅号','不贴'];
+const stickerNames = ['斯普特尼克','点点','伴旅号','不贴','海岸灯塔','同轨纪念'];
 function shellHTML(closable) {
  const logo=vec('0 0 72 48','<circle cx="36" cy="24" r="18" fill="currentColor"/><ellipse cx="36" cy="24" rx="34" ry="8" transform="rotate(-24 36 24)" stroke="currentColor" fill="none" stroke-width="3"/><path d="M19 32Q35 30 54 17" stroke="var(--face)" fill="none" stroke-width="3"/><circle cx="54" cy="8" r="5" fill="#ed6836"/>');
  const key=(name,title,channel)=>`<button type="button" class="ec-key" data-do="${channel==null?name:'track'}" ${channel==null?'':`data-channel="${channel}" aria-label="${tracks[channel].title}"`}><span>${glyph(name)}<b>${title}</b></span></button>`;
@@ -117,7 +124,7 @@ function shellHTML(closable) {
     <button type="button" class="ec-glass" data-do="playDisc" aria-label="播放光碟">
      <span class="ec-record"></span><span class="ec-spindle"></span><span class="ec-glint"></span>
     </button>
-    <div class="ec-base"><i></i><span>STEREO　/　CD</span></div>
+    <div class="ec-base"><i></i><span><span class="ec-base-label">TIDE RECEIVER</span></span></div>
     <button type="button" class="ec-sticker" data-do="sticker" aria-label="换一张贴纸"></button>
    </div>
   </div>

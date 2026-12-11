@@ -136,7 +136,7 @@ fun MainShell(
     val coroutineScope = rememberCoroutineScope()
     var openPendingMemoryOnLanding by remember { mutableStateOf(false) }
     var openModelBoxOnLanding by rememberSaveable { mutableStateOf(false) }
-    var orbitSettings by rememberSaveable { mutableStateOf("0,0,0") }
+    var orbitSettings by rememberSaveable { mutableStateOf("0,2,0") }
     var showOrbit by rememberSaveable { mutableStateOf(false) }
     var showThemeWardrobe by remember { mutableStateOf(false) }
     var showWindowContext by rememberSaveable { mutableStateOf(false) }

@@ -263,9 +263,11 @@ internal fun CoastDrawer(
                             Text("ORBIT  /  EC–0711", color = orbitCaseInk, style = MaterialTheme.typography.labelSmall)
                         }
                         val decal = when (orbitSticker) {
-                            0 -> R.drawable.orbit_sticker
-                            1 -> R.drawable.orbit_dots
+                            0 -> R.drawable.orbit_mission_sputnik
+                            1 -> R.drawable.orbit_mission_diandian
                             2 -> R.drawable.orbit_satellite
+                            4 -> R.drawable.orbit_mission_lighthouse
+                            5 -> R.drawable.orbit_mission_anniversary
                             else -> null
                         }
                         if (decal != null) androidx.compose.foundation.Image(painterResource(decal), null, Modifier.size(40.dp))
