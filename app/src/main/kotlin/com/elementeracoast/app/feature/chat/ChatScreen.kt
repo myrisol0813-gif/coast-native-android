@@ -292,7 +292,7 @@ fun ChatWindow(
                             onClick={recoveryExportId=state.activeConversationId;recoveryPicker.launch("coast-chat-recovery.json")}
                         ){androidx.compose.material3.Text("下载聊天备份")}
                         androidx.compose.material3.TextButton(
-                            enabled=state.historyRecoveryExported&&!state.isStreaming&&!state.isFinalizing&&!state.backgroundGeneration&&!state.historyLoading,
+                            enabled=!state.isStreaming&&!state.isFinalizing&&!state.backgroundGeneration&&!state.historyLoading,
                             onClick={confirmRecovery=true}
                         ){androidx.compose.material3.Text("返回已保存的聊天")}
                     }
@@ -302,7 +302,7 @@ fun ChatWindow(
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest={confirmRecovery=false},
                     title={androidx.compose.material3.Text("返回已保存的聊天？")},
-                    text={androidx.compose.material3.Text("请确认聊天备份可以打开。继续后会移除这次的暂存记录，重新读取已保存的聊天。未保存成功的内容不会自动补回，也不会重新发送消息。")},
+                    text={androidx.compose.material3.Text("继续后会移除这次的暂存记录，重新读取已保存的聊天。下载备份是可选的；未保存成功的内容不会自动补回，也不会重新发送消息。")},
                     confirmButton={androidx.compose.material3.TextButton(onClick={confirmRecovery=false;onResumeRecovery(state.activeConversationId)}){androidx.compose.material3.Text("返回已保存的聊天")}},
                     dismissButton={androidx.compose.material3.TextButton(onClick={confirmRecovery=false}){androidx.compose.material3.Text("暂不返回")}}
                 )

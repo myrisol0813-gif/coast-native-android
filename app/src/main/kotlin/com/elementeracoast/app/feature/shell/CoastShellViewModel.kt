@@ -1836,7 +1836,7 @@ class CoastShellViewModel(
         val tickets=rows.getOrNull()?.map{it.ticket}?.toSet()
         val message=when {
             rows.isFailure -> "暂存记录无法读取，请不要删除这个窗口。"
-            !tickets.isNullOrEmpty() -> "刚才的聊天可能没有保存成功。我们已在这台设备上暂存一份记录，请先下载，再返回已保存的聊天。"
+            !tickets.isNullOrEmpty() -> "刚才的聊天可能没有保存成功。可选择下载暂存记录，或直接返回已保存的聊天。"
             else -> null
         }
         if(_state.value.activeConversationId==cid)_state.update{it.copy(
@@ -1869,16 +1869,15 @@ class CoastShellViewModel(
 
     fun resumeSavedHistory(cid:String){
         if(cid.isBlank()||_state.value.activeConversationId!=cid||generationRun!=null||historyWrites>0||historyJob?.isActive==true)return
-        val tickets=exportedRecovery[cid]?:return
         historyWrites++
         _state.update(::generationUi)
         viewModelScope.launch(workDispatcher){
             try{
-                val before=backend.chat.pendingHistory(cid).map{it.ticket}.toSet()
-                if(before.isEmpty()||before!=tickets){showPlaceholder("暂存记录已变化，请重新下载备份。");return@launch}
+                val tickets=backend.chat.pendingHistory(cid).map{it.ticket}.toSet()
+                if(tickets.isEmpty()){refreshHistoryRecovery(cid);return@launch}
                 val saved=backend.chat.loadHistory(cid)
                 if(!_state.value.authenticated||_state.value.activeConversationId!=cid)return@launch
-                if(backend.chat.pendingHistory(cid).map{it.ticket}.toSet()!=tickets){showPlaceholder("暂存记录已变化，请重新下载备份。");return@launch}
+                if(backend.chat.pendingHistory(cid).map{it.ticket}.toSet()!=tickets){showPlaceholder("暂存记录已变化，请重新确认。");return@launch}
                 backend.chat.clearPendingHistory(cid,tickets)
                 exportedRecovery.remove(cid)
                 if(!refreshHistoryRecovery(cid)){showHistory(cid,saved);showPlaceholder("已返回保存成功的聊天。")}
