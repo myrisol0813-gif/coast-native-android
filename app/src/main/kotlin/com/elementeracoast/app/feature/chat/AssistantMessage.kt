@@ -43,7 +43,7 @@ import com.elementeracoast.app.ui.theme.orbitGearSize
 import com.elementeracoast.app.ui.theme.orbitAvatarFaceSize
 import com.elementeracoast.app.ui.theme.orbitActive
 import com.elementeracoast.app.ui.theme.orbitPanel
-import com.elementeracoast.app.ui.theme.orbitSignal
+import com.elementeracoast.app.ui.theme.orbitSignalFace
 import com.elementeracoast.app.ui.theme.CoastChatTokens
 import com.elementeracoast.app.ui.theme.SnowLetterSurface
 import com.elementeracoast.app.ui.theme.SnowLetterSurfaceRole
@@ -227,7 +227,7 @@ private fun AssistantAvatar(bitmap: ImageBitmap?, streaming: Boolean, onClick: (
             AssistantAvatarFace(bitmap, Modifier.size(orbitAvatarFaceSize)
                 .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant))
             if (streaming) androidx.compose.foundation.layout.Box(
-                Modifier.align(Alignment.BottomEnd).size(5.dp).background(orbitSignal, CircleShape)
+                Modifier.align(Alignment.BottomEnd).size(5.dp).background(orbitSignalFace, CircleShape)
             )
         }
         return

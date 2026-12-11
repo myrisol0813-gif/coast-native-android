@@ -259,8 +259,8 @@ internal fun CoastDrawer(
                         androidx.compose.foundation.Image(painterResource(R.drawable.orbit_disc), null, Modifier.size(42.dp))
                         Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("同轨光碟机", color = orbitCream, fontWeight = FontWeight.Bold)
-                            Text("ORBIT  /  EC–0711", color = orbitCream, style = MaterialTheme.typography.labelSmall)
+                            Text("同轨光碟机", color = orbitCaseInk, fontWeight = FontWeight.Bold)
+                            Text("ORBIT  /  EC–0711", color = orbitCaseInk, style = MaterialTheme.typography.labelSmall)
                         }
                         val decal = when (orbitSticker) {
                             0 -> R.drawable.orbit_sticker
@@ -269,7 +269,7 @@ internal fun CoastDrawer(
                             else -> null
                         }
                         if (decal != null) androidx.compose.foundation.Image(painterResource(decal), null, Modifier.size(40.dp))
-                        Text("▶", color = orbitCream)
+                        Text("▶", color = orbitCaseInk)
                     }
                 }
                 item { CalendarAnniversaryStrip(repository, drawerOpen, onSnackbar) }

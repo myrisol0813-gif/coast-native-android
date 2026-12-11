@@ -19,8 +19,8 @@ import androidx.compose.ui.draw.alpha
 import com.elementeracoast.app.ui.theme.orbitActive
 import com.elementeracoast.app.ui.theme.orbitSolidPlate
 import com.elementeracoast.app.ui.theme.orbitKeyTravel
-import com.elementeracoast.app.ui.theme.orbitCream
-import com.elementeracoast.app.ui.theme.orbitStatusBar
+import com.elementeracoast.app.ui.theme.orbitKeyFace
+import com.elementeracoast.app.ui.theme.orbitDisplayFace
 import com.elementeracoast.app.ui.theme.orbitInk
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +59,7 @@ internal fun MessageActionButton(
             Box(
                 Modifier.size(28.dp).alpha(if (enabled) 1f else .42f)
                     .graphicsLayer { translationY = travel.dp.toPx() }
-                    .orbitSolidPlate(if (active) orbitStatusBar else orbitCream, radius = 6.dp, depth = 2.dp),
+                    .orbitSolidPlate(if (active) orbitDisplayFace else orbitKeyFace, radius = 6.dp, depth = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = label, tint = orbitInk, modifier = Modifier.size(17.dp))

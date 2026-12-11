@@ -104,7 +104,7 @@ const symbols = {
   left:'<path fill="none" stroke="currentColor" stroke-width="2" d="M14 5l-7 7 7 7"/>'
 };
 export const glyph = key => vec('0 0 24 24',symbols[key],'ec-glyph');
-const faces = ['奶油白','石墨黑','莓果粉'];
+const faces = ['原版奶油','石墨黑','莓果粉','白沙金','海盐灰绿'];
 const stickerNames = ['狼与蛇','点点','伴旅号','不贴'];
 function shellHTML(closable) {
  const logo=vec('0 0 72 48','<circle cx="36" cy="24" r="18" fill="currentColor"/><ellipse cx="36" cy="24" rx="34" ry="8" transform="rotate(-24 36 24)" stroke="currentColor" fill="none" stroke-width="3"/><path d="M19 32Q35 30 54 17" stroke="var(--face)" fill="none" stroke-width="3"/><circle cx="54" cy="8" r="5" fill="#ed6836"/>');
@@ -256,6 +256,7 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    dismiss(false);menu=kind; trigger=b; b.setAttribute('aria-expanded','true');
    const isArt=kind==='sticker', labels=isArt?stickerNames:faces;
    $('.ec-trayhead strong').textContent=isArt?'机身贴纸':'光碟机外观';
+   $('.ec-options').dataset.kind=kind;
    $('.ec-options').innerHTML=labels.map((label,i)=>`<button type="button" data-do="pick" aria-label="${label}" data-index="${i}" aria-pressed="${i===(isArt?sticker:skin)}"><span>${isArt?(i===3?'∅':decal(i)):'<i class="ec-chip chip'+i+'"></i>'}</span>${label}</button>`).join('');
    tray.hidden=false;
    $('.ec-options [aria-pressed="true"]').focus({preventScroll:true});

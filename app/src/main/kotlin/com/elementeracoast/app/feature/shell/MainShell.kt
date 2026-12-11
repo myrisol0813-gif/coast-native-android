@@ -44,6 +44,8 @@ import com.elementeracoast.app.feature.memory.MemoryRepository
 import com.elementeracoast.app.feature.serpentdesk.DevHandsRepository
 import com.elementeracoast.app.feature.wolf.GlobalArchiveRepository
 import com.elementeracoast.app.ui.theme.CoastThemePreset
+import com.elementeracoast.app.ui.theme.OrbitPalette
+import com.elementeracoast.app.ui.theme.LocalCoastAppearance
 import com.elementeracoast.app.ui.theme.LocalSnowLetterVisuals
 import com.elementeracoast.app.ui.theme.SnowLetterVisualSettings
 import androidx.compose.foundation.BorderStroke
@@ -469,7 +471,11 @@ fun MainShell(
             )
         }
         if (showOrbit) {
-            OrbitSheet(selection = orbitSettings, onSelection = { orbitSettings = it }, onDismiss = { showOrbit = false }, onRoom = { room -> closeDrawerThen { onOpenRoomType(room) } })
+            OrbitSheet(selection = orbitSettings.substringBeforeLast(',') + "," + LocalCoastAppearance.current.orbitPalette.ordinal,
+                onSelection = { selection ->
+                    orbitSettings = selection
+                    services.wolf.setOrbitPalette(OrbitPalette.fromIndex(selection.substringAfterLast(',').toIntOrNull() ?: 0))
+                }, onDismiss = { showOrbit = false }, onRoom = { room -> closeDrawerThen { onOpenRoomType(room) } })
         }
         if (showThemeWardrobe) {
             ThemeWardrobeSheet(
