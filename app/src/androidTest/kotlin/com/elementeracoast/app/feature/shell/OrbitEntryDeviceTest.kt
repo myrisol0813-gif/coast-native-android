@@ -96,33 +96,50 @@ class OrbitEntryDeviceTest {
         for(i in 0 until 30){
             if(android.os.Build.VERSION.SDK_INT>=34)instrumentation.uiAutomation.clearCache()
             val node=exactMusicNode(instrumentation.uiAutomation.rootInActiveWindow)
-            if(node?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true){musicAccepted=true;break}
+            if(node!=null){
+                val bounds=android.graphics.Rect();node.getBoundsInScreen(bounds)
+                if(!bounds.isEmpty&&device.click(bounds.centerX(),bounds.centerY())){musicAccepted=true;break}
+            }
             Thread.sleep(200)
         }
         assertTrue("Music key accessibility click must be accepted",musicAccepted)
         mark("MUSIC_KEY_ACCEPTED")
         // Inspect only fixed DOM state/geometry in this synthetic offline test.
         // No message content, screenshots or WebView logs are printed.
+        device.waitForIdle()
+        mark("MUSIC_DOM_QUERY")
         if(android.os.Build.VERSION.SDK_INT>=29){
-            val latch=java.util.concurrent.CountDownLatch(1)
             var result=""
-            instrumentation.runOnMainSync{
-                fun find(v:android.view.View):android.webkit.WebView?{
-                    if(v is android.webkit.WebView)return v
-                    if(v is android.view.ViewGroup)for(i in 0 until v.childCount)find(v.getChildAt(i))?.let{return it}
-                    return null
+            for(attempt in 0 until 20){
+                val latch=java.util.concurrent.CountDownLatch(1)
+                val outcome=java.util.concurrent.atomic.AtomicReference("")
+                instrumentation.runOnMainSync{
+                    try{
+                        fun find(v:android.view.View):android.webkit.WebView?{
+                            if(v is android.webkit.WebView&&v.isShown)return v
+                            if(v is android.view.ViewGroup)for(i in 0 until v.childCount)find(v.getChildAt(i))?.let{return it}
+                            return null
+                        }
+                        val view=android.view.inspector.WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull{find(it)}
+                        if(view==null){outcome.set("NO_VIEW");latch.countDown()}
+                        else view.evaluateJavascript("(function(){const u=document.querySelector('.ec-unit'),m=document.querySelector('.ec-music'),b=document.querySelector('[data-do=musicBack]');if(!u||!m||!b)return 'MISSING';const r=b.getBoundingClientRect();return (u.dataset.mode==='music'&&!m.hidden?'MUSIC':'NAV')+'_'+(r.width>0&&r.height>0&&r.bottom<=innerHeight&&r.top>=0?'VISIBLE':'CLIPPED');})()"){value->outcome.set(value.orEmpty().trim('"'));latch.countDown()}
+                    }catch(e:Throwable){outcome.set("QUERY_EXCEPTION");latch.countDown()}
                 }
-                val view=android.view.inspector.WindowInspector.getGlobalWindowViews().asReversed().firstNotNullOfOrNull{find(it)}
-                if(view==null)latch.countDown()else view.evaluateJavascript("(function(){const u=document.querySelector('.ec-unit'),m=document.querySelector('.ec-music'),b=document.querySelector('[data-do=musicBack]');if(!u||!m||!b)return 'MISSING';const r=b.getBoundingClientRect();return (u.dataset.mode==='music'&&!m.hidden?'MUSIC':'NAV')+'_'+(r.width>0&&r.height>0&&r.bottom<=innerHeight&&r.top>=0?'VISIBLE':'CLIPPED');})()"){value->result=value;latch.countDown()}
+                if(!latch.await(2,java.util.concurrent.TimeUnit.SECONDS)){result="CALLBACK_TIMEOUT";break}
+                result=outcome.get()
+                if(result=="MUSIC_VISIBLE"||result=="QUERY_EXCEPTION")break
+                Thread.sleep(200)
             }
-            assertTrue("Music DOM diagnostic completed",latch.await(6,java.util.concurrent.TimeUnit.SECONDS))
-            when(result.trim('"')){
+            when(result){
                 "MUSIC_VISIBLE"->mark("MUSIC_DOM_VISIBLE")
                 "MUSIC_CLIPPED"->mark("MUSIC_DOM_CLIPPED")
                 "NAV_VISIBLE","NAV_CLIPPED"->mark("MUSIC_DOM_NAV")
+                "NO_VIEW"->mark("MUSIC_DOM_NO_VIEW")
+                "QUERY_EXCEPTION"->mark("MUSIC_DOM_EXCEPTION")
+                "CALLBACK_TIMEOUT"->mark("MUSIC_DOM_TIMEOUT")
                 else->mark("MUSIC_DOM_MISSING")
             }
-            assertEquals("Music console must be visible in the actual WebView","MUSIC_VISIBLE",result.trim('"'))
+            assertEquals("Music console must be visible in the actual WebView","MUSIC_VISIBLE",result)
         }
         mark("MUSIC_RETURN_VISIBLE")
         val back=control("返回导航")
@@ -131,6 +148,8 @@ class OrbitEntryDeviceTest {
         val seek=control("播放进度")
         assertTrue("Music progress has a visible hit area",!seek.visibleBounds.isEmpty)
         mark("MUSIC_CLOSE_VISIBLE")
+        control("Daisy Bell")
+        mark("MUSIC_DEFAULT_TRACK")
         control("关闭光碟机")
         mark("MUSIC_RETURN_CLICK")
         control("返回导航").click()

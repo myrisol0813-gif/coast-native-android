@@ -49,7 +49,7 @@ class RecordsService : MediaSessionService() {
             setHandleAudioBecomingNoisy(true)
             val tracks=store.tracks()
             val index=tracks.indexOfFirst{it.id==store.lastId()}
-            if(index>=0) { setMediaItems(tracks.map(::recordItem),index,store.lastPosition()); prepare() }
+            if(tracks.isNotEmpty()) { setMediaItems(tracks.map(::recordItem),index.coerceAtLeast(0),if(index>=0)store.lastPosition() else 0); prepare() }
         }
         val activity=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         session=MediaSession.Builder(this,player).setSessionActivity(activity).build()

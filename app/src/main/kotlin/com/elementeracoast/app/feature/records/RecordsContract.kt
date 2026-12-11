@@ -4,7 +4,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class LyricLine(val at_ms: Long, val text: String)
 @Serializable data class LyricWindow(val previous: LyricLine?, val current: LyricLine?, val next: LyricLine?)
-@Serializable data class RecordTrack(val id: String, val title: String, val uri: String, val version: String = "local", val lyrics_kind: String = "none", val lyrics: List<LyricLine> = emptyList(), val lyrics_text: String = "")
+@Serializable data class RecordReview(val id:String,val track_id:String,val author:String,val model_version:String?=null,val created_at:String,val body:String)
+@Serializable data class RecordTrack(val id: String, val title: String, val uri: String, val version: String = "local", val lyrics_kind: String = "none", val lyrics: List<LyricLine> = emptyList(), val lyrics_text: String = "",val duration_ms:Long?=null,val reviews:List<RecordReview> = emptyList())
 @Serializable data class PlaybackSnapshot(val schema: Int = 1, val track_id: String?, val title: String?, val version: String?, val state: String, val position_ms: Long?, val duration_ms: Long?, val captured_at_ms: Long, val lyrics_kind: String, val lyrics: LyricWindow?)
 object RecordsContract {
     private val stamp = Regex("""\[(\d+):(\d{2})(?:[.:](\d{1,3}))?\]""")

@@ -135,7 +135,7 @@ function shellHTML(closable) {
       <span class="ec-label" aria-live="polite"><small></small><b></b></span>
       <span class="ec-out"><span class="ec-levels" aria-hidden="true">${seq(13,i=>`<i style="--h:${[23,50,33,80,47,93,64,32,60,82,44,26,51][i]}%;--d:${.37+(i*7%5)*.09}s"></i>`)}</span><span class="ec-time">00:00</span></span>
     </button>
-    <div class="ec-keys">${tracks.map((t,i)=>key(t.room,['聊天','电波','来信'][i],i)).join('')}${key('play','音乐')}${key('sticker','贴纸')}${key('skin','外观')}${key('open','进入房间')}</div>
+    <div class="ec-keys">${tracks.map((t,i)=>key(t.room,['聊天','电波','来信'][i],i)).join('')}${key('play','音乐').replace('data-do="play"','data-do="play" aria-label="音乐"')}${key('sticker','贴纸')}${key('skin','外观')}${key('open','进入房间')}</div>
     <section class="ec-music" hidden>
       <div class="ec-lyrics"><span></span><strong></strong><span></span></div>
       <label class="ec-seek-label"><span>播放进度</span><input type="range" class="ec-seek" min="0" max="1" value="0" aria-label="播放进度" disabled></label>

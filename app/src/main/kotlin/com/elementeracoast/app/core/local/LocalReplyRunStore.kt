@@ -3,6 +3,8 @@ package com.elementeracoast.app.core.local
 import com.elementeracoast.app.core.network.RemoteReplyRunRequest
 import com.elementeracoast.app.core.remote.*
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.security.MessageDigest
@@ -26,10 +28,12 @@ internal class LocalReplyRunStore(private val store:LocalPersistence){
     // Canonical history names every committed sequence; the active slot
     // also names the last uncommitted/failed sequence.
     fun removeConversation(cid:String,history:RemoteHistory?){
-        val ids=history?.turns.orEmpty().flatMap{it.assistant.variantsByUserVariant.values.flatten()}.mapNotNull{it.replySequence?.id}.toSet()+store.get(activeKey(cid))
+        val ids=history?.turns.orEmpty().flatMap{it.assistant.variantsByUserVariant.values.flatten()}.mapNotNull{it.replySequence?.id}.toSet()+store.get(activeKey(cid))+sequenceIndex(store,cid)
         ids.filter{it.isNotBlank()}.forEach{store.remove(rowKey(cid,it))}
-        store.remove(activeKey(cid))
+        store.remove(activeKey(cid));store.remove(indexKey(cid))
     }
+    private fun indexKey(cid:String)="local.reply.index.$cid"
+    private fun sequenceIndex(s:LocalPersistence,cid:String):Set<String> = s.get(indexKey(cid)).takeIf{it.isNotBlank()}?.let{json.decodeFromString<Set<String>>(it)}?:emptySet()
     private fun activeKey(cid:String)="local.reply.active.$cid"
     private fun rowKey(cid:String,seq:String)="local.reply.run.$cid.$seq"
     private fun get(s:LocalPersistence,cid:String,seq:String):Row?=s.get(rowKey(cid,seq)).takeIf{it.isNotBlank()}?.let{json.decodeFromString(Row.serializer(),it)}
@@ -78,7 +82,7 @@ internal class LocalReplyRunStore(private val store:LocalPersistence){
         val row=Row(seq,request.turnId,request.userVariantId,"running",max,
             minOf(request.budget.toolBudget,cfg.replySequenceToolBudget?:request.budget.toolBudget),
             minOf(request.budget.tokenBudget,cfg.replySequenceTokenBudget?:request.budget.tokenBudget),hash(h),System.currentTimeMillis())
-        s.atomic{staged->put(staged,cid,row);staged.put(activeKey(cid),seq)}
+        s.atomic{staged->put(staged,cid,row);staged.put(activeKey(cid),seq);staged.put(indexKey(cid),json.encodeToString((sequenceIndex(staged,cid)+seq+old).filter{it.isNotBlank()}.toSet()))}
         true
     }
     fun maxMessages(cid:String,seq:String):Int=store.readConsistent{s->requireNotNull(get(s,cid,seq)).max}

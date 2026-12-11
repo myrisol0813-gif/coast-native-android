@@ -26,6 +26,8 @@ import kotlinx.coroutines.delay
     var error by remember{mutableStateOf("")}
     var lyricText by remember{mutableStateOf("")}
     var lyricId by remember{mutableStateOf<String?>(null)}
+    var reviewText by remember{mutableStateOf("")}
+    var query by remember{mutableStateOf("")}
     val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         try { uris.forEach{store.importReference(it)};tracks=store.tracks() } catch(e:Exception){error=e.message?:"导入失败"}
     }
@@ -64,10 +66,18 @@ import kotlinx.coroutines.delay
             }
             TextButton(onClick={sidebar=!sidebar;store.setSidebarVisible(sidebar)}){Text(if(sidebar)"侧栏显示：开启" else "侧栏显示：关闭")}
             TextButton(onClick={importer.launch(arrayOf("audio/*"))}){Text("导入音频（引用原件）")}
+            OutlinedTextField(value=query,onValueChange={query=it},label={Text("搜索曲名")})
             LazyColumn(Modifier.heightIn(max=160.dp)){
-                items(tracks,key={it.id}){t->TextButton(onClick={play(t.id);lyricId=t.id;lyricText=t.lyrics_text}){Text(t.title)}}
+                items(tracks.filter{it.title.contains(query,true)},key={it.id}){t->TextButton(onClick={lyricId=t.id;lyricText=t.lyrics_text;reviewText=""}){Text(t.title)}}
             }
-            if(lyricId!=null){OutlinedTextField(value=lyricText,onValueChange={lyricText=it},label={Text("LRC 或普通歌词")});TextButton(onClick={lyricId?.let{store.saveLyrics(it,lyricText);tracks=store.tracks()}}){Text("保存歌词")}}
+            if(lyricId!=null){
+                TextButton(onClick={lyricId?.let(::play)}){Text("播放选中")}
+                OutlinedTextField(value=lyricText,onValueChange={lyricText=it},label={Text("LRC 或普通歌词")})
+                TextButton(onClick={lyricId?.let{store.saveLyrics(it,lyricText);tracks=store.tracks()}}){Text("保存歌词")}
+                OutlinedTextField(value=reviewText,onValueChange={reviewText=it},label={Text("曲评")})
+                TextButton(onClick={try{store.addReview(requireNotNull(lyricId),reviewText);tracks=store.tracks();reviewText=""}catch(e:Exception){error=e.message?:"保存失败"}}){Text("保存曲评")}
+                LazyColumn(Modifier.heightIn(max=120.dp)){items(tracks.find{it.id==lyricId}?.reviews.orEmpty(),key={it.id}){Text(it.author+" · "+it.created_at+"\n"+it.body)}}
+            }
             if(error.isNotBlank())Text(error)
             if(snapshot.state=="error")Text(controller?.playerError?.message?:"音频不可播放")
         }

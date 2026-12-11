@@ -216,8 +216,8 @@ class LocalCoastTransport(private val store: LocalPersistence,
             if (method == "DELETE") {
                 if(current.source=="saved_materials")return failure(r,409,"saved_materials","独立珍藏请从对应资料入口管理。")
                 if(LocalReplyRunStore(store).active(cid)||LocalDreamLedger(store).active(cid))return failure(r,409,"generation_active","当前窗口正在执行活动。")
-                store.atomic{staged->
-                    require(!LocalDreamLedger(staged).active(cid)){"窗口正在自主唤醒。"}
+                store.atomicDelete{staged->
+                    require(!LocalReplyRunStore(staged).active(cid)&&!LocalDreamLedger(staged).active(cid)){"窗口正在自主唤醒。"}
                     retainSavedMaterials(staged,current)
                     LocalDogtalkStore(staged).deleteConversation(cid)
                     LocalDreamArchive(staged).remove(cid)

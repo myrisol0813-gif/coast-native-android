@@ -42,6 +42,21 @@ class LocalReplyRunStoreTest {
         assertTrue(runCatching{LocalReplyRunStore.protect(committed.first,base.history,null)}.isFailure)
         LocalReplyRunStore.protect(committed.first,base.history,committed.first.updatedAt)
     }
+    @Test fun deletionRemovesSupersededUncommittedRunAndRejectsLateCommit(){
+        val store=MemoryLocalPersistence();val cache=RemoteCacheStore(store)
+        cache.putConversations(listOf(RemoteConversation("cid","test","main")))
+        val base=ChatSyncMapper.appendUser(RemoteHistory(conversationId="cid",contextSettings=ConversationContextSettings(replySequenceEnabled=true)),"question")
+        cache.putHistory("cid",base.history)
+        val req=RemoteReplyRunRequest("cid",base.turnId,base.history.turns.single().user.variants.single().id,"first","model",RemoteReplyRunBudget(2,4,1000),"2026-11-26","2026-11-26 12:00",JsonObject(emptyMap()))
+        val ledger=LocalReplyRunStore(store)
+        assertTrue(ledger.acquire(req));assertTrue(ledger.recover("cid",System.currentTimeMillis()+31*60*1000))
+        assertTrue(ledger.acquire(req.copy(sequenceId="second")));assertTrue(ledger.recover("cid",System.currentTimeMillis()+31*60*1000))
+        assertTrue(store.get("local.reply.run.cid.first").isNotBlank())
+        store.atomicDelete{s->LocalReplyRunStore(s).removeConversation("cid",base.history);RemoteCacheStore(s).removeHistory("cid");RemoteCacheStore(s).putConversations(emptyList())}
+        assertEquals("",store.get("local.reply.run.cid.first"));assertEquals("",store.get("local.reply.run.cid.second"));assertEquals("",store.get("local.reply.index.cid"))
+        assertNull(ledger.commit("cid","first",RemoteVariant("late","late",finishReason="stop"),LocalReplyRunStore.Usage("late",0,1,false)))
+        assertFalse(ledger.acquire(req))
+    }
     @Test fun mediaSlotAndOriginalsShareOneLedgerTransaction(){
         val store=MemoryLocalPersistence();val cache=RemoteCacheStore(store)
         cache.putConversations(listOf(RemoteConversation("cid","test","main")))

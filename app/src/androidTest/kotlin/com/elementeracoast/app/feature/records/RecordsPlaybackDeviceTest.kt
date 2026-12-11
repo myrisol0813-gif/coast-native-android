@@ -31,6 +31,20 @@ class RecordsPlaybackDeviceTest {
   }
   val c=connect();var second:MediaController?=null
   try {
+   val store=RecordsStore(ctx);val built=store.tracks().filter{it.id.startsWith("daisy-bell-")}
+   assertEquals(2,built.size)
+   for(t in built){
+    ins.runOnMainSync{c.setMediaItem(recordItem(t));c.prepare();c.play()}
+    var position=0L;var duration=0L
+    for(i in 0 until 40){Thread.sleep(150);ins.runOnMainSync{if(c.isPlaying){position=c.currentPosition;duration=c.duration}};if(position>200)break}
+    assertTrue("Daisy actual decoded position",position>200)
+    assertTrue("Daisy actual duration",kotlin.math.abs(duration-requireNotNull(t.duration_ms))<100)
+    if(t.lyrics_kind=="timed")assertEquals("Daisy, Daisy,",RecordsContract.window(t,position)?.current?.text)else assertNull(RecordsContract.window(t,position))
+    ins.runOnMainSync{c.pause()}
+   }
+   val review=store.addReview(built.first().id,"fixture review")
+   assertTrue(RecordsStore(ctx).tracks().first{it.id==review.track_id}.reviews.any{it.id==review.id&&it.author=="owner"})
+   println("RECORDS_NATIVE_DAISY_BOTH_DECODED REVIEW_SAVED")
    ins.runOnMainSync{c.setMediaItem(MediaItem.Builder().setMediaId("test-tone").setUri(Uri.fromFile(file)).build());c.prepare();c.play()}
    var pos=0L
    for(i in 0 until 30){Thread.sleep(200);ins.runOnMainSync{if(c.isPlaying)pos=c.currentPosition};if(pos>300)break}

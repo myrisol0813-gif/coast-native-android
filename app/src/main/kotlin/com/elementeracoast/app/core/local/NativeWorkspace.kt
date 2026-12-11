@@ -122,7 +122,9 @@ class FileLocalPersistence(private val root: File, private val allowTransactions
     override fun putBinary(key:String,value:ByteArray)=synchronized(rootLock){writeAtomic(file(key),value);memoryChanged(key)}
     override fun <T> readConsistent(block: (LocalPersistence) -> T): T = synchronized(rootLock){block(this)}
 
-    override fun <T> atomic(block: (LocalPersistence) -> T): T = synchronized(rootLock) {
+    override fun <T> atomic(block: (LocalPersistence) -> T): T = transaction(false,block)
+    override fun <T> atomicDelete(block: (LocalPersistence) -> T): T = transaction(true,block)
+    private fun <T> transaction(purgePrevious:Boolean,block: (LocalPersistence) -> T): T = synchronized(rootLock) {
         check(allowTransactions) { "不允许嵌套恢复事务。" }
         val old = activeRoot()
         val stage = File(root, "generation-" + java.util.UUID.randomUUID())
@@ -150,8 +152,12 @@ class FileLocalPersistence(private val root: File, private val allowTransactions
             val result = block(stagedStore)
             writeAtomic(pointer(), stage.name.toByteArray(Charsets.UTF_8))
             check(activeRoot() == stage) { "恢复索引未生效。" }
-            // Retain the immediately previous generation; other abandoned stages are not authorities.
-            root.listFiles()?.filter { it.isDirectory && generationName.matches(it.name) && it != old && it != stage }
+            // Explicit deletion must not leave the old canonical body in
+            // an immediately previous generation or the original flat store.
+            if(purgePrevious){
+                val stale=requireNotNull(root.listFiles()).filter{it!=stage&&(it.isDirectory&&generationName.matches(it.name)||it.isFile&&keyName.matches(it.name.removeSuffix(".bak").removeSuffix(".new")))}
+                stale.forEach{check(it.deleteRecursively()&&!it.exists()){"已切换到删除后的资料，但旧本机文件未能完全清除。"}}
+            }else root.listFiles()?.filter { it.isDirectory && generationName.matches(it.name) && it != old && it != stage }
                 ?.forEach { runCatching { it.deleteRecursively() } }
             if(stagedStore.memoryTouched)semanticIndex?.requestRefresh()
             result
