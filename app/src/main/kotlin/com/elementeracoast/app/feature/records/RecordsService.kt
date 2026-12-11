@@ -8,6 +8,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -20,8 +21,24 @@ class RecordsService : MediaSessionService() {
     private val handler = Handler(Looper.getMainLooper())
     private val persist = object : Runnable {
         override fun run() {
-            store.savePosition(player.currentMediaItem?.mediaId, player.currentPosition)
-            handler.postDelayed(this, 2000)
+            savePosition()
+            if (player.isPlaying) handler.postDelayed(this, 15000)
+        }
+    }
+    private fun savePosition() {
+        player.currentMediaItem?.mediaId?.let { store.savePosition(it, player.currentPosition) }
+    }
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            handler.removeCallbacks(persist)
+            savePosition()
+            if (isPlaying) handler.postDelayed(persist, 15000)
+        }
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            savePosition()
+        }
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            savePosition()
         }
     }
     override fun onCreate() {
@@ -36,12 +53,13 @@ class RecordsService : MediaSessionService() {
         }
         val activity=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         session=MediaSession.Builder(this,player).setSessionActivity(activity).build()
-        handler.post(persist)
+        player.addListener(listener)
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
     override fun onDestroy() {
         handler.removeCallbacks(persist)
-        store.savePosition(player.currentMediaItem?.mediaId,player.currentPosition)
+        savePosition()
+        player.removeListener(listener)
         session?.release(); session=null
         player.release()
         super.onDestroy()
