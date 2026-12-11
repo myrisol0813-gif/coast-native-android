@@ -385,7 +385,6 @@ class CoastShellViewModel(
     }
 
     fun deleteConversation(id: String) {
-        if(recoveryBlocked(id))return
         val target = _state.value.conversations.firstOrNull { it.id == id } ?: return
         if (generationRun?.ownerId == id || generationRun?.preparing == true) {
             showPlaceholder("这个窗口仍有未结束的生成任务，请先停止或等待完成。")
@@ -394,7 +393,11 @@ class CoastShellViewModel(
         viewModelScope.launch(workDispatcher) {
             try {
                 backend.conversations.delete(id)
-                try { persistence.remove(composerDraftKey(id, target.roomType)) }
+                try {
+                    backend.chat.clearPendingHistory(id,backend.chat.pendingHistory(id).map{it.ticket}.toSet())
+                    exportedRecovery.remove(id)
+                    persistence.remove(composerDraftKey(id, target.roomType))
+                }
                 catch (_: Exception) { _state.update { it.copy(snackbarMessage = "窗口已删除，但未能清除本机输入草稿。") } }
                 val remaining = _state.value.conversations.filterNot { it.id == id }
                 _state.update { it.copy(conversations = remaining, backendOffline = false) }
@@ -1501,14 +1504,14 @@ class CoastShellViewModel(
         val mid=ChatSyncMapper.nextAssistantVariantId(base,tid)
         val source=base.turns.firstOrNull{it.id==tid}
         val uid=source?.user?.variants?.getOrNull(source.user.active)?.id.orEmpty()
-        fun reserved(h:RemoteHistory?)=h?.turns?.firstOrNull{it.id==tid}?.assistant?.variantsByUserVariant?.values?.flatten()?.firstOrNull{it.id==mid&&it.finishReason in setOf("image_tool_ready","image_pending","image_saved","image_failed")}
+        fun reserved(h:RemoteHistory?)=h?.turns?.firstOrNull{it.id==tid}?.assistant?.variantsByUserVariant?.values?.flatten()?.firstOrNull{it.id==mid&&it.finishReason in setOf("image_tool_ready","image_pending","image_saved","image_failed","sticker_tool_ready","sticker_saved")}
         val v=reserved(fresh)
         if(v!=null&&fresh!=null){
             if(v.finishReason=="image_pending")return fresh
             val next=runCatching{ChatSyncMapper.completeReservedAssistant(fresh,tid,uid,mid,partial,model,if(failure==null)"cancelled"else "error",error=failure?.message)}.getOrElse{return fresh}
             return runCatching{backend.chat.persistHistory(cid,next)}.getOrElse{fresh}
         }
-        if(fresh==null&&(reserved(cached)!=null||_state.value.currentImageModel.isNotBlank()))return cached?:base
+        if(fresh==null)return cached?:base
         val next=if(failure==null)backend.chat.cancelledHistory(base,tid,model,partial)else backend.chat.failedHistory(base,tid,model,failure,partial)
         return runCatching{backend.chat.persistHistory(cid,next)}.getOrElse{fresh?:cached?:base}
     }
@@ -1845,12 +1848,6 @@ class CoastShellViewModel(
             historyRecovery=message,historyRecoveryExported=!tickets.isNullOrEmpty()&&exportedRecovery[cid]==tickets)}
         return message!=null
     }
-    private fun recoveryBlocked(cid:String):Boolean {
-        if(!refreshHistoryRecovery(cid))return false
-        showPlaceholder("请先处理聊天保存提示，再继续聊天。")
-        return true
-    }
-
     suspend fun exportPendingHistory(cid:String,write:suspend (String)->Unit){
         if(cid.isBlank()||!_state.value.authenticated||_state.value.activeConversationId!=cid||generationRun!=null||historyWrites>0)return
         try{
@@ -1890,7 +1887,7 @@ class CoastShellViewModel(
                 val key=composerDraftKey(cid,current.activeRoomType)
                 val draft=current.composerDraft.ifEmpty{persistence.get(key)}
                 val recovered=unsent.map{it.content}.filter{it.isNotBlank()}.distinct()
-                val combined=(listOf(draft).filter{it.isNotBlank()}+recovered.filter{it!=draft}).joinToString("\n\n")
+                val combined=(listOf(draft).filter{it.isNotBlank()}+recovered.filterNot{draft.contains(it)}).joinToString("\n\n")
                 if(combined!=draft){
                     persistence.put(key,combined)
                     check(persistence.get(key)==combined)
