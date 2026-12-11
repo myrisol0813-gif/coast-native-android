@@ -39,6 +39,8 @@ import com.elementeracoast.app.core.model.MessageAction
 import com.elementeracoast.app.core.model.ReplySegments
 import com.elementeracoast.app.core.model.ThoughtSoilSnapshot
 import com.elementeracoast.app.ui.theme.OrbitGearRing
+import com.elementeracoast.app.ui.theme.orbitGearSize
+import com.elementeracoast.app.ui.theme.orbitAvatarFaceSize
 import com.elementeracoast.app.ui.theme.orbitActive
 import com.elementeracoast.app.ui.theme.orbitPanel
 import com.elementeracoast.app.ui.theme.orbitSignal
@@ -218,11 +220,11 @@ private fun ThoughtSoilHeaderPill(soil: ThoughtSoilSnapshot, onClick: () -> Unit
 private fun AssistantAvatar(bitmap: ImageBitmap?, streaming: Boolean, onClick: () -> Unit) {
     if (orbitActive) {
         androidx.compose.foundation.layout.Box(
-            modifier = Modifier.size(CoastChatTokens.AssistantAvatarSize).clickable(onClick = onClick),
+            modifier = Modifier.size(orbitGearSize).clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            OrbitGearRing(streaming, Modifier.size(CoastChatTokens.AssistantAvatarSize))
-            AssistantAvatarFace(bitmap, Modifier.size(CoastChatTokens.AssistantAvatarSize - 8.dp)
+            OrbitGearRing(streaming, Modifier.size(orbitGearSize))
+            AssistantAvatarFace(bitmap, Modifier.size(orbitAvatarFaceSize)
                 .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant))
             if (streaming) androidx.compose.foundation.layout.Box(
                 Modifier.align(Alignment.BottomEnd).size(5.dp).background(orbitSignal, CircleShape)

@@ -41,6 +41,8 @@ internal val orbitInk = Color(0xFF203441)
 internal val orbitStatusBar = Color(0xFFB7D8CF)
 internal val orbitSignal = Color(0xFFED925E)
 internal const val ORBIT_GEAR_PERIOD_MS = 8500
+internal val orbitGearSize = 36.dp
+internal val orbitAvatarFaceSize = 28.dp
 internal val orbitCream = Color(0xFFFFF5DE)
 internal val orbitCaseColor = Color(0xFF29444F)
 internal val orbitCase = SolidColor(orbitCaseColor)
@@ -72,7 +74,7 @@ internal fun Modifier.orbitSolidPlate(
     val highlight = Color.White.copy(alpha = .64f * fill.alpha)
     val rim = .75.dp.toPx()
     val insetLine = 3.dp.toPx()
-    val rivetRadius = 1.25.dp.toPx()
+    val rivetRadius = 1.8.dp.toPx()
     onDrawBehind {
         if (w <= 0f || faceHeight <= 0f) return@onDrawBehind
         if (sideHeight > 0f) clipPath(face, clipOp = ClipOp.Difference) {
@@ -89,14 +91,17 @@ internal fun Modifier.orbitSolidPlate(
             )
         }
         if (rivets && w >= 38.dp.toPx() && faceHeight >= 24.dp.toPx()) {
-            val pin = 6.dp.toPx()
-            for (x in listOf(pin, w - pin)) drawCircle(edge, rivetRadius, Offset(x, pin))
+            val pin = 7.dp.toPx()
+            val pinColor = lerp(fill.copy(alpha = 1f), orbitInk, .48f).copy(alpha = fill.alpha)
+            for (x in listOf(pin, w - pin)) {
+                drawCircle(pinColor, rivetRadius, Offset(x, pin))
+            }
         }
         if (signal && faceHeight >= 32.dp.toPx()) {
-            val strip = 3.dp.toPx()
-            val length = 12.dp.toPx()
-            drawRoundRect(Color(0xFF88A99F).copy(alpha = fill.alpha),
-                topLeft = Offset(0f, (faceHeight - length) / 2f),
+            val strip = 3.5.dp.toPx()
+            val length = 14.dp.toPx().coerceAtMost(faceHeight - 14.dp.toPx())
+            drawRoundRect(Color(0xFF71998E).copy(alpha = fill.alpha),
+                topLeft = Offset(.5.dp.toPx(), 17.dp.toPx().coerceAtMost(faceHeight - length - 3.dp.toPx())),
                 size = Size(strip, length), cornerRadius = CornerRadius(strip / 2))
         }
     }
@@ -148,7 +153,7 @@ internal fun orbitMessageFill(role: SnowLetterSurfaceRole, appearance: CoastAppe
 
 /** Cached enamel face with tiny corner fasteners, all within the original bubble bounds. */
 internal fun Modifier.orbitMessageFrame(fill: Color, assistant: Boolean = false): Modifier =
-    orbitSolidPlate(fill, radius = 12.dp, depth = 3.dp, rivets = true, signal = assistant)
+    orbitSolidPlate(fill, radius = 12.dp, depth = 4.dp, rivets = true, signal = assistant)
 
 /** Only the current streaming avatar gets a clock; historical rings remain static.
  * Read the angle in the layer, not in composition, so streamed message text is not
