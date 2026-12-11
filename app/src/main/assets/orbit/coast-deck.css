@@ -156,3 +156,8 @@
 .ec-chip.chip4 { background:linear-gradient(133deg,#455b5d 55%,#dbe3d5 56%); }
 .ec-options[data-kind="skin"] { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
 .ec-options[data-kind="skin"] button { min-width:0; overflow-wrap:anywhere; }
+
+.ec-options[data-kind="sticker"] { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+.ec-options[data-kind="sticker"] button { min-width:0; overflow-wrap:anywhere; }
+.ec-options[data-kind="sticker"] span { width:15cqw;height:14cqw; }
+.ec-base-label { letter-spacing:.24cqw; }

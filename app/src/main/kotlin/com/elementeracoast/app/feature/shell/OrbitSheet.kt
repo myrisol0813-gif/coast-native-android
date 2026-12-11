@@ -32,7 +32,7 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
         if (!closing) {
             closing = true
             player?.evaluateJavascript("document.querySelector('.ec-mount').dataset.orbitSelection") { encoded ->
-                encoded.trim('"').takeIf { it.matches(Regex("[0-2],[0-3],[0-4]")) }?.let(onSelection)
+                encoded.trim('"').takeIf { it.matches(Regex("[0-2],[0-5],[0-4]")) }?.let(onSelection)
             }
             if (room != null) onRoom(room)
             scope.launch {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawer thumbnail derived from the accepted Orbit decal SVG. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="40dp" android:height="34.96296296296296dp" android:viewportWidth="135" android:viewportHeight="118">
+<group android:translateX="5" android:translateY="8">
+<group>
+<path android:pathData="M12 87L27 77 43 77 47 40 43 36 61 18 78 36 74 40 78 77 105 87 108 102H12Z" android:fillColor="#fff9eb" android:strokeColor="#fff9eb" android:strokeWidth="10" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+<path android:pathData="M58 33L7 23 7 42 58 43M65 33l53-20v34L65 43" android:fillColor="#eed29a" android:strokeColor="#fff9eb" android:strokeWidth="4" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+<path android:pathData="M45 76L50 39H72L78 78" android:fillColor="#fff5dc" android:strokeColor="#30434d" android:strokeWidth="3" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+<path android:pathData="M48 57h27l1 10H47Z" android:fillColor="#c47556"/>
+<path android:pathData="M43 36L61 18 79 36 75 40H47Z" android:fillColor="#30434d"/>
+<path android:pathData="M56,36 H66 Q68,36 68,38 V44 Q68,46 66,46 H56 Q54,46 54,44 V38 Q54,36 56,36 Z" android:fillColor="#f5c66c" android:strokeColor="#30434d" android:strokeWidth="2" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+<path android:pathData="M11 89Q28 72 48 83T81 82 109 87V101H11Z" android:fillColor="#456879" android:strokeColor="#30434d" android:strokeWidth="3" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+<path android:pathData="M19 92q12-5 23 0m36 1q12-6 22-2" android:fillColor="#00000000" android:strokeColor="#c5dbd0" android:strokeWidth="3" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+<path android:pathData="M99 57l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z" android:fillColor="#f0bc6a" android:strokeColor="#fff9eb" android:strokeWidth="3" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+</group>
+</group>
+</vector>
