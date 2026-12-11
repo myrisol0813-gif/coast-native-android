@@ -16,6 +16,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import com.elementeracoast.app.ui.theme.orbitActive
 import com.elementeracoast.app.ui.theme.orbitPanel
 import com.elementeracoast.app.ui.theme.orbitStatusBar
