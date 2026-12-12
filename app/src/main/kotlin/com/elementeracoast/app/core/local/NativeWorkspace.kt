@@ -1,6 +1,7 @@
 package com.elementeracoast.app.core.local
 
 import android.content.Context
+import com.elementeracoast.app.core.remote.RemoteCacheStore
 import android.util.AtomicFile
 import java.io.File
 import java.io.FileNotFoundException
@@ -37,7 +38,9 @@ object NativeWorkspace {
                 val hidden=all.count { it["deleted_at"]==kotlinx.serialization.json.JsonNull && field(it,"status") !in setOf("active","dormant") }
                 return "${all.size} 条（删除标记 $deleted 条，隐藏状态 $hidden 条）"
             }
-            "本机原始记忆 "+summary("memory")+" · 种子 "+summary("seed")
+            val markedPockets=LocalMemoryStore(it).snapshot().pockets.count{row->row["deleted_at"]!=kotlinx.serialization.json.JsonNull}
+            val markedChats=RemoteCacheStore(it,strictReads=true).conversations().count{row->row.deletedAt!=null}
+            "本机原始记忆 "+summary("memory")+" · 种子 "+summary("seed")+" · 窗口删除标记 $markedChats 条 · 待确认删除标记 $markedPockets 条"
         }
     }
 

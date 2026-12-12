@@ -30,6 +30,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withTimeout
@@ -108,6 +110,7 @@ internal class NativeChatGptTurnRepository(
                 }
                 val variant=RemoteVariant(id=mid,content=reply.text,modelId=request.model,finishReason="stop",
                     generationSource="chat",usage=usage,furnitureRuns=reply.furnitureRuns,deskSlip=reply.deskSlip)
+                currentCoroutineContext().ensureActive()
                 val committed=api.nativePlanReplyRun(request,"commit",buildJsonObject{
                     put("message_id",mid);put("variant",json.encodeToJsonElement(RemoteVariant.serializer(),variant))
                     putJsonObject("receipt"){
@@ -254,6 +257,7 @@ internal class NativeChatGptTurnRepository(
                             success = true
                         )
                     }
+                    currentCoroutineContext().ensureActive()
                     val stored = historyRepository.persistHistory(conversationId, next)
                     val usage = event.usage
                     val snapshot = buildJsonObject {

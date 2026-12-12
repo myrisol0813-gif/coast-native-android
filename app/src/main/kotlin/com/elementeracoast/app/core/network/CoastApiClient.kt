@@ -42,6 +42,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -543,7 +544,7 @@ class CoastApiClient(
 
     /** Authenticated Coast context assembly; ChatGPT bearer tokens stay on the device. */
     suspend fun prepareNativeChatGpt(value: RemoteChatRequest): RemoteNativeChatContext {
-        val payload = json.encodeToString(RemoteChatRequest.serializer(), value)
+        val payload = deviceBody(json.encodeToJsonElement(RemoteChatRequest.serializer(),value).jsonObject)
         return jsonRequest(
             Request.Builder().url(config.url("/api/chat/native-context")).post(jsonBody(payload)).build(),
             RemoteNativeChatContext.serializer()
@@ -562,10 +563,30 @@ class CoastApiClient(
             put("tool_call", call)
             put("tool_index", toolIndex)
         }
-        return jsonRequest(
-            Request.Builder().url(config.url("/api/chat/native-tool")).post(jsonBody(body.toString())).build(),
-            RemoteNativeToolResult.serializer()
-        )
+        val request=Request.Builder().url(config.url("/api/chat/native-tool")).post(jsonBody(deviceBody(body))).build()
+        val name=call["function"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty()
+        if(!name.startsWith("records_")||config.localTransport!=null)return jsonRequest(request,RemoteNativeToolResult.serializer())
+        return callbackFlow<RemoteNativeToolResult>{
+            val http=budgetedCall(request,streaming=true)
+            val reader=launch(Dispatchers.IO){
+                try{
+                    http.execute().use{response->
+                        if(!response.isSuccessful)throw responseError(response)
+                        val source=requireNotNull(response.body?.source())
+                        val parser=SseParser(json)
+                        val seen=mutableSetOf<String>()
+                        while(!source.exhausted()){
+                            val event=parser.acceptLine(source.readUtf8Line())?:continue
+                            if(receiveRecord(event,value.conversationId,value.sourceTurnId,value.model,seen,http))continue
+                            check(event.event=="native_tool_result")
+                            send(json.decodeFromJsonElement(RemoteNativeToolResult.serializer(),event.data))
+                        }
+                    }
+                    close()
+                }catch(e:Throwable){if(http.isCanceled())close()else close(asApiException(e))}
+            }
+            awaitClose{http.cancel();reader.cancel()}
+        }.single()
     }
 
     suspend fun saveNativeChatGptEcho(
@@ -744,7 +765,7 @@ class CoastApiClient(
             put("action",action)
             extra.forEach{(key,value)->put(key,value)}
         }
-        return jsonRequest(Request.Builder().url(config.url("/api/chat/native-reply-sequence")).post(jsonBody(payload.toString())).build(),NativePlanRunResponse.serializer())
+        return jsonRequest(Request.Builder().url(config.url("/api/chat/native-reply-sequence")).post(jsonBody(deviceBody(payload))).build(),NativePlanRunResponse.serializer())
     }
 
     fun streamReplyRun(payload:RemoteReplyRunRequest):Flow<ReplyRunEvent> = callbackFlow {

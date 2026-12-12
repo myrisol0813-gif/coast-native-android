@@ -199,7 +199,9 @@ internal class LocalToolSession private constructor(
         if(required.any{raw[it]==null||raw[it]==JsonNull})throw LocalToolFailure("invalid_arguments","缺少必填工具字段："+required.filter{raw[it]==null||raw[it]==JsonNull}.joinToString(","))
         return JsonObject(raw.filterValues{it!=JsonNull})
     }
-    @Synchronized fun execute(callId:String,name:String,arguments:String):RemoteNativeToolResult {
+    fun execute(callId:String,name:String,arguments:String)=executeWhileActive(callId,name,arguments){true}
+    @Synchronized fun executeWhileActive(callId:String,name:String,arguments:String,active:()->Boolean):RemoteNativeToolResult {
+        if(!active())return errorResult("本轮已取消，未执行工具。")
         val spec=specs.firstOrNull{it.name==name}?:return errorResult("工具未授权。")
         if(calls>=maxCalls||callId.isBlank()||!seenCalls.add(callId))return errorResult("工具次数上限或重复调用。")
         calls++
@@ -214,7 +216,7 @@ internal class LocalToolSession private constructor(
             require(arguments.length<=6000){"工具参数超限。"}
             val input=parseInput(spec,arguments)
             val candidate=if(spec.key.startsWith("records.")){
-                fun authorized()=NativeWorkspace.recordsFor(store)===records&&store.readConsistent{s->allowedNow(s,spec)}
+                fun authorized()=active()&&NativeWorkspace.recordsFor(store)===records&&store.readConsistent{s->allowedNow(s,spec)}
                 if(!authorized())throw LocalToolFailure("permission_revoked","当前窗口或授权已变化。")
                 val result=try{requireNotNull(records).execute(name.removePrefix("records_"),input,modelId,::authorized)}
                     catch(e:Exception){throw LocalToolFailure("records_unconfirmed","本机未确认操作，请先核对播放状态、曲目或曲评。")}

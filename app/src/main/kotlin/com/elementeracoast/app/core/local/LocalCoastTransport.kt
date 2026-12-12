@@ -43,7 +43,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
         // Never proceed to a real network, even for an unexpected host.
         return try {
             if (request.url.host != HOST) failure(request, 403, "local_boundary", "本机模式禁止连接海岸服务器。")
-            else if(request.url.encodedPath=="/api/chat/native-tool"&&request.method=="POST") executeNativeTool(request)
+            else if(request.url.encodedPath=="/api/chat/native-tool"&&request.method=="POST") executeNativeTool(request){!chain.call().isCanceled()}
             else if(request.url.encodedPath=="/api/voice/clips"&&request.method=="POST") {
                 val provider=voice?:throw VoiceFailure("voice_not_configured","请在模型箱配置本机语音。",503)
                 val clip=generateLocalManualVoice(store,provider,body(request))
@@ -70,14 +70,14 @@ class LocalCoastTransport(private val store: LocalPersistence,
         }
     }
 
-    private fun executeNativeTool(r:Request):Response {
+    private fun executeNativeTool(r:Request,active:()->Boolean):Response {
             val b=body(r)
             val request=json.decodeFromJsonElement(RemoteChatRequest.serializer(),b)
             val session=synchronized(this){toolSessions[request.conversationId+":"+request.messageId]}
                 ?:return failure(r,403,"local_tool_session_missing","本轮没有已授权的本机工具会话。")
             val call=b.getValue("tool_call").jsonObject
             val fn=call.getValue("function").jsonObject
-            val result=session.execute(call.str("id").orEmpty(),fn.str("name").orEmpty(),fn.str("arguments").orEmpty())
+            val result=session.executeWhileActive(call.str("id").orEmpty(),fn.str("name").orEmpty(),fn.str("arguments").orEmpty(),active)
             val privateContinuation=if(fn.str("name")=="image_generate"&&result.ok)session.takePrivateContinuation()else emptyList()
             return response(r,200,element(RemoteNativeToolResult.serializer(),result.copy(privateContinuation=privateContinuation)).jsonObject)
     }

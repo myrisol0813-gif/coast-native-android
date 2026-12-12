@@ -184,8 +184,11 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    if(!music)return;
    const actual=currentSnapshot;
    unit.classList.toggle('ec-playing',actual?.state==='playing');
-   $('.ec-label small').textContent='RECORD';
-   $('.ec-label b').textContent=actual?.title||'尚未选曲';
+   if($('.ec-label small').textContent!=='RECORD')$('.ec-label small').textContent='RECORD';
+   const title=actual?.title||'尚未选曲';
+   if($('.ec-label b').textContent!==title)$('.ec-label b').textContent=title;
+   const label='当前曲目 · '+title;
+   if($('.ec-lcd').getAttribute('aria-label')!==label)$('.ec-lcd').setAttribute('aria-label',label);
    const sec=Math.floor((actual?.position_ms||0)/1000);
    time.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
    const lines=$('.ec-lyrics').children;
