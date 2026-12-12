@@ -180,3 +180,4 @@
 .ec-lcd:disabled .ec-label { min-width:0; }
 .ec-lcd:disabled .ec-label b { overflow:hidden;text-overflow:ellipsis; }
 .ec-generic-disc { display:block;width:100%;height:100%;border-radius:50%;background:conic-gradient(#c7d4d4,#f6e5cc,#b8cecb,#efcfcd,#d3dfb9,#c7d4d4); }
+.ec-spinner .ec-print{position:absolute;inset:3.5%;width:93%;height:93%;object-fit:cover;border-radius:50%}

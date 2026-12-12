@@ -51,7 +51,8 @@ data class CoastBackendGraph(
     val crossWindow: CrossWindowRepository,
     val archive: GlobalArchiveRepository,
     val officialChat: ChatRepository? = null,
-    val dreamApi: CoastApiClient? = null
+    val dreamApi: CoastApiClient? = null,
+    val cacheRecordPrint:(()->Unit)?=null
 ) {
     companion object {
         fun production(
@@ -90,6 +91,9 @@ data class CoastBackendGraph(
                 crossWindow = DefaultCrossWindowRepository(config, http),
                 archive = DefaultGlobalArchiveRepository(api),
                 officialChat = chatGptPlan?.let { NativeChatGptTurnRepository(api, chatRepository, it, reasoning,toolLimit=toolLimit) },
+                cacheRecordPrint=if(config.localTransport!=null)null else ({
+                    com.elementeracoast.app.feature.records.cacheRecordPrint(context.applicationContext,config,http)
+                }),
                 dreamApi = api
             )
         }

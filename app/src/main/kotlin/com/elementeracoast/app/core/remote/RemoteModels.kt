@@ -271,7 +271,8 @@ data class RemoteRealityContext(
     @SerialName("app_usage") val appUsage: List<RemoteRealityAppUsage> = emptyList(),
     val steps: RemoteRealitySteps? = null,
     val weather: RemoteRealityWeather? = null,
-    @SerialName("foreground_input") val foregroundInput:RemoteForegroundInput?=null
+    @SerialName("foreground_input") val foregroundInput:RemoteForegroundInput?=null,
+    val playback:RemotePlayback?=null
 )
 
 @Serializable

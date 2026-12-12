@@ -28,7 +28,14 @@ class RecordsService : MediaSessionService() {
     private fun savePosition() {
         player.currentMediaItem?.mediaId?.let { id -> store.savePlayback(id, player.currentPosition, (0 until player.mediaItemCount).map{player.getMediaItemAt(it).mediaId}) }
     }
+    private fun saveModes() {
+        store.preferences().edit().putBoolean("shuffle",player.shuffleModeEnabled)
+            .putInt("repeat",player.repeatMode).putFloat("volume",player.volume).apply()
+    }
     private val listener = object : Player.Listener {
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled:Boolean)=saveModes()
+        override fun onRepeatModeChanged(repeatMode:Int)=saveModes()
+        override fun onVolumeChanged(volume:Float)=saveModes()
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             handler.removeCallbacks(persist)
             savePosition()
@@ -50,6 +57,9 @@ class RecordsService : MediaSessionService() {
         player=ExoPlayer.Builder(this).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true)
             setHandleAudioBecomingNoisy(true)
+            shuffleModeEnabled=store.preferences().getBoolean("shuffle",false)
+            repeatMode=store.preferences().getInt("repeat",Player.REPEAT_MODE_OFF)
+            volume=store.preferences().getFloat("volume",1f).coerceIn(0f,1f)
             val tracks=store.restoredQueue()
             val index=tracks.indexOfFirst{it.id==store.lastId()}
             if(tracks.isNotEmpty()) { setMediaItems(tracks.map(::recordItem),index.coerceAtLeast(0),if(index>=0)store.lastPosition() else 0); prepare() }
@@ -57,9 +67,23 @@ class RecordsService : MediaSessionService() {
         val activity=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         session=MediaSession.Builder(this,player).setSessionActivity(activity).build()
         player.addListener(listener)
+        LivePlayback.read={
+            if(Looper.myLooper()!=player.applicationLooper||player.playerError!=null)null
+            else {
+                val track=store.tracks().firstOrNull{it.id==player.currentMediaItem?.mediaId}
+                val state=when {
+                    player.playbackState==Player.STATE_ENDED -> "ended"
+                    player.playbackState==Player.STATE_BUFFERING -> "buffering"
+                    player.isPlaying -> "playing"
+                    else -> "paused"
+                }
+                RecordsContract.projection(RecordsContract.snapshot(track,state,player.currentPosition,player.duration))
+            }
+        }
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
     override fun onDestroy() {
+        LivePlayback.read=null
         handler.removeCallbacks(persist)
         savePosition()
         player.removeListener(listener)
@@ -68,4 +92,4 @@ class RecordsService : MediaSessionService() {
         super.onDestroy()
     }
 }
-internal fun recordItem(t: RecordTrack): MediaItem = MediaItem.Builder().setMediaId(t.id).setUri(t.uri).setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).build()).build()
+internal fun recordItem(t: RecordTrack): MediaItem = MediaItem.Builder().setMediaId(t.id).setUri(t.uri).setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).build()).build()

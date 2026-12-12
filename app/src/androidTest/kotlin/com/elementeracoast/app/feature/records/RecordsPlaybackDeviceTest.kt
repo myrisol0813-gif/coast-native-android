@@ -47,7 +47,14 @@ class RecordsPlaybackDeviceTest {
       assertTrue("Daisy actual lyric crossing $at",seenBefore&&seenAfter)
      }
     }else assertNull(RecordsContract.window(t,position))
-    ins.runOnMainSync{c.pause()}
+    ins.runOnMainSync{
+     val observed=requireNotNull(LivePlayback.read?.invoke())
+     assertEquals(t.title,observed.title)
+     assertEquals("playing",observed.state)
+     assertTrue(observed.position_ms>0)
+     if(t.lyrics_kind=="none")assertNull(observed.lyrics)
+     c.pause()
+    }
    }
    val review=store.addReview(built.first().id,"fixture review")
    assertTrue(RecordsStore(ctx).tracks().first{it.id==review.track_id}.reviews.any{it.id==review.id&&it.author=="owner"})
@@ -55,6 +62,12 @@ class RecordsPlaybackDeviceTest {
    ins.runOnMainSync{c.setMediaItems(built.map(::recordItem),0,0);c.prepare();c.play()}
    Thread.sleep(300);ins.runOnMainSync{c.seekToNextMediaItem();c.pause()};Thread.sleep(150)
    assertEquals(built.map{it.id},RecordsStore(ctx).restoredQueue().map{it.id});assertEquals(built.last().id,RecordsStore(ctx).lastId())
+   ins.runOnMainSync{c.repeatMode=androidx.media3.common.Player.REPEAT_MODE_ALL;c.shuffleModeEnabled=true;c.volume=0.4f}
+   for(i in 0 until 40){if(store.preferences().getBoolean("shuffle",false)&&store.preferences().getFloat("volume",1f)==0.4f)break;Thread.sleep(50)}
+   assertTrue(store.preferences().getBoolean("shuffle",false))
+   assertEquals(androidx.media3.common.Player.REPEAT_MODE_ALL,store.preferences().getInt("repeat",0))
+   assertEquals(0.4f,store.preferences().getFloat("volume",1f),0.01f)
+   ins.runOnMainSync{c.repeatMode=androidx.media3.common.Player.REPEAT_MODE_OFF;c.shuffleModeEnabled=false;c.volume=1f}
    store.deletePlaylist(list.id);assertTrue(store.tracks().containsAll(built.map{t->store.tracks().first{it.id==t.id}}));assertFalse(store.playlists().any{it.id==list.id})
    println("RECORDS_NATIVE_DAISY_BOTH_DECODED REVIEW_SAVED DAISY_LYRIC_CROSSINGS PLAYLIST_ROUNDTRIP")
    ins.runOnMainSync{c.setMediaItem(MediaItem.Builder().setMediaId("test-tone").setUri(Uri.fromFile(file)).build());c.prepare();c.play()}

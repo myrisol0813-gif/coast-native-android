@@ -58,9 +58,16 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
         if(!music)return@LaunchedEffect
         val tracks = store.tracks()
         val list = tracks.map { mapOf("id" to it.id, "title" to it.title) }
+        var printed:String?=null
+        val files=com.elementeracoast.app.feature.records.RecordFiles(context.applicationContext,store)
         while (true) {
             val c = controller
             val t = tracks.find { it.id == c?.currentMediaItem?.mediaId }
+            if(printed!=t?.id){
+                printed=t?.id
+                val cover=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){t?.let{runCatching{files.cover(it)}.getOrNull()}}
+                if(c?.currentMediaItem?.mediaId==printed)view.evaluateJavascript("window.orbitRecords?.printDisc("+Json.encodeToString(cover)+")",null)
+            }
             val state = when {
                 connectionError.isNotEmpty() || c?.playerError != null -> "error"
                 c == null || t == null -> "idle"
@@ -87,7 +94,7 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
                     if (i >= 0) { c.setMediaItems(tracks.map(::recordItem), i, 0); c.prepare(); c.play() }
                 }
                 when (action) {
-                    "record-play" -> if (c.playWhenReady) c.pause() else if (c.currentMediaItem != null) {
+                    "record-play" -> if (c.playWhenReady&&c.playbackState!=Player.STATE_ENDED) c.pause() else if (c.currentMediaItem != null) {
                         if (c.playbackState == Player.STATE_IDLE) c.prepare()
                         if (c.playbackState == Player.STATE_ENDED) c.seekTo(0)
                         c.play()

@@ -1,9 +1,6 @@
 package com.elementeracoast.app.feature.records
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.OpenableColumns
 import java.util.UUID
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
@@ -34,12 +31,10 @@ internal class RecordsStore(context: Context) {
         return review
     }
     fun saveTracks(tracks: List<RecordTrack>) { check(prefs.edit().putString("tracks",json.encodeToString(tracks)).commit()) }
-    fun importReference(uri: Uri): RecordTrack {
-        app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        val name = app.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) it.getString(0) else null } ?: "Audio"
-        val track = RecordTrack(UUID.randomUUID().toString(),name.substringBeforeLast('.'),uri.toString())
-        saveTracks(tracks()+track)
-        return track
+    fun update(id:String,change:(RecordTrack)->RecordTrack) {
+        val rows=tracks()
+        require(rows.any{it.id==id}){"曲目不存在"}
+        saveTracks(rows.map{if(it.id==id)change(it)else it})
     }
     fun saveLyrics(id: String, text: String) {
         val lines=RecordsContract.parseLrc(text)

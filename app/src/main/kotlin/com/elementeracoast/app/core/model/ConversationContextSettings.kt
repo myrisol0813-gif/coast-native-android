@@ -12,9 +12,10 @@ object RealityContextFields {
     const val RECENT_APP = "recent_app"
     const val APP_USAGE = "app_usage"
     const val CALENDAR = "calendar"
+    const val PLAYBACK = "playback"
     const val STEPS = "steps"
 
-    val all = listOf(DATE, TIME, BATTERY, WEATHER, LOCATION, RECENT_APP, APP_USAGE, CALENDAR, STEPS)
+    val all = listOf(DATE, TIME, BATTERY, WEATHER, LOCATION, RECENT_APP, APP_USAGE, CALENDAR, STEPS, PLAYBACK)
 }
 
 const val DEFAULT_WORKBENCH_PROMPT = "这里有一些你可以使用的工具。你可以依照自己的判断，让它们自然地加入对话、阅读、创作与探索，不必等我逐项提出要求，也不必为了使用而使用。希望你用得顺手，也用得开心。"

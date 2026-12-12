@@ -29,6 +29,7 @@ internal fun localReality(
     add("location","位置"){clip(snapshot.location?.label.orEmpty())}
     add("recent_app","最近使用 App"){clip(snapshot.recentApp?.name.orEmpty())}
     add("app_usage","今日 App 使用时间"){snapshot.appUsage.filter{it.name.isNotBlank()&&it.minutes in 0..1440}.take(5).joinToString(" · "){clip(it.name,100)+" "+it.minutes+" 分钟"}}
+    add("playback","本机播放快照"){snapshot.playback?.asReality().orEmpty()}
     add("steps","步数"){snapshot.steps?.takeIf{it.count in 0..200000}?.let{listOf(clip(it.basis,80),it.count.toString()+" 步").filter{v->v.isNotBlank()}.joinToString(" · ")}.orEmpty()}
     add("calendar","海岸日历未来 7 天"){
         val start=now.toLocalDate();val end=start.plusDays(6)

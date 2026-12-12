@@ -207,7 +207,17 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    }
  }
  $('.ec-seek').addEventListener('change',e=>send('record-seek','?ms='+encodeURIComponent(e.target.value)));
- window.orbitRecords={update};
+ function printDisc(source){
+   if(!music)return;
+   const surface=$('.ec-spinner');
+   surface.querySelector('.ec-print')?.remove();
+   if(!source)return;
+   const art=new Image();
+   art.className='ec-print';art.alt='';
+   art.onerror=()=>art.remove();
+   art.src=source;surface.append(art);
+ }
+ window.orbitRecords={update,printDisc};
  const simple=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
  let motion;
  function draw(direction=0) {

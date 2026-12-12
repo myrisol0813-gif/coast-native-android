@@ -61,6 +61,7 @@ private val REALITY_FIELDS = listOf(
     RealityFieldUi(RealityContextFields.RECENT_APP, "最近使用 App", "进入应用前最近一个其他 App"),
     RealityFieldUi(RealityContextFields.APP_USAGE, "今日 App 使用时间", "今天使用最多的前 5 个 App"),
     RealityFieldUi(RealityContextFields.CALENDAR, "海岸日历", "未来 7 天所有重要日期"),
+    RealityFieldUi(RealityContextFields.PLAYBACK, "本机播放快照", "发送时的曲名、进度与最多三句同步歌词，不含音频"),
     RealityFieldUi(RealityContextFields.STEPS, "步数", "轻量系统计步；本日首次读取建立基线，无可靠数据时不递入")
 )
 
