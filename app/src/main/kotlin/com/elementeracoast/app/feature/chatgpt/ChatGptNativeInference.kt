@@ -569,7 +569,8 @@ internal class ChatGptNativeInference(
                         }else requireNotNull(coast).executeNativeChatGptTool(request, params, callsMade++)
                         runs.addAll(result.furnitureRuns)
                         // A tool preview is not the original delivered context. Preserve the actual input receipt in a sequence.
-                        if(sequence==null)desk = result.deskSlip
+                        if(localTool!=null)desk=result.deskSlip
+                        else desk=mergeToolReceipt(desk,result.deskSlip,sequence!=null)
                         send(NativeChatEvent.Tool(callId, name, result.ok))
                         history.add(nativeCoastToolOutput(requestedTool, result.output))
                         val (imageSaved,images)=nativeSavedImageContinuation(name,result)
@@ -595,4 +596,29 @@ internal class ChatGptNativeInference(
         awaitClose { activeCall.getAndSet(null)?.cancel(); job.cancel() }
     }
 
+}
+
+
+// Keep the exact sent snapshot and unknown desk fields. Online tool calls
+// rebuild a preview per call, while the local session already accumulates.
+internal fun mergeToolReceipt(previous:RemoteDeskSlip,latest:RemoteDeskSlip,group:Boolean):RemoteDeskSlip {
+    val origin=if(group)previous else latest
+    val previousResults=previous.workbench.toolResults
+    val incoming=latest.workbench.toolResults
+    val tools=if(incoming.take(previousResults.size)==previousResults)incoming else previousResults+incoming
+    val furniture=(previous.workbench.furniture+latest.workbench.furniture).distinct()
+    val bench=origin.workbench.copy(toolResults=tools,furniture=furniture,usedCount=furniture.size,
+        status=latest.workbench.status)
+    val raw=origin.archivedJson?.let{source->
+        val saved=source["workbench"] as? JsonObject?:JsonObject(emptyMap())
+        val merged=buildJsonObject{
+            saved.forEach{(key,v)->put(key,v)}
+            put("tool_results",Json.encodeToJsonElement(tools))
+            put("furniture",JsonArray(furniture.map(::JsonPrimitive)))
+            put("used_count",furniture.size);put("status",bench.status)
+        }
+        val snapshot=previous.archivedJson?.get("reality_context")
+        JsonObject(source+("workbench" to merged)+(if(snapshot!=null)mapOf("reality_context" to snapshot)else emptyMap()))
+    }
+    return origin.copy(workbench=bench,realityContext=previous.realityContext,archivedJson=raw)
 }

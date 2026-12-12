@@ -43,6 +43,50 @@ class LocalCoastTransportTest {
         assertEquals(404, call(reopened, path).first)
     }
 
+    @Test fun physicalDeletionRetainsOnlyExplicitlySavedMaterialAndStickerBytes(){
+        val store=MemoryLocalPersistence();val api=client(store)
+        fun create()=call(api,"/api/chat/conversations","POST").second.getValue("conversation").jsonObject.getValue("id").jsonPrimitive.content
+        val cid=create();val other=create();val path="/api/chat/history?conversation_id="+cid
+        assertEquals(200,call(api,path,"PUT","""{"turns":[{"id":"t1","user":{"variants":[{"id":"u1","content":"selected\n\nnot saved"}]}}]}""").first)
+        assertEquals("selected\n\nnot saved",com.elementeracoast.app.core.remote.RemoteCacheStore(store).history(cid)!!.turns.single().user.variants.single().content)
+        val originals=LocalAttachmentStore(store)
+        val kept=originals.upload(cid,"keep.txt","text/plain",byteArrayOf(1,2,3))
+        val discarded=originals.upload(cid,"discard.txt","text/plain",byteArrayOf(4,5))
+        val unrelated=originals.upload(other,"other.txt","text/plain",byteArrayOf(6))
+        val png=java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X4ZkAAAAASUVORK5CYII=")
+        val image=originals.upload(cid,"fixture.png","image/png",png)
+        val sticker=LocalStickerLibrary(store).register(cid,image.id,"fixture sticker","owner")
+        val side=LocalSideRecords(store)
+        side.saveTreasure(buildJsonObject{put("kind","text");put("conversation_id",cid);put("source_id","u1");putJsonArray("paragraph_indices"){add(0)}})
+        side.saveTreasure(buildJsonObject{put("kind","file");put("conversation_id",cid);put("source_id",kept.id)})
+        assertEquals(200,call(api,"/api/chat/conversations/"+cid,"DELETE").first)
+        assertEquals(404,call(api,path).first)
+        assertEquals(404,call(api,path,"PUT","""{"turns":[]}""").first)
+        assertNull(com.elementeracoast.app.core.remote.RemoteCacheStore(store).history(cid))
+        val rows=side.treasureRows("all","","","",0).getValue("items").jsonArray.map{it.jsonObject}
+        assertEquals(2,rows.size);assertTrue(rows.all{it.getValue("detached").jsonPrimitive.boolean})
+        assertEquals("selected",rows.single{it.getValue("kind").jsonPrimitive.content=="text"}.getValue("excerpt").jsonPrimitive.content)
+        val owner=rows.first().getValue("conversation_id").jsonPrimitive.content
+        assertNotEquals(cid,owner)
+        assertEquals(1,call(api,"/api/chat/conversations").second.getValue("conversations").jsonArray.size)
+        assertTrue(com.elementeracoast.app.core.remote.RemoteCacheStore(store).history(owner)!!.turns.isEmpty())
+        assertFalse(originals.entries().any{it.metadata.getValue("id").jsonPrimitive.content==discarded.id})
+        assertArrayEquals(byteArrayOf(1,2,3),originals.bytes(originals.entries().single{it.metadata.getValue("id").jsonPrimitive.content==kept.id}))
+        assertArrayEquals(byteArrayOf(6),originals.bytes(originals.entries().single{it.metadata.getValue("id").jsonPrimitive.content==unrelated.id}))
+        assertEquals(owner,LocalStickerLibrary(store).listOwner().single{it.id==sticker.id}.conversationId)
+        assertArrayEquals(png,originals.bytes(originals.entries().single{it.metadata.getValue("id").jsonPrimitive.content==image.id}))
+        val dir=java.nio.file.Files.createTempDirectory("deleted-materials").toFile()
+        try{
+            val app="com.elementeracoast.app";val zip=java.io.File(dir,"materials.zip")
+            val manifest=ArchiveV2Local.export(store,app,zip,dir)
+            val stage=ArchiveV2Stage(dir,"verified");ArchiveV2ZipReader.stage(zip,stage)
+            val target=MemoryLocalPersistence()
+            ArchiveV2Local.restore(manifest,stage,setOf("chat","attachments","vault"),app,target,true,dir)
+            assertEquals(2,LocalSideRecords(target).treasureRows("all","","","",0).getValue("items").jsonArray.size)
+            assertEquals(owner,LocalStickerLibrary(target).listOwner().single().conversationId)
+        }finally{dir.deleteRecursively()}
+    }
+
     @Test fun unsupportedOperationsAndWrongHostsCannotReachNetwork() {
         val a = client(MemoryLocalPersistence())
         assertEquals(501, call(a, "/api/chat", "POST").first)
@@ -335,7 +379,7 @@ class LocalCoastTransportTest {
         assertTrue(runCatching{journal.stage("c2",base)}.isFailure)
     }
 
-    @Test fun repositoryRetainsRejectedWriteAndBlocksAutomaticReplay()=kotlinx.coroutines.runBlocking{
+    @Test fun repositoryRejectsStaleWriteWithoutBlockingNewSendOrReplayingOldJournal()=kotlinx.coroutines.runBlocking{
         val store=MemoryLocalPersistence()
         val pending=MemoryLocalPersistence()
         val transport=LocalCoastTransport(store)
@@ -353,13 +397,16 @@ class LocalCoastTransportTest {
         val failure=runCatching{repo.persistHistory(cid,stale)}.exceptionOrNull() as com.elementeracoast.app.core.network.CoastApiException
         assertEquals("history_changed",failure.type)
         val reopened=PendingHistoryJournal(pending)
-        val entry=reopened.list(cid).single()
-        assertEquals(stale,entry.history)
+        assertTrue(reopened.list(cid).isEmpty())
         assertEquals(saved,repo.loadHistory(cid))
-        val retry=runCatching{repo.persistHistory(cid,saved)}.exceptionOrNull() as com.elementeracoast.app.core.network.CoastApiException
-        assertEquals("history_recovery_pending",retry.type)
+        val entry=reopened.stage(cid,stale) // legacy record, not a new hidden backup
+        assertEquals(listOf(entry),repo.pendingHistory(cid))
+        val next=com.elementeracoast.app.feature.chat.ChatSyncMapper.appendUser(saved,"explicit next send")
+        val committed=repo.persistHistory(cid,next.history)
+        assertTrue(com.elementeracoast.app.feature.chat.ChatSyncMapper.confirmsUserWrite(next,committed))
+        assertEquals(listOf("saved first","explicit next send"),committed.turns.map{it.user.variants.single().content})
+        assertEquals(committed,repo.loadHistory(cid))
         assertEquals(listOf(entry),reopened.list(cid))
-        assertEquals(saved,repo.loadHistory(cid))
     }
 
     @Test fun sharedHistoryContractV1RetainsBranchesAndRejectsStaleWrites(){

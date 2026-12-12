@@ -135,7 +135,13 @@ function shellHTML(closable) {
       <span class="ec-label" aria-live="polite"><small></small><b></b></span>
       <span class="ec-out"><span class="ec-levels" aria-hidden="true">${seq(13,i=>`<i style="--h:${[23,50,33,80,47,93,64,32,60,82,44,26,51][i]}%;--d:${.37+(i*7%5)*.09}s"></i>`)}</span><span class="ec-time">00:00</span></span>
     </button>
-    <div class="ec-keys">${tracks.map((t,i)=>key(t.room,['聊天','电波','来信'][i],i)).join('')}${key('play','播放')}${key('sticker','贴纸')}${key('skin','外观')}${key('open','进入房间')}</div>
+    <div class="ec-keys">${tracks.map((t,i)=>key(t.room,['聊天','电波','来信'][i],i)).join('')}${key('play','音乐').replace('data-do="play"','data-do="play" aria-label="音乐"')}${key('sticker','贴纸')}${key('skin','外观')}${key('open','进入房间')}</div>
+    <section class="ec-music" hidden>
+      <div class="ec-lyrics"><span></span><strong></strong><span></span></div>
+      <label class="ec-seek-label"><span>播放进度</span><input type="range" class="ec-seek" min="0" max="1" value="0" aria-label="播放进度" disabled></label>
+      <div class="ec-music-controls"><button type="button" data-do="musicBack" aria-label="返回导航"><span aria-hidden="true">←</span><span class="ec-control-caption">导航</span></button><button data-do="record-prev" aria-label="上一首" disabled>Ⅰ◀</button><button data-do="record-play" aria-label="播放或暂停音乐" disabled>▶</button><button data-do="record-next" aria-label="下一首" disabled>▶Ⅰ</button><button data-do="musicList" aria-label="唱片柜">♫</button></div>
+      <div class="ec-record-list" hidden></div><small class="ec-record-error" role="status"></small>
+    </section>
     <div class="ec-tray" hidden><div class="ec-trayhead"><strong></strong><button type="button" data-do="dismiss" aria-label="收起">${glyph('close')}</button></div><div class="ec-options"></div></div>
    </div>
   </div>
@@ -150,81 +156,81 @@ function landscape(i) {
   ];
   return vec('0 0 48 48',scene[i]);
 }
-// Quiet, generated bell loops. Audio starts on an explicit disc or play key press.
-function makePlayer(report, onHidden) {
- let ctx, bus, interval, track, started, elapsed=0, nextNote=0, step=0;
- const now = () => elapsed+(interval?ctx.currentTime-started:0);
- function pulse() {
-   if (document.hidden) { onHidden(); return; }
-   const beat=30/track.bpm;
-   while(nextNote<ctx.currentTime+.12) {
-     if(nextNote<ctx.currentTime-.1) nextNote=ctx.currentTime;
-     const n=track.notes[step%track.notes.length];
-     const tone=(note,level,dur)=>{
-       const osc=ctx.createOscillator(), v=ctx.createGain();
-       osc.frequency.value=440*2**((note-69)/12);
-       osc.type='sine';
-       v.gain.setValueAtTime(0,nextNote);
-       v.gain.linearRampToValueAtTime(level,nextNote+.028);
-       v.gain.exponentialRampToValueAtTime(.0001,nextNote+dur);
-       osc.connect(v).connect(bus); osc.start(nextNote); osc.stop(nextNote+dur+.01);
-     };
-     tone(n,.105,beat*3.2);
-     if(step%4===0) tone(track.notes[step%16-(step%8)]-12,.072,beat*4);
-     if(step%2===0) tone(n+12,.016,.42);
-     step++; nextNote+=beat;
-   }
-   report(Math.floor(now()));
-   interval=setTimeout(pulse,80);
- }
- function pause(reset=false){
-   if(interval){
-     elapsed=now(); clearTimeout(interval); interval=null;
-     const fading=bus;
-     fading.gain.setTargetAtTime(0,ctx.currentTime,.018);
-     setTimeout(()=>fading.disconnect(),150);
-   }
-   if(reset) {elapsed=0;step=0;report(0);}
- }
- function play(t) {
-   const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
-   if(!Audio) return false;
-   ctx??=new Audio();
-   const current=ctx.createGain();
-   ctx.resume().catch(()=>{if(bus===current && interval){pause();report(-1);}});
-   bus=current; bus.connect(ctx.destination);
-   track=t; started=ctx.currentTime; nextNote=started+.04;
-   interval=setTimeout(pulse,0); return true;
- }
- return {play,pause,dispose(){pause(true);ctx?.close().catch(()=>{});}};
-}
 export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}={}) {
  host.innerHTML=shellHTML(Boolean(onClose));
  const $=s=>host.querySelector(s), unit=$('.ec-unit'), tray=$('.ec-tray'), time=$('.ec-time');
  let [index, sticker, skin] = selection;
- let playing=false, menu='', trigger=null;
+ let music=false, menu='', trigger=null, currentSnapshot=null, listSignature='';
+ const send=(action,query='')=>location.assign('orbit://deck/'+action+query);
+ const lyricBox=$('.ec-lyrics'),quickList=$('.ec-record-list');
+ lyricBox.after(quickList);
+ function showList(open){
+   quickList.hidden=!open;lyricBox.hidden=open;
+   $('[data-do="musicList"]').setAttribute('aria-expanded',String(open));
+ }
+ function showMusic(value){
+   dismiss(false);music=value;unit.dataset.mode=value?"music":"navigation";
+   $('.ec-keys').hidden=value;$('.ec-music').hidden=!value;
+   showList(false);$('.ec-lcd').disabled=value;
+   if(value)$('.ec-lcd').setAttribute('aria-label','当前曲目');
+   if(value){
+     motion?.cancel();
+     $('.ec-record').innerHTML='<span class="ec-spinner"><span class="ec-generic-disc"></span></span>';
+     $('.ec-pic').innerHTML=glyph('play');
+     $('.ec-glass').setAttribute('aria-label','播放或暂停音乐');
+     // Keep the same viewport; the new controls are reachable by normal touch and accessibility.
+     update(currentSnapshot,null,'',false);send('music');
+   }else{
+     unit.classList.remove('ec-playing');$('.ec-record').innerHTML=disc(index);
+     draw();time.textContent='00:00';send('music-back');
+   }
+ }
+ function update(s,tracks,error,connected){
+   if(s)currentSnapshot=s;
+   if(!music)return;
+   const actual=currentSnapshot;
+   unit.classList.toggle('ec-playing',actual?.state==='playing');
+   if($('.ec-label small').textContent!=='RECORD')$('.ec-label small').textContent='RECORD';
+   const title=actual?.title||'尚未选曲';
+   if($('.ec-label b').textContent!==title)$('.ec-label b').textContent=title;
+   const label='当前曲目 · '+title;
+   if($('.ec-lcd').getAttribute('aria-label')!==label)$('.ec-lcd').setAttribute('aria-label',label);
+   const sec=Math.floor((actual?.position_ms||0)/1000);
+   time.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+   const lines=lyricBox.children;
+   const parts=[actual?.lyrics?.previous?.text,actual?.lyrics?.current?.text,actual?.lyrics?.next?.text];
+   if(!simple()&&!lyricBox.hidden&&parts[1]&&lines[1].textContent!==parts[1]&&lines[2].textContent===parts[1]){
+     for(const row of lines)row.animate?.([{transform:'translateY(100%)'},{transform:'translateY(0)'}],{duration:200,easing:'ease-out'});
+   }
+   parts.forEach((v,i)=>{if(lines[i].textContent!==(v||''))lines[i].textContent=v||'';});
+   const seek=$('.ec-seek');seek.disabled=!connected||!(actual?.duration_ms>0);
+   if(!seek.matches(':active')){seek.max=actual?.duration_ms||1;seek.value=actual?.position_ms||0;}
+   $('[data-do="record-play"]').textContent=['playing','buffering'].includes(actual?.state)?'Ⅱ':'▶';
+   for(const b of host.querySelectorAll('[data-do^="record-"]'))b.disabled=!connected;
+   $('.ec-record-error').textContent=error||'';
+   if(tracks){
+     const sig=JSON.stringify(tracks);
+     if(sig!==listSignature){
+       listSignature=sig;const list=$('.ec-record-list');list.replaceChildren();
+       for(const t of tracks){const b=document.createElement('button');b.dataset.do='record-select';b.dataset.id=t.id;b.textContent=t.title;b.disabled=!connected;list.append(b);}
+       if(!tracks.length)list.textContent='请在海岸日报导入音频。';
+     }
+   }
+ }
+ $('.ec-seek').addEventListener('change',e=>send('record-seek','?ms='+encodeURIComponent(e.target.value)));
+ function printDisc(source){
+   if(!music)return;
+   const surface=$('.ec-spinner');
+   surface.querySelector('.ec-print')?.remove();
+   if(!source)return;
+   const art=new Image();
+   art.className='ec-print';art.alt='';
+   art.onerror=()=>art.remove();
+   art.src=source;surface.append(art);
+ }
+ window.orbitRecords={update,printDisc};
  const simple=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
  let motion;
- const player=makePlayer(seconds=>{
-   if(seconds<0){time.textContent='静音';return;}
-   const text=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
-   if(time.textContent!==text) time.textContent=text;
- }, () => stop());
- function updatePlay(){
-   unit.classList.toggle('ec-playing',playing);
-   const b=$('[data-do="play"]');
-   b.setAttribute('aria-pressed',String(playing));
-   $('.ec-glass').setAttribute('aria-pressed',String(playing));
-   b.firstElementChild.innerHTML=glyph(playing?'pause':'play')+'<b>'+(playing?'暂停':'播放')+'</b>';
- }
- function start(){
-   // A silent browser can still run the motor.
-   playing=true;
-   try { if(!player.play(tracks[index]))time.textContent='静音'; }
-   catch { player.pause();time.textContent='静音'; }
-   updatePlay();
- }
- function stop(reset=false){ player.pause(reset); playing=false;updatePlay(); }
  function draw(direction=0) {
    const t=tracks[index], record=$('.ec-record');
    if(direction || !record.firstElementChild) record.innerHTML=disc(index);
@@ -249,9 +255,8 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    onChange?.({index,sticker,skin});
  }
  function turn(dir){
-    const restart=playing;
-    stop(true);index=(index+dir+3)%3;draw(dir);
-    if(restart)start();
+    index=(index+dir+3)%3;draw(dir);
+
  }
  function dismiss(restore=true){
    if(!menu)return;
@@ -276,18 +281,20 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    if(k==='sticker'||k==='skin')return options(k,b);
    if(k==='pick'){
       if(menu==='sticker')sticker=Number(b.dataset.index);else skin=Number(b.dataset.index);
-      draw();dismiss();
+      if(!music)draw();else {$('.ec-sticker').innerHTML=decal(sticker);$('.ec-sticker').hidden=sticker===3;unit.dataset.case=skin;onChange?.({index,sticker,skin});}dismiss();
       if(trigger?.hidden)$('.ec-key[data-do="sticker"]').focus({preventScroll:true});
       if(trigger.dataset.do==='sticker'&&!simple())$('.ec-sticker').animate?.([{transform:'rotate(10deg) scale(1.18)',opacity:.55},{transform:'rotate(-9deg) scale(.96)',offset:.72},{transform:'rotate(-7deg)'}],{duration:230});
       return;
    }
    dismiss(false);
-   if(k==='close'){stop();onClose?.();}
-   if(k==='open'){stop();onOpen?.(tracks[index],{index,sticker,skin});}
+   if(k==='close'){onClose?.();}
+   if(k==='open'){onOpen?.(tracks[index],{index,sticker,skin});}
    if(k==='track' && Number(b.dataset.channel)!==index)turn(Number(b.dataset.channel)-index);
-   if(k==='play'||k==='playDisc'){
-     if(playing)stop();else start();
-   }
+   if(k==='play'||k==='playDisc'){if(music)send('record-play');else showMusic(true);}
+   if(k==='musicBack')showMusic(false);
+   if(k==='musicList')showList(quickList.hidden);
+   if(k==='record-select'){showList(false);send(k,'?id='+encodeURIComponent(b.dataset.id));}
+   else if(k.startsWith('record-'))send(k);
  }
  function key(e){
    if(!menu)return;
@@ -301,9 +308,9 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    }
  }
  host.addEventListener('click',click);host.addEventListener('keydown',key);
- draw();updatePlay();
- return {stop(){dismiss(false);stop();},destroy(){
-   motion?.cancel();player.dispose();host.removeEventListener('click',click);
+ draw();
+ return {stop(){dismiss(false);},destroy(){
+   delete window.orbitRecords;motion?.cancel();host.removeEventListener('click',click);
    host.removeEventListener('keydown',key);host.replaceChildren();
  }};
 }

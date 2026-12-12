@@ -14,7 +14,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class OrbitEntryDeviceTest {
@@ -35,11 +34,6 @@ class OrbitEntryDeviceTest {
                 Thread.sleep(200)
             }
             error("Missing control: " + label)
-        }
-        val images = File(context.getExternalFilesDir(null), "orbit-acceptance").apply { mkdirs() }
-        fun capture(name: String) {
-            device.waitForIdle()
-            assertTrue(device.takeScreenshot(File(images, name + ".png")))
         }
         fun mark(step:String){instrumentation.sendStatus(2,android.os.Bundle().apply{putString("orbit_checkpoint",step)})}
         mark("MODEL_LCD")
@@ -68,16 +62,94 @@ class OrbitEntryDeviceTest {
         assertTrue(control("搜索窗口与原文").visibleBounds.centerY() < card.visibleBounds.centerY())
         assertTrue(card.visibleBounds.centerY() < control("纪念日").visibleBounds.centerY())
         mark("DRAWER_ORDER_VERIFIED")
-        capture("drawer")
         mark("DECK_OPEN")
         control("同轨光碟机").click()
+        control("前往唱片机")
+        control("知道了").click()
+        control("关闭光碟机")
+        device.waitForIdle()
         mark("STICKER_SELECT")
-        control("换一张贴纸").click()
+        val stickerButton=control("换一张贴纸")
+        assertTrue("Sticker button has a visible hit area",!stickerButton.visibleBounds.isEmpty)
+        stickerButton.click()
+        control("机身贴纸")
         control("点点").click()
         control("换一张贴纸").click()
         control("海岸灯塔").click()
         control("换一张贴纸").click()
         control("同轨纪念").click()
+        mark("MUSIC_MODE")
+        // Match the exact navigation key, not an ancestor or another label
+        // containing the word 音乐. Use the real WebView accessibility action.
+        fun exactMusicNode(node:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo?{
+            if(node==null)return null
+            if(node.isVisibleToUser&&node.isEnabled&&node.isClickable&&(node.contentDescription?.toString()=="音乐"||node.text?.toString()=="音乐"))return node
+            for(i in 0 until node.childCount)exactMusicNode(node.getChild(i))?.let{return it}
+            return null
+        }
+        var musicAccepted=false
+        for(i in 0 until 30){
+            if(android.os.Build.VERSION.SDK_INT>=34)instrumentation.uiAutomation.clearCache()
+            val node=exactMusicNode(instrumentation.uiAutomation.rootInActiveWindow)
+            if(node!=null){
+                val bounds=android.graphics.Rect();node.getBoundsInScreen(bounds)
+                if(!bounds.isEmpty&&device.click(bounds.centerX(),bounds.centerY())){musicAccepted=true;break}
+            }
+            Thread.sleep(200)
+        }
+        assertTrue("Music key accessibility click must be accepted",musicAccepted)
+        mark("MUSIC_KEY_ACCEPTED")
+        // Inspect only fixed DOM state/geometry in this synthetic offline test.
+        // No message content, screenshots or WebView logs are printed.
+        // The player publishes position updates while this panel is visible.
+        mark("MUSIC_DOM_QUERY")
+        if(android.os.Build.VERSION.SDK_INT>=29){
+            var result=""
+            for(attempt in 0 until 20){
+                val latch=java.util.concurrent.CountDownLatch(1)
+                val outcome=java.util.concurrent.atomic.AtomicReference("")
+                instrumentation.runOnMainSync{
+                    try{
+                        fun find(v:android.view.View):android.webkit.WebView?{
+                            if(v is android.webkit.WebView&&v.isShown)return v
+                            if(v is android.view.ViewGroup)for(i in 0 until v.childCount)find(v.getChildAt(i))?.let{return it}
+                            return null
+                        }
+                        val view=android.view.inspector.WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull{find(it)}
+                        if(view==null){outcome.set("NO_VIEW");latch.countDown()}
+                        else view.evaluateJavascript("(function(){const u=document.querySelector('.ec-unit'),m=document.querySelector('.ec-music'),b=document.querySelector('[data-do=musicBack]');if(!u||!m||!b)return 'MISSING';const r=b.getBoundingClientRect();return (u.dataset.mode==='music'&&!m.hidden?'MUSIC':'NAV')+'_'+(r.width>0&&r.height>0&&r.bottom<=innerHeight&&r.top>=0?'VISIBLE':'CLIPPED');})()"){value->outcome.set(value.orEmpty().trim('"'));latch.countDown()}
+                    }catch(e:Throwable){outcome.set("QUERY_EXCEPTION");latch.countDown()}
+                }
+                if(!latch.await(2,java.util.concurrent.TimeUnit.SECONDS)){result="CALLBACK_TIMEOUT";break}
+                result=outcome.get()
+                if(result=="MUSIC_VISIBLE"||result=="QUERY_EXCEPTION")break
+                Thread.sleep(200)
+            }
+            when(result){
+                "MUSIC_VISIBLE"->mark("MUSIC_DOM_VISIBLE")
+                "MUSIC_CLIPPED"->mark("MUSIC_DOM_CLIPPED")
+                "NAV_VISIBLE","NAV_CLIPPED"->mark("MUSIC_DOM_NAV")
+                "NO_VIEW"->mark("MUSIC_DOM_NO_VIEW")
+                "QUERY_EXCEPTION"->mark("MUSIC_DOM_EXCEPTION")
+                "CALLBACK_TIMEOUT"->mark("MUSIC_DOM_TIMEOUT")
+                else->mark("MUSIC_DOM_MISSING")
+            }
+            assertEquals("Music console must be visible in the actual WebView","MUSIC_VISIBLE",result)
+        }
+        mark("MUSIC_RETURN_VISIBLE")
+        val back=control("返回导航")
+        assertTrue("Music return control has a visible hit area",!back.visibleBounds.isEmpty)
+        mark("MUSIC_PROGRESS_VISIBLE")
+        val seek=control("播放进度")
+        assertTrue("Music progress has a visible hit area",!seek.visibleBounds.isEmpty)
+        mark("MUSIC_CLOSE_VISIBLE")
+        control("Daisy Bell")
+        mark("MUSIC_DEFAULT_TRACK")
+        control("关闭光碟机")
+        mark("MUSIC_RETURN_CLICK")
+        control("返回导航").click()
+        control("音乐")
+        assertTrue("Music console must leave on return",device.wait(Until.gone(By.desc("返回导航")),6000))
         mark("LIGHTHOUSE_SELECT")
         control("灯塔来信").click()
         mark("DECK_GEOMETRY")
@@ -86,7 +158,6 @@ class OrbitEntryDeviceTest {
         assertTrue("Portrait disc is too small: $disc", disc.width() > device.displayWidth / 2)
         assertTrue("Keypad must be below the disc: $disc / $channel", channel.top >= disc.bottom)
         control("进入灯塔来信")
-        capture("sea-mail")
         mark("LIGHTHOUSE_ENTER")
         control("进入灯塔来信").click()
         assertTrue(device.wait(Until.gone(By.desc("进入灯塔来信")), 6000))
@@ -103,7 +174,6 @@ class OrbitEntryDeviceTest {
                 if (!found) Thread.sleep(200)
             }
         })
-        capture("native-room")
         mark("DECK_REOPEN_BACK")
         control("打开侧边栏").click()
         control("同轨光碟机").click()

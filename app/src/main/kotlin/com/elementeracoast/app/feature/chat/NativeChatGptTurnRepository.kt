@@ -30,6 +30,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withTimeout
@@ -108,6 +110,7 @@ internal class NativeChatGptTurnRepository(
                 }
                 val variant=RemoteVariant(id=mid,content=reply.text,modelId=request.model,finishReason="stop",
                     generationSource="chat",usage=usage,furnitureRuns=reply.furnitureRuns,deskSlip=reply.deskSlip)
+                currentCoroutineContext().ensureActive()
                 val committed=api.nativePlanReplyRun(request,"commit",buildJsonObject{
                     put("message_id",mid);put("variant",json.encodeToJsonElement(RemoteVariant.serializer(),variant))
                     putJsonObject("receipt"){
@@ -189,7 +192,6 @@ internal class NativeChatGptTurnRepository(
         val imageEnabled=uid.isNotBlank()&&selectedImage.isNotBlank()
         val cfg=historyWithUser.contextSettings
         val mediaReserved=imageEnabled||uid.isNotBlank()&&(cfg.stickerSendEnabled||cfg.stickerAddEnabled)
-        if(mediaReserved)historyRepository.persistHistory(conversationId,ChatSyncMapper.appendAssistant(historyWithUser,turnId,"",selectedModel,if(imageEnabled)"image_tool_ready"else "sticker_tool_ready",assistantVariantId=assistantId))
         val request = RemoteChatRequest(
             conversationId = conversationId,
             sourceTurnId = turnId,
@@ -235,7 +237,7 @@ internal class NativeChatGptTurnRepository(
                 }
                 is NativeChatEvent.Completed -> {
                     completed = true
-                    val next = if(mediaReserved)ChatSyncMapper.completeReservedAssistant(historyRepository.loadHistory(conversationId),turnId,uid,assistantId,event.text,selectedModel,"stop",event.furnitureRuns,event.deskSlip)
+                    val next = if(mediaReserved)ChatSyncMapper.finishMediaCapableReply(historyWithUser,historyRepository.loadHistory(conversationId),turnId,uid,assistantId,event.text,selectedModel,"stop",event.furnitureRuns,event.deskSlip)
                     else ChatSyncMapper.appendAssistant(
                         history = ChatSyncMapper.clearUserFailure(historyWithUser, turnId),
                         turnId = turnId,
@@ -255,6 +257,7 @@ internal class NativeChatGptTurnRepository(
                             success = true
                         )
                     }
+                    currentCoroutineContext().ensureActive()
                     val stored = historyRepository.persistHistory(conversationId, next)
                     val usage = event.usage
                     val snapshot = buildJsonObject {

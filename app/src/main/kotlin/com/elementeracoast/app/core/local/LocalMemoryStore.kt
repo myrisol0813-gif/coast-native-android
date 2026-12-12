@@ -72,8 +72,7 @@ internal class LocalMemoryStore(private val store:LocalPersistence) {
     }
     fun delete(id:String){
         val v=snapshot();require(v.entries.any{it.str("id")==id&&it["deleted_at"]==JsonNull}){"记忆不存在。"}
-        val now=JsonPrimitive(System.currentTimeMillis())
-        write(v.copy(entries=v.entries.map{if(it.str("id")==id)JsonObject(it+mapOf("deleted_at" to now,"updated_at" to now))else it}))
+        write(v.copy(entries=v.entries.filterNot{it.str("id")==id}))
     }
     fun resolve(id:String,req:RemoteMemoryPocketResolveRequest):RemoteMemoryPocketResolveResponse{
         val v=snapshot();val old=v.pockets.firstOrNull{it.str("id")==id&&it["deleted_at"]==JsonNull}?:error("待确认候选不存在。")

@@ -142,6 +142,9 @@ fun MainShell(
     var showWindowContext by rememberSaveable { mutableStateOf(false) }
     var openUpdateOnLanding by rememberSaveable { mutableStateOf(false) }
     val noticeContext = LocalContext.current
+    val recordPrefs=remember{com.elementeracoast.app.feature.records.RecordsStore(noticeContext).preferences()}
+    var showRecordHint by rememberSaveable{mutableStateOf(false)}
+    var openRecords by rememberSaveable{mutableStateOf(false)}
     val petPreferences = rememberDesktopPetPreferences()
     val inputActivity=remember(state.activeConversationId,state.currentModel,state.activeFeature,state.activeRoomType,petPreferences.shareInputDuration){com.elementeracoast.app.core.model.ForegroundInputActivity()}
     val inputLifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -264,7 +267,7 @@ fun MainShell(
                     onDeleteConversation = onDeleteConversation,
                     onOpenFeature = { destination -> closeDrawerThen { openModelBoxOnLanding = false; openUpdateOnLanding = false; onOpenFeature(destination) } },
                     orbitSticker = orbitSettings.substringAfter(',').substringBefore(',').toInt(),
-                    onOpenOrbit = { showOrbit = true },
+                    onOpenOrbit = { if(recordPrefs.getBoolean("seen",false))showOrbit=true else showRecordHint=true },
                     onCycleTheme = { closeDrawerThen { showThemeWardrobe = true } }
                 )
             }
@@ -417,6 +420,9 @@ fun MainShell(
                             onBackToChat = { openModelBoxOnLanding = false; openUpdateOnLanding = false; onBackToChat() },
                             onOpenSearchHit = onSelectSearchHit,
                             onRestHomeSend = onRestHomeSend,
+                            openRecords = openRecords,
+                            onRecordsOpened = { openRecords=false },
+                            onOpenDeck = { showOrbit=true },
                             openRestHome = petVisit,
                             onRestHomeOpened = { petVisit = false },
                             onRestHomeVisible = { homeVisible = it },
@@ -468,6 +474,22 @@ fun MainShell(
                     onOpenFeature(FeatureDestination.IslandLetter)
                 },
                 onDismiss = { showWindowContext = false }
+            )
+        }
+        if(showRecordHint) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest={showRecordHint=false},
+                title={androidx.compose.material3.Text("唱片机")},
+                text={androidx.compose.material3.Text("可在「海岸日报 → 唱片机」关闭侧栏显示。隐藏入口不会停止播放。")},
+                confirmButton={androidx.compose.material3.TextButton(onClick={
+                    recordPrefs.edit().putBoolean("seen",true).apply()
+                    showRecordHint=false;showOrbit=true
+                }){androidx.compose.material3.Text("知道了")}},
+                dismissButton={androidx.compose.material3.TextButton(onClick={
+                    recordPrefs.edit().putBoolean("seen",true).apply()
+                    showRecordHint=false
+                    closeDrawerThen{openRecords=true;onOpenFeature(FeatureDestination.Daily)}
+                }){androidx.compose.material3.Text("前往唱片机")}}
             )
         }
         if (showOrbit) {

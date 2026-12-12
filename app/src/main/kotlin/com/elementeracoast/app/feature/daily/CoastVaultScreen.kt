@@ -448,6 +448,7 @@ private fun CoastVaultCard(
     }
 
     fun openSource() {
+        if(item.vaultFlag("detached")){onSnackbar("原聊天已删除，独立珍藏仍保留。");return}
         if (conversation.isBlank()) return
         if(kind in setOf("audio","image")&&sourceId.matches(Regex("(att|voice)_dream_.+"))){
             if(dreamOriginLoading)return

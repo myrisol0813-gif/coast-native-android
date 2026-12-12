@@ -86,11 +86,8 @@ internal class LocalDirectChatRepository(
                 if(index==0)deliveredDogtalk=prepared.receipt.dogtalk.context.takeIf{prepared.receipt.dogtalk.delivered}.orEmpty()
                 val previous=withContext(Dispatchers.IO){localReplyPreviousMedia(store,cid,claim.previous,policy.vision)}
                 val image=if(claim.tools>0&&request.imageToolEnabled)withContext(Dispatchers.IO){
-                    knowledge.imageTool(cid,tid,request.userVariantId,mid,providers,policy.vision,seq)
-                        ?:throw CoastApiException(CoastApiErrorKind.Request,"local_image_unavailable","所选本机生图模型或写入授权不可用。")
+                    knowledge.imageTool(cid,tid,request.userVariantId,mid,providers,policy.vision,seq,request.model)
                 }else null
-                val sticker=claim.tools>0&&cfg.localModelWriteEnabled&&(cfg.stickerAddEnabled||cfg.stickerSendEnabled&&cfg.localModelToolsEnabled)
-                if(image!=null||sticker)require(withContext(Dispatchers.IO){ledger.reserveMedia(cid,seq,mid,request.model,image!=null)}){"媒体预约未确认。"}
                 val session=if(claim.tools>0)withContext(Dispatchers.IO){knowledge.toolSession(cid,tid,request.crossWindow,prepared.receipt,request.model,policy.wireLimit,image,mid,seq)}else null
                 var content="";var done:LocalProviderEvent.Done?=null;var planStopReason:String?=null
                 val runs=mutableListOf<RemoteFurnitureRun>()
@@ -148,7 +145,7 @@ internal class LocalDirectChatRepository(
                 val receipt=LocalReplyRunStore.Usage(mid,finished.ordinaryToolCalls,finished.metadata?.usage?.totalTokens,finished.continueRequested)
                 val variant=RemoteVariant(mid,content,Instant.now().toString(),modelId=request.model,finishReason=finished.reason,generationSource="chat",
                     furnitureRuns=runs,deskSlip=(session?.receipt?:prepared.receipt).copy(replySequencePrevious=previous.second,archivedJson=null),usage=finished.metadata?.usage,modelEcho=finished.metadata?.copy(usage=null))
-                val result=withContext(Dispatchers.IO){ledger.commit(cid,seq,variant,receipt)}
+                val result=withContext(Dispatchers.IO){currentCoroutineContext().ensureActive();ledger.commit(cid,seq,variant,receipt)}
                     ?:throw CoastApiException(CoastApiErrorKind.Request,"reply_commit_unconfirmed","回复未确认写入；不会自动重放。")
                 val canonical=result.first
                 withContext(Dispatchers.IO){runCatching{store.readConsistent{s->LocalRestJournal(s).observe(cid,canonical)}}}
@@ -191,10 +188,9 @@ internal class LocalDirectChatRepository(
         val source=historyWithUser.turns.firstOrNull{it.id==turnId}
         val uid=source?.user?.variants?.getOrNull(source.user.active)?.id.orEmpty()
         val mid=ChatSyncMapper.nextAssistantVariantId(historyWithUser,turnId)
-        val image=if(uid.isNotBlank())knowledge.imageTool(conversationId,turnId,uid,mid,providers,policy.vision)else null
+        val image=if(uid.isNotBlank())knowledge.imageTool(conversationId,turnId,uid,mid,providers,policy.vision,replyModel=modelId)else null
         val stickerEnabled=uid.isNotBlank()&&knowledge.surfaceFor(conversationId) in setOf("main_chat","radio")&&switches.localModelWriteEnabled&&(switches.stickerAddEnabled||switches.stickerSendEnabled&&switches.localModelToolsEnabled)
         val mediaReserved=image!=null||stickerEnabled
-        if(mediaReserved)history.persistHistory(conversationId,ChatSyncMapper.appendAssistant(historyWithUser,turnId,"",modelId,if(image!=null)"image_tool_ready"else "sticker_tool_ready",assistantVariantId=mid))
         val session=try{knowledge.toolSession(conversationId,turnId,crossWindow.toRemote(),prepared.receipt,modelId,policy.wireLimit,image,mid)}catch(e:IllegalArgumentException){throw CoastApiException(CoastApiErrorKind.Request,"local_tool_budget",e.message.orEmpty())}
         val runs=mutableListOf<com.elementeracoast.app.core.remote.RemoteFurnitureRun>()
         var content = ""
@@ -208,10 +204,11 @@ internal class LocalDirectChatRepository(
                 }
                 is LocalProviderEvent.Done -> {
                     if (content.isBlank()&&image?.saved!=true&&session?.stickerSaved!=true) throw CoastApiException(CoastApiErrorKind.Model, "local_empty_reply", "供应商没有返回可显示的文字。")
-                    val next = if(mediaReserved)ChatSyncMapper.completeReservedAssistant(history.loadHistory(conversationId),turnId,uid,mid,content,modelId,event.reason,runs,session?.receipt?:prepared.receipt,echo=event.metadata)
+                    val next = if(mediaReserved)ChatSyncMapper.finishMediaCapableReply(historyWithUser,history.loadHistory(conversationId),turnId,uid,mid,content,modelId,event.reason,runs,session?.receipt?:prepared.receipt,echo=event.metadata)
                     else ChatSyncMapper.appendAssistant(
                         history = ChatSyncMapper.clearUserFailure(historyWithUser, turnId), turnId = turnId,
                         content = content, modelId = modelId, finishReason = event.reason,furnitureRuns=runs,deskSlip=session?.receipt?:prepared.receipt,modelEcho=event.metadata)
+                    currentCoroutineContext().ensureActive()
                     val saved = history.persistHistory(conversationId, next)
                     completed = true
                     emit(ChatProgress.Completed(saved, modelId, event.reason,TurnDeskMapper.toUi(session?.receipt?:prepared.receipt)))

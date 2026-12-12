@@ -69,44 +69,126 @@ import org.junit.Test
 class CoastShellViewModelTest {
 
     @Test
-    fun pendingHistoryRequiresSuccessfulExportBeforeExplicitReturn()=kotlinx.coroutines.runBlocking {
+    fun pendingHistoryReturnWithoutExportRestoresUnsentTextAndExistingDraft()=kotlinx.coroutines.runBlocking {
         val fixture=Fixture()
         val a=fixture.conversations.seed(RoomType.Main,"Recovery origin")
         val b=fixture.conversations.seed(RoomType.Main,"Other")
-        val original=RemoteHistory(conversationId=a.id)
+        val original=ChatSyncMapper.appendUser(RemoteHistory(conversationId=a.id),"already saved").history
         val pending=ChatSyncMapper.appendUser(original,"unsaved recovery fixture").history
         val entry=com.elementeracoast.app.core.local.PendingHistoryJournal.Entry("ticket-one",a.id,pending)
         fixture.chat.histories[a.id]=original
         fixture.chat.recoveryRows[a.id]=listOf(entry)
         val vm=fixture.vm()
         vm.selectConversation(a.id)
+        vm.updateComposerDraft("newer draft")
         assertTrue(vm.state.value.historyRecovery!=null)
-        assertFalse(vm.state.value.historyRecoveryExported)
-        vm.sendMessage("must not replay")
-        assertEquals(0,fixture.chat.persistCalls)
-        vm.resumeSavedHistory(a.id)
-        assertEquals(listOf(entry),fixture.chat.recoveryRows[a.id])
-        vm.selectConversation(b.id)
-        assertEquals(null,vm.state.value.historyRecovery)
-        vm.selectConversation(a.id)
         vm.exportPendingHistory(a.id){throw java.io.IOException("fixture download failure")}
         assertFalse(vm.state.value.historyRecoveryExported)
-        var exported=""
-        vm.exportPendingHistory(a.id){exported=it}
-        assertTrue(exported.contains("unsaved recovery fixture"))
-        assertTrue(vm.state.value.historyRecoveryExported)
-        val later=entry.copy(ticket="ticket-two")
-        fixture.chat.recoveryRows[a.id]=listOf(entry,later)
         vm.resumeSavedHistory(a.id)
-        assertEquals(listOf(entry,later),fixture.chat.recoveryRows[a.id])
-        vm.exportPendingHistory(a.id){}
-        vm.resumeSavedHistory(a.id)
+        assertEquals("newer draft\n\nunsaved recovery fixture",vm.state.value.composerDraft)
         assertTrue(fixture.chat.recoveryRows[a.id].orEmpty().isEmpty())
         assertEquals(null,vm.state.value.historyRecovery)
+        assertEquals(original,fixture.chat.histories[a.id])
         assertEquals(0,fixture.chat.persistCalls)
         assertEquals(0,fixture.chat.streamCalls)
+        vm.selectConversation(b.id)
+        vm.selectConversation(a.id)
+        assertEquals("newer draft\n\nunsaved recovery fixture",vm.state.value.composerDraft)
+        vm.sendMessage(vm.state.value.composerDraft)
+        assertEquals(1,fixture.chat.streamCalls)
+        assertEquals("",vm.state.value.composerDraft)
     }
 
+    @Test
+    fun rejectedUserWriteKeepsDraftAndAttachmentsUntilExplicitRetry() {
+        val fixture=Fixture()
+        val a=fixture.conversations.seed(RoomType.Main,"Write failure")
+        val original=ChatSyncMapper.appendUser(RemoteHistory(conversationId=a.id),"canonical original").history
+        fixture.chat.histories[a.id]=original
+        val vm=fixture.vm()
+        vm.selectConversation(a.id)
+        vm.updateComposerDraft("retry this")
+        vm.uploadAttachment("synthetic.txt","text/plain",byteArrayOf(1,2,3))
+        val attachments=vm.state.value.pendingAttachments
+        assertEquals(1,attachments.size)
+        fixture.chat.failNextPersist=true
+        vm.sendMessage(vm.state.value.composerDraft)
+        assertEquals(original,fixture.chat.histories[a.id])
+        assertEquals("retry this",vm.state.value.composerDraft)
+        assertEquals(attachments,vm.state.value.pendingAttachments)
+        assertEquals(0,fixture.chat.streamCalls)
+        assertFalse(vm.state.value.isFinalizing)
+        vm.sendMessage(vm.state.value.composerDraft)
+        assertEquals(1,fixture.chat.streamCalls)
+        assertEquals("",vm.state.value.composerDraft)
+        assertTrue(vm.state.value.pendingAttachments.isEmpty())
+        val stored=fixture.chat.histories.getValue(a.id)
+        assertEquals(listOf("canonical original","retry this"),stored.turns.map{it.user.variants.single().content})
+        assertEquals(attachments.single().id,stored.turns.last().user.variants.single().attachments.single().id)
+    }
+
+    @Test
+    fun ambiguousWriteDoesNotAcceptMismatchedUserVersionBodyOrAttachments() {
+        for(mismatch in listOf("id","body","attachments","none")){
+            val fixture=Fixture()
+            val a=fixture.conversations.seed(RoomType.Main,"Receipt "+mismatch)
+            val vm=fixture.vm()
+            vm.selectConversation(a.id)
+            vm.updateComposerDraft("submitted")
+            vm.uploadAttachment("synthetic.txt","text/plain",byteArrayOf(1))
+            val attachments=vm.state.value.pendingAttachments
+            fixture.chat.lostReceiptMutation=mismatch
+            vm.sendMessage(vm.state.value.composerDraft)
+            assertEquals(0,fixture.chat.streamCalls)
+            assertEquals(1,fixture.chat.histories.getValue(a.id).turns.size)
+            assertEquals(if(mismatch=="none")"" else "submitted",vm.state.value.composerDraft)
+            assertEquals(if(mismatch=="none")emptyList() else attachments,vm.state.value.pendingAttachments)
+            assertFalse(vm.state.value.isFinalizing)
+        }
+    }
+
+    @Test
+    fun cancellationDuringUserWriteDistinguishesBeforeCommitAndLostReceipt(){
+        for(committed in listOf(false,true)){
+            val fixture=Fixture();val a=fixture.conversations.seed(RoomType.Main,"Cancellation")
+            var cancel:(()->Unit)?=null
+            val vm=fixture.vm{stop,_->cancel=stop;AutoCloseable{}}
+            vm.selectConversation(a.id);vm.updateComposerDraft("cancelled input")
+            vm.uploadAttachment("cancel.txt","text/plain",byteArrayOf(1))
+            val attachments=vm.state.value.pendingAttachments
+            val gate=CompletableDeferred<Unit>()
+            if(committed)fixture.chat.receiptGate=gate else fixture.chat.persistGate=gate
+            vm.sendMessage(vm.state.value.composerDraft)
+            assertEquals(0,fixture.chat.streamCalls)
+            requireNotNull(cancel).invoke()
+            gate.complete(Unit);fixture.chat.receiptGate=null;fixture.chat.persistGate=null
+            assertFalse(vm.state.value.isFinalizing)
+            assertEquals(if(committed)1 else 0,fixture.chat.histories.getValue(a.id).turns.size)
+            assertEquals(if(committed)"" else "cancelled input",vm.state.value.composerDraft)
+            assertEquals(if(committed)emptyList() else attachments,vm.state.value.pendingAttachments)
+            if(committed)vm.updateComposerDraft("next input")
+            vm.sendMessage(vm.state.value.composerDraft)
+            assertEquals(1,fixture.chat.streamCalls)
+            assertEquals(if(committed)listOf("cancelled input","next input") else listOf("cancelled input"),fixture.chat.histories.getValue(a.id).turns.map{it.user.variants.single().content})
+            assertEquals("",vm.state.value.composerDraft)
+        }
+    }
+
+    @Test
+    fun lateExactReceiptDoesNotClearNewerComposerDraft(){
+        val fixture=Fixture();val a=fixture.conversations.seed(RoomType.Main,"Late receipt")
+        val vm=fixture.vm();vm.selectConversation(a.id);vm.updateComposerDraft("first input")
+        val gate=CompletableDeferred<Unit>();fixture.chat.receiptGate=gate
+        vm.sendMessage("first input")
+        assertEquals(1,fixture.chat.histories.getValue(a.id).turns.size)
+        vm.updateComposerDraft("newer input")
+        fixture.chat.receiptGate=null;gate.complete(Unit)
+        assertEquals("newer input",vm.state.value.composerDraft)
+        assertEquals(1,fixture.chat.streamCalls)
+        vm.sendMessage(vm.state.value.composerDraft)
+        assertEquals(listOf("first input","newer input"),fixture.chat.histories.getValue(a.id).turns.map{it.user.variants.single().content})
+        assertEquals(2,fixture.chat.streamCalls)
+    }
 
     @Test
     fun r94ContextCacheFailureReleasesWriteOwner() {
@@ -834,7 +916,9 @@ class CoastShellViewModelTest {
         var failStream = false
         var streamGate: CompletableDeferred<Unit>? = null
         var persistGate: CompletableDeferred<Unit>? = null
+        var receiptGate: CompletableDeferred<Unit>? = null
         var failNextPersist=false
+        var lostReceiptMutation:String?=null
         var failNextCacheWrite=false
         var lastRecentTurns = 0
         var lastContextBudget = 0
@@ -854,7 +938,22 @@ class CoastShellViewModelTest {
             persistGate?.await()
             if(fail)throw CoastApiException(CoastApiErrorKind.Network,"synthetic_save_failure","Synthetic save failure")
             val saved = history.copy(conversationId = conversationId)
+            val mutation=lostReceiptMutation
+            lostReceiptMutation=null
+            if(mutation!=null){
+                val turn=saved.turns.last()
+                val user=turn.user.variants.single()
+                val altered=when(mutation){
+                    "id"->user.copy(id="different-user")
+                    "body"->user.copy(content="different body")
+                    "attachments"->user.copy(attachments=emptyList())
+                    else->user
+                }
+                histories[conversationId]=saved.copy(turns=saved.turns.dropLast(1)+turn.copy(user=turn.user.copy(variants=listOf(altered))))
+                throw CoastApiException(CoastApiErrorKind.Network,"synthetic_lost_receipt","Synthetic lost receipt")
+            }
             histories[conversationId] = saved
+            receiptGate?.await()
             return saved
         }
 

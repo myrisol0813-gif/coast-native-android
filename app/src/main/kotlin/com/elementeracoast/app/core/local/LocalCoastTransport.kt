@@ -43,7 +43,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
         // Never proceed to a real network, even for an unexpected host.
         return try {
             if (request.url.host != HOST) failure(request, 403, "local_boundary", "本机模式禁止连接海岸服务器。")
-            else if(request.url.encodedPath=="/api/chat/native-tool"&&request.method=="POST") executeNativeTool(request)
+            else if(request.url.encodedPath=="/api/chat/native-tool"&&request.method=="POST") executeNativeTool(request){!chain.call().isCanceled()}
             else if(request.url.encodedPath=="/api/voice/clips"&&request.method=="POST") {
                 val provider=voice?:throw VoiceFailure("voice_not_configured","请在模型箱配置本机语音。",503)
                 val clip=generateLocalManualVoice(store,provider,body(request))
@@ -70,14 +70,14 @@ class LocalCoastTransport(private val store: LocalPersistence,
         }
     }
 
-    private fun executeNativeTool(r:Request):Response {
+    private fun executeNativeTool(r:Request,active:()->Boolean):Response {
             val b=body(r)
             val request=json.decodeFromJsonElement(RemoteChatRequest.serializer(),b)
             val session=synchronized(this){toolSessions[request.conversationId+":"+request.messageId]}
                 ?:return failure(r,403,"local_tool_session_missing","本轮没有已授权的本机工具会话。")
             val call=b.getValue("tool_call").jsonObject
             val fn=call.getValue("function").jsonObject
-            val result=session.execute(call.str("id").orEmpty(),fn.str("name").orEmpty(),fn.str("arguments").orEmpty())
+            val result=session.executeWhileActive(call.str("id").orEmpty(),fn.str("name").orEmpty(),fn.str("arguments").orEmpty(),active)
             val privateContinuation=if(fn.str("name")=="image_generate"&&result.ok)session.takePrivateContinuation()else emptyList()
             return response(r,200,element(RemoteNativeToolResult.serializer(),result.copy(privateContinuation=privateContinuation)).jsonObject)
     }
@@ -194,7 +194,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
             return response(r,if(method=="POST"&&path=="/api/chat/partitions")201 else 200,LocalChatPartitions(store).execute(method,path.removePrefix("/api/chat/partitions"),payload))
         }
         if (path == "/api/chat/conversations") {
-            if (method == "GET") return ok(r, "conversations" to array(RemoteConversation.serializer(), cache.conversations()))
+            if (method == "GET") return ok(r, "conversations" to array(RemoteConversation.serializer(), cache.conversations().filter{it.source!="saved_materials"}))
             if (method == "POST") {
                 val b = body(r)
                 val room = b.str("room_type").orEmpty().takeIf { it in setOf("main", "radio", "lighthouse") } ?: "main"
@@ -214,14 +214,19 @@ class LocalCoastTransport(private val store: LocalPersistence,
                 return ok(r, "conversation" to element(RemoteConversation.serializer(), next))
             }
             if (method == "DELETE") {
+                if(current.source=="saved_materials")return failure(r,409,"saved_materials","独立珍藏请从对应资料入口管理。")
                 if(LocalReplyRunStore(store).active(cid)||LocalDreamLedger(store).active(cid))return failure(r,409,"generation_active","当前窗口正在执行活动。")
-                store.atomic{staged->
-                    require(!LocalDreamLedger(staged).active(cid)){"窗口正在自主唤醒。"}
-                    LocalSideRecords(staged).removeConversation(cid)
+                store.atomicDelete{staged->
+                    require(!LocalReplyRunStore(staged).active(cid)&&!LocalDreamLedger(staged).active(cid)){"窗口正在自主唤醒。"}
+                    retainSavedMaterials(staged,current)
                     LocalDogtalkStore(staged).deleteConversation(cid)
                     LocalDreamArchive(staged).remove(cid)
                     val c=RemoteCacheStore(staged,strictReads=true)
-                    c.putConversations(all.filterNot{it.id==cid});c.removeHistory(cid)
+                    val history=c.history(cid)
+                    LocalReplyRunStore(staged).removeConversation(cid,history)
+                    history?.turns.orEmpty().flatMap{it.user.variants+it.assistant.variantsByUserVariant.values.flatten()}.forEach{staged.remove("local.echo."+cid+"."+it.id)}
+                    staged.remove("remote.cache.memory-pockets."+cid+".v1")
+                    c.putConversations(c.conversations().filterNot{it.id==cid});c.removeHistory(cid)
                     LocalRikkaImport(staged).deletedSource(current)
                     LocalChatProjects(staged).removeConversation(cid)
                     LocalChatPartitions(staged).removeConversation(cid)
@@ -230,6 +235,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
                     s.write(LocalSoilStore.Rows(old.current.filterNot{it["conversation_id"]?.jsonPrimitive?.content==cid},old.history.filterNot{it["conversation_id"]?.jsonPrimitive?.content==cid}))
                     val audit=LocalToolAudit(staged);audit.write(audit.read().filterNot{it["conversation_id"]?.jsonPrimitive?.content==cid})
                 }
+                toolSessions.keys.removeAll{it.startsWith(cid+":")}
                 return ok(r)
             }
         }
@@ -243,6 +249,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
                 return ok(r,"source" to JsonPrimitive("local"),"history" to element(RemoteHistory.serializer(),LocalHistoryRevision.receipt(h)))
             }
             if (method == "PUT") {
+                if(cache.conversations().any{it.id==cid&&it.source=="saved_materials"})return failure(r,409,"saved_materials","独立珍藏不能写入聊天记录。")
                 val input=json.decodeFromJsonElement(RemoteHistory.serializer(),body(r))
                 val h=store.readConsistent{s->
                     val c=RemoteCacheStore(s,strictReads=true)
@@ -250,7 +257,9 @@ class LocalCoastTransport(private val store: LocalPersistence,
                     require(!LocalReplyRunStore(s).active(cid)&&!LocalDreamLedger(s).active(cid)){"当前窗口正在执行活动。"}
                     val base=r.header("X-Coast-Base-Revision")
                     if(base!=null&&base!=LocalHistoryRevision.fingerprint(old))throw HistoryConflict()
-                    val allowWakeDelete=r.header("X-Coast-Delete-Revision")==old.updatedAt
+                    val deletion=r.header("X-Coast-Delete-Revision")
+                    if(deletion!=null&&deletion!=old.updatedAt)throw HistoryConflict()
+                    val allowWakeDelete=deletion!=null
                     for(t in old.turns.filter{it.turnType=="dream_tide"}){
                         val next=input.turns.firstOrNull{it.id==t.id}
                         require(if(next==null)allowWakeDelete else next.turnType=="dream_tide"&&next.wakeActivityId==t.wakeActivityId&&t.assistant.variantsByUserVariant["0"].orEmpty().all{v->next.assistant.variantsByUserVariant["0"].orEmpty().any{it.id==v.id&&it.content==v.content&&it.generationSource==v.generationSource&&it.attachments==v.attachments&&it.voiceIds==v.voiceIds}}){"历史中有新到的自主消息，请刷新。"}
@@ -258,7 +267,12 @@ class LocalCoastTransport(private val store: LocalPersistence,
                     LocalReplyRunStore.protect(old,input,r.header("X-Coast-Delete-Revision"))
                     val next=LocalImageRecovery.protect(old,input,r.header("X-Coast-Delete-Revision")).copy(conversationId=cid,updatedAt=now(),historyRevision=null)
                     val originals=LocalAttachmentStore(s)
-                    if(originals.needsHistoryLink(cid,next))s.atomic{staged->LocalAttachmentStore(staged).linkHistory(cid,next);RemoteCacheStore(staged).putHistory(cid,next)}
+                    if(deletion!=null)s.atomicDelete{staged->
+                        LocalAttachmentStore(staged).linkHistory(cid,next)
+                        removeMessageRecords(staged,cid,old,next)
+                        RemoteCacheStore(staged,strictReads=true).putHistory(cid,next)
+                    }
+                    else if(originals.needsHistoryLink(cid,next))s.atomic{staged->LocalAttachmentStore(staged).linkHistory(cid,next);RemoteCacheStore(staged).putHistory(cid,next)}
                     else{originals.linkHistory(cid,next);c.putHistory(cid,next)}
                     requireNotNull(c.history(cid)).also{saved->runCatching{LocalRestJournal(s).observe(cid,saved)}}
                 }
@@ -273,7 +287,10 @@ class LocalCoastTransport(private val store: LocalPersistence,
             if(method=="DELETE"){
                 val used=cache.history(cid)?.turns.orEmpty().any{t->(t.user.variants+t.assistant.variantsByUserVariant.values.flatten()).any{v->v.attachments.any{it.id==id}}}
                 require(!used){"原件仍被历史消息引用，不能删除。"}
-                store.atomic{LocalAttachmentStore(it).remove(cid,id)}
+                store.atomicDelete{
+                    require(original.metadata["turn_id"]==JsonNull&&!id.startsWith("att_dream_")&&id !in retainedFiles(it,cid)){"原件仍有归属。"}
+                    LocalAttachmentStore(it).remove(cid,id)
+                }
                 return ok(r)
             }
             if(method!="GET")return unsupported(r)
@@ -358,9 +375,9 @@ class LocalCoastTransport(private val store: LocalPersistence,
             val source=h?.turns?.firstOrNull{it.id==request.sourceTurnId}
             val uid=source?.user?.variants?.getOrNull(source.user.active)?.id
             val target=source?.assistant?.variantsByUserVariant?.get(source.user.active.toString())?.singleOrNull{it.id==request.messageId}
-            val image=if(request.imageToolEnabled&&request.imageModelId==selected&&selected.isNotBlank()&&uid!=null&&target?.finishReason=="image_tool_ready"&&h?.contextSettings?.localModelWriteEnabled==true&&room in setOf("main","radio")&&imageConfig(selected)!=null)
-                LocalImageTool(store,imageConfig,request.conversationId,request.sourceTurnId,uid,request.messageId,selected,true)else null
-            val session=knowledge.toolSession(request.conversationId,request.sourceTurnId,request.crossWindow,prepared.receipt,request.model.let{if(it.startsWith("chatgpt-plan:"))it else "chatgpt-plan:"+it},image=image)
+            val image=if(request.imageToolEnabled&&request.imageModelId==selected&&selected.isNotBlank()&&uid!=null&&(target==null||target.finishReason=="image_tool_ready")&&h?.contextSettings?.localModelWriteEnabled==true&&room in setOf("main","radio")&&imageConfig(selected)!=null)
+                LocalImageTool(store,imageConfig,request.conversationId,request.sourceTurnId,uid,request.messageId,selected,true,lazySource=source,replyModel="chatgpt-plan:"+request.model.removePrefix("chatgpt-plan:"))else null
+            val session=knowledge.toolSession(request.conversationId,request.sourceTurnId,request.crossWindow,prepared.receipt,request.model.let{if(it.startsWith("chatgpt-plan:"))it else "chatgpt-plan:"+it},image=image,messageId=request.messageId)
             val key=request.conversationId+":"+request.messageId
             toolSessions.remove(key)
             if(session!=null){require(request.messageId.isNotBlank());while(toolSessions.size>=8)toolSessions.remove(toolSessions.keys.first());toolSessions[key]=session}
@@ -416,7 +433,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
         if(path.startsWith("/api/memory/entries/")&&r.url.pathSegments.size==4){
             val id=r.url.pathSegments.last()
             if(method=="PATCH")return ok(r,"entry" to element(RemoteMemoryEntry.serializer(),memory.save(id,json.decodeFromJsonElement(RemoteMemoryEntryWriteRequest.serializer(),body(r)))))
-            if(method=="DELETE"){memory.delete(id);return ok(r)}
+            if(method=="DELETE"){store.atomicDelete{LocalMemoryStore(it).delete(id)};return ok(r)}
         }
         if(path=="/api/memory/pockets"&&method=="GET"){
             val cid=r.url.queryParameter("conversation_id").orEmpty()

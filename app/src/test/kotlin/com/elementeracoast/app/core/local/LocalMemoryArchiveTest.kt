@@ -23,7 +23,11 @@ class LocalMemoryArchiveTest {
             val local=LocalMemoryStore(target)
             val selected=setOf("memory_entries")
             ArchiveV2Local.restore(manifest,stage,selected,app,target,true)
-            ids.take(12).forEach(local::delete)
+            // Historical archives still contain marked rows. Future explicit deletion removes them physically.
+            val snapshot=local.snapshot()
+            local.write(snapshot.copy(entries=snapshot.entries.map{row->
+                if(row.getValue("id").jsonPrimitive.content in ids.take(12))JsonObject(row+("deleted_at" to JsonPrimitive(System.currentTimeMillis())))else row
+            }))
             val before=local.snapshot()
             val preview=ArchiveV2Local.restore(manifest,stage,selected,app,target,false).counts.getValue("memory_entries")
             assertEquals(0,preview.ready)
@@ -81,6 +85,7 @@ class LocalMemoryArchiveTest {
             assertEquals(1,ArchiveV2Local.restore(manifest,stage,selected,app,target,true).counts.getValue("memory_pockets").conflicts)
             assertEquals("confirmed",restored.snapshot().pockets.single()["status"]!!.jsonPrimitive.content)
             restored.delete(seed.id)
+            assertFalse(restored.snapshot().entries.any{it.getValue("id").jsonPrimitive.content==seed.id})
             assertTrue(restored.entries("seed").isEmpty())
         }finally{root.deleteRecursively()}
     }

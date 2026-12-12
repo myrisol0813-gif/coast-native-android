@@ -14,6 +14,25 @@ import org.junit.Test
 
 class ChatSyncMapperTest {
     @Test
+    fun ordinaryMediaCapableReplyDoesNotRequireAReservedVariant() {
+        val appended=ChatSyncMapper.appendUser(RemoteHistory(),"ordinary fixture")
+        val base=appended.history
+        val tid=appended.turnId
+        val uid=base.turns.single().user.variants.single().id
+        val mid=ChatSyncMapper.nextAssistantVariantId(base,tid)
+        assertTrue(base.turns.single().assistant.variantsByUserVariant["0"].orEmpty().isEmpty())
+        val text=ChatSyncMapper.finishMediaCapableReply(base,base.copy(historyRevision="a".repeat(64)),tid,uid,mid,"reply","model","stop")
+        assertEquals(mid,text.turns.single().assistant.variantsByUserVariant["0"]!!.single().id)
+        assertEquals("reply",text.turns.single().assistant.variantsByUserVariant["0"]!!.single().content)
+        val reserved=ChatSyncMapper.appendAssistant(base,tid,"","model","image_failed",assistantVariantId=mid)
+        val after=ChatSyncMapper.finishMediaCapableReply(base,reserved,tid,uid,mid,"after failed tool","model","stop")
+        assertEquals("after failed tool",after.turns.single().assistant.variantsByUserVariant["0"]!!.single().content)
+        val changed=ChatSyncMapper.appendUser(reserved,"unrelated turn").history
+        val failure=runCatching{ChatSyncMapper.finishMediaCapableReply(base,changed,tid,uid,mid,"late","model","stop")}.exceptionOrNull()
+        assertTrue(failure is com.elementeracoast.app.core.network.CoastApiException)
+    }
+
+    @Test
     fun mapperPreservesRemoteBranchCountsAndTurnIdentity() {
         val history = RemoteHistory(
             turns = listOf(

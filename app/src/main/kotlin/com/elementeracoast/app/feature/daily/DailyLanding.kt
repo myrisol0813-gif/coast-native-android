@@ -83,11 +83,17 @@ fun DailyLanding(
     restSourceId:String="",restSourceTitle:String="",onRestHomeSend:(String,String,String,String,(String)->Unit)->Unit={_,_,_,_,_->},restBusy:Boolean=false,
     onActionLogged: (String, String, String) -> Unit,
     onSnackbar: (String) -> Unit,
+    openRecords:Boolean=false,
+    onRecordsOpened:()->Unit={},
+    onOpenDeck:()->Unit={},
     openRestHome:Boolean=false,
     onRestHomeOpened:()->Unit={},
     onRestHomeVisible:(Boolean)->Unit={},memoryRepository:MemoryRepository?=null
 ) {
     var page by remember { mutableStateOf(DailyPage.Home) }
+    var recordsOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(openRecords){if(openRecords){page=DailyPage.Home;recordsOpen=true;onRecordsOpened()}}
+    if(recordsOpen)com.elementeracoast.app.feature.records.RecordsSheet(onOpenDeck={recordsOpen=false;onOpenDeck()}){recordsOpen=false}
     var furnitureSource by remember{mutableStateOf<FurnitureSourceRoute?>(null)};var petRoom by remember{mutableStateOf("living")}
     val furnitureTarget=furnitureSource?.targetId
     fun backFromSource(){val back=furnitureSource?.back();page=back?.first?:DailyPage.Home;if(back!=null)petRoom=back.second;furnitureSource=null}
@@ -183,7 +189,7 @@ fun DailyLanding(
 
         Box(Modifier.weight(1f)) {
             when (page) {
-                DailyPage.Home -> DailyHome(scroll = homeScroll, onOpen = {
+                DailyPage.Home -> DailyHome(scroll = homeScroll, onRecords={recordsOpen=true}, onOpen = {
                     if(it==DailyPage.Pet)RestHomeObservation.record(0,"none","ENTRY_CLICK")
                     page = it
                 }, onFutureWidgets = {
@@ -231,7 +237,8 @@ fun DailyLanding(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun DailyHome(scroll: LazyListState, onOpen: (DailyPage) -> Unit, onFutureWidgets: () -> Unit) {
+private fun DailyHome(scroll: LazyListState, onRecords:()->Unit, onOpen: (DailyPage) -> Unit, onFutureWidgets: () -> Unit) {
+
     val mapping = listOf(
         Triple(DailyPage.Moments, DailyLandingItem("碳硅圈", "海岸内部朋友圈"), Icons.Default.FavoriteBorder),
         Triple(DailyPage.Diary, DailyLandingItem("日记", "留下今天的纸页"), Icons.Default.Edit),
@@ -256,6 +263,7 @@ private fun DailyHome(scroll: LazyListState, onOpen: (DailyPage) -> Unit, onFutu
         items(mapping, key = { it.first.name }) { (destination, item, icon) ->
             DailyHomeCard(item, icon, entryTag = if(destination==DailyPage.Pet)"daily_rest_home_entry" else null) { onOpen(destination) }
         }
+        item { DailyHomeCard(DailyLandingItem("唱片机", "音乐与侧栏入口"), Icons.Default.AutoStories) { onRecords() } }
         item { DailyHomeCard(DailyLandingItem("未来小组件", "以后再慢慢长出来"), Icons.Default.Add, onClick = onFutureWidgets) }
     }
 }
