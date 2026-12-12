@@ -72,12 +72,13 @@ class RecordsService : MediaSessionService() {
         LivePlayback.reload={
             if(!player.playWhenReady){
                 val rows=store.restoredQueue()
-                val index=rows.indexOfFirst{it.id==store.lastId()}.coerceAtLeast(0)
+                val index=rows.indexOfFirst{it.id==store.lastId()}
                 val p=store.preferences()
                 val shuffle=p.getBoolean("shuffle",false)
                 val repeat=p.getInt("repeat",Player.REPEAT_MODE_OFF)
                 val volume=p.getFloat("volume",1f)
-                player.setMediaItems(rows.map(::recordItem),index,store.lastPosition())
+                if(rows.isEmpty())player.clearMediaItems()
+                else player.setMediaItems(rows.map(::recordItem),index.coerceAtLeast(0),if(index>=0)store.lastPosition() else 0L)
                 player.shuffleModeEnabled=shuffle;player.repeatMode=repeat;player.volume=volume
                 player.prepare()
             }

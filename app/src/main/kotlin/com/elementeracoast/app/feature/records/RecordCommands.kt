@@ -79,9 +79,10 @@ internal class RecordCommands(private val app:Context) {
                 when(action){
                     "play"->{
                         require((track==null)!=(playlist==null))
-                        val queue=playlist?.track_ids?.map{id->rows.single{it.id==id}}?:rows.filter{it.uri.isNotBlank()}
-                        val index=track?.let{queue.indexOf(it)}?:0
-                        require(index in queue.indices&&queue[index].uri.isNotBlank())
+                        val requested=track?.id?:playlist?.track_ids?.firstOrNull()
+                        val queue=(playlist?.track_ids?.map{id->rows.single{it.id==id}}?:rows).filter{it.uri.isNotBlank()}
+                        val index=queue.indexOfFirst{it.id==requested}
+                        require(index in queue.indices){"音频原件缺失或歌单为空，请重新定位"}
                         p.setMediaItems(queue.map(::recordItem),index,0);p.prepare();p.play()
                         queue[index].id
                     }

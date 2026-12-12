@@ -128,8 +128,9 @@ internal class RecordArchive(private val context:Context){
                 }
                 ArchiveTrack(t.id,t.title,t.artist,t.version,t.lyrics_kind,t.lyrics,t.lyrics_text,t.reviews,builtin,t.duration_ms,cover,audio)
             }
-            val q=store.restoredQueue().map{it.id}
-            val settings=RecordSettings(q,store.lastId()?.takeIf{it in q}?:q.firstOrNull(),store.lastPosition(),prefs.getFloat("volume",1f),
+            val q=store.savedQueue()
+            val last=store.lastId()?.takeIf{it in q}
+            val settings=RecordSettings(q,last?:q.firstOrNull(),if(last!=null)store.lastPosition() else 0L,prefs.getFloat("volume",1f),
                 modes[prefs.getInt("repeat",0)],prefs.getBoolean("shuffle",false),store.sidebarVisible(),prefs.getBoolean("seen",false))
             val library=ArchiveLibrary(1,tracks,store.playlists(),settings)
             validate(library)
@@ -188,7 +189,9 @@ internal class RecordArchive(private val context:Context){
         require(context.filesDir.usableSpace>copies.values.sumOf{it.length()}){"空间不足"}
         if(commit){
             val main=android.os.Handler(android.os.Looper.getMainLooper())
-            val ready=java.util.concurrent.FutureTask<Boolean>{LivePlayback.read?.invoke()?.state !in setOf("playing","buffering")}
+            val ready=java.util.concurrent.FutureTask<Boolean>{
+                LivePlayback.player?.let{!it.playWhenReady&&!it.isPlaying}?:true
+            }
             main.post(ready)
             require(ready.get(4,java.util.concurrent.TimeUnit.SECONDS)){"请先暂停播放，再恢复曲库"}
             require(root.isDirectory||root.mkdirs())

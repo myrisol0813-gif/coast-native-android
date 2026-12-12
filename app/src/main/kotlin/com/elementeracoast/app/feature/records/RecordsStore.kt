@@ -66,10 +66,16 @@ internal class RecordsStore(context: Context) {
         return next
     }
     fun deletePlaylist(id:String) { check(prefs.edit().putString("playlists",json.encodeToString(playlists().filterNot{it.id==id})).commit()) }
+    // The portable queue retains metadata-only tracks. Only the actual
+    // Media3 queue excludes entries which have no located audio.
+    fun savedQueue():List<String> {
+        val all=tracks().map{it.id}
+        val ids=prefs.getString("queue",null)?.let{json.decodeFromString<List<String>>(it)}
+        return ids?.filter{it in all}?.distinct()?:all
+    }
     fun restoredQueue():List<RecordTrack> {
-        val all=tracks();val ids=prefs.getString("queue",null)?.let{json.decodeFromString<List<String>>(it)}.orEmpty()
-        val playable=all.filter{it.uri.isNotBlank()}
-        return ids.mapNotNull{id->playable.find{it.id==id}}.ifEmpty{playable}
+        val playable=tracks().filter{it.uri.isNotBlank()}
+        return savedQueue().mapNotNull{id->playable.find{it.id==id}}.ifEmpty{playable}
     }
     fun savePlayback(id:String,position:Long,queue:List<String>) {
         val keys=tracks().map{it.id}.toSet();if(id !in keys)return

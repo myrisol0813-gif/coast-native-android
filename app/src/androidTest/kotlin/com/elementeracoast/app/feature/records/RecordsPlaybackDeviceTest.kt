@@ -39,7 +39,7 @@ class RecordsPlaybackDeviceTest {
    override fun getSharedPreferences(name:String,mode:Int)=app.getSharedPreferences(dir.name+label,mode)
   }
   try{
-   val src=workspace("input");val dest=workspace("output")
+   val src=workspace("input");val dest=workspace("output");val metadata=workspace("metadata")
    val library=RecordsStore(src)
    val first=library.tracks().first()
    val tone=File(src.filesDir,"test.wav")
@@ -52,9 +52,32 @@ class RecordsPlaybackDeviceTest {
    val m=ArchiveV2Manifest("elementera-coast-archive",2,"local",app.packageName,java.time.Instant.now().toString(),
     ArchiveV2Manifests.modules.map{ArchiveV2Coverage(it,"unavailable",0)},emptyList(),emptyList())
    val base=File(dir,"base.zip");ArchiveV2ZipWriter(base.outputStream()).use{it.finish(m)}
+   library.savePlayback(custom.id,123L,listOf(custom.id,first.id))
+   val metadataZip=File(dir,"metadata.zip")
+   val metadataManifest=RecordArchive(src).append(base,m,metadataZip,false)
+   val metadataStage=ArchiveV2Stage(dir,"metadata-verified")
+   assertEquals(metadataManifest,ArchiveV2ZipReader.stage(metadataZip,metadataStage))
+   RecordArchive(metadata).restore(metadataManifest,metadataStage,true)
+   val metadataStore=RecordsStore(metadata)
+   assertTrue(metadataStore.tracks().single{it.id==custom.id}.uri.isBlank())
+   assertEquals(listOf(custom.id,first.id),metadataStore.savedQueue())
+   assertEquals(listOf(first.id),metadataStore.restoredQueue().map{it.id})
+   assertEquals(custom.id,metadataStore.lastId());assertEquals(123L,metadataStore.lastPosition())
+   val exportedAgain=File(dir,"metadata-again.zip")
+   val again=RecordArchive(metadata).append(base,m,exportedAgain,false)
+   val againStage=ArchiveV2Stage(dir,"metadata-again-verified")
+   assertEquals(again,ArchiveV2ZipReader.stage(exportedAgain,againStage))
+   val row=again.records.single{it.id==RecordArchive.ID}
+   val objectFile=againStage.verify(again.objects.single{it.objectSha256==row.recordObject},16001000)
+   val envelope=Json.decodeFromString(RecordEnvelope.serializer(),objectFile.readText())
+   assertEquals(listOf(custom.id,first.id),envelope.data.settings.queue)
+   assertEquals(custom.id,envelope.data.settings.current);assertEquals(123L,envelope.data.settings.position_ms)
    val zip=File(dir,"full.zip")
    val source=RecordArchive(src).append(base,m,zip,true)
    val stage=ArchiveV2Stage(dir,"verified");assertEquals(source,ArchiveV2ZipReader.stage(zip,stage))
+   RecordArchive(metadata).restore(source,stage,true)
+   assertEquals(listOf(custom.id,first.id),metadataStore.restoredQueue().map{it.id})
+   assertEquals(custom.id,metadataStore.lastId())
    val restore=RecordArchive(dest)
    restore.restore(source,stage,false);assertEquals(2,RecordsStore(dest).tracks().size)
    restore.restore(source,stage,true);restore.restore(source,stage,true)
@@ -104,7 +127,7 @@ class RecordsPlaybackDeviceTest {
    assertArrayEquals(tone.readBytes(),repairedFile.readBytes())
    assertTrue(sourceFiles.deleteTrack(repaired.id));assertFalse(repairedFile.exists());assertTrue(tone.exists())
    assertEquals(listOf(first.id),library.playlists().single{it.id==retainedList.id}.track_ids)
-  }finally{app.deleteSharedPreferences(dir.name+"input");app.deleteSharedPreferences(dir.name+"output");dir.deleteRecursively()}
+  }finally{app.deleteSharedPreferences(dir.name+"input");app.deleteSharedPreferences(dir.name+"output");app.deleteSharedPreferences(dir.name+"metadata");dir.deleteRecursively()}
  }
  @Test fun actualAudioContinuesAfterControllerRelease(){
   val ins=InstrumentationRegistry.getInstrumentation();val ctx=ins.targetContext
