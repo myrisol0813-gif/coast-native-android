@@ -41,6 +41,7 @@ import kotlinx.coroutines.Dispatchers
     val files=remember{RecordFiles(context.applicationContext,store)}
     val scope=rememberCoroutineScope()
     var reference by remember{mutableStateOf(false)}
+    var locateReference by remember{mutableStateOf(false)}
     var busy by remember{mutableStateOf(false)}
     var queue by remember{mutableStateOf(emptyList<String>())}
     var shuffle by remember{mutableStateOf(false)}
@@ -84,13 +85,15 @@ import kotlinx.coroutines.Dispatchers
             busy=true
             scope.launch{
                 try{
-                    val next=withContext(Dispatchers.IO){files.importAudio(uri,old.uri.startsWith("content:"),old.id)}
+                    val next=withContext(Dispatchers.IO){files.importAudio(uri,locateReference,old.id)}
                     controller?.let{c->
                         val index=(0 until c.mediaItemCount).firstOrNull{c.getMediaItemAt(it).mediaId==next.id}
                         if(index!=null){
-                            if(c.currentMediaItemIndex==index)c.pause()
+                            val selected=c.currentMediaItemIndex==index
+                            val position=if(selected)c.currentPosition.coerceIn(0L,next.duration_ms?:Long.MAX_VALUE) else 0L
+                            if(selected)c.pause()
                             c.replaceMediaItem(index,recordItem(next))
-                            if(c.currentMediaItemIndex==index)c.prepare()
+                            if(selected){c.seekTo(index,position);c.prepare()}
                         }
                     }
                     error=""
@@ -189,7 +192,8 @@ import kotlinx.coroutines.Dispatchers
                     TextButton(enabled=!busy,onClick={cover.launch(arrayOf("image/jpeg","image/png","image/webp"))}){Text(if(t.cover==null)"导入封面" else "更换封面")}
                     if(!t.uri.startsWith("asset:")){
                         Text(if(t.uri.isBlank())"原件缺失，请重新定位" else if(t.uri.startsWith("content:"))"引用原件" else "本机副本")
-                        TextButton(enabled=!busy,onClick={locate.launch(arrayOf("audio/*"))}){Text("重新定位音频")}
+                        TextButton(enabled=!busy,onClick={locateReference=false;locate.launch(arrayOf("audio/*"))}){Text("重新定位 · 保存副本")}
+                        TextButton(enabled=!busy,onClick={locateReference=true;locate.launch(arrayOf("audio/*"))}){Text("重新定位 · 引用原件")}
                         TextButton(enabled=!busy,onClick={deleteTrackId=t.id}){Text("删除曲目")}
                     }
                 }

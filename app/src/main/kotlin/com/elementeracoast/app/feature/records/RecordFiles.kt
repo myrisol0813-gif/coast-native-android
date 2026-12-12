@@ -123,7 +123,8 @@ internal class RecordFiles(private val app:Context,private val store:RecordsStor
             throw e
         }
         if(existing!=null)discard(existing)
-        return track
+        // Return the committed row rather than an earlier read of metadata.
+        return store.tracks().single{it.id==track.id}
     }
 }
 

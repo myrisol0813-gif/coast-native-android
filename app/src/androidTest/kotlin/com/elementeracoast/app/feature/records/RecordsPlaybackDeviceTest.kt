@@ -85,6 +85,25 @@ class RecordsPlaybackDeviceTest {
    assertFalse(original.exists())
    assertTrue(RecordFiles(src,library).deleteTrack(custom.id))
    assertTrue(tone.exists())
+   // Use the actual import and replacement pipeline on ordinary fixture audio.
+   val sourceFiles=RecordFiles(src,library)
+   val imported=sourceFiles.importAudio(Uri.fromFile(tone),false)
+   val owned=File(requireNotNull(Uri.parse(imported.uri).path))
+   assertTrue(owned.isFile);assertArrayEquals(tone.readBytes(),owned.readBytes())
+   library.update(imported.id){it.copy(title="repaired fixture",artist="fixture artist")}
+   library.saveLyrics(imported.id,"[00:00.123]repaired line")
+   val retainedReview=library.addReview(imported.id,"retained after repair")
+   val retainedList=library.savePlaylist(null,"repair queue",listOf(imported.id,first.id))
+   assertTrue(owned.delete())
+   val repaired=sourceFiles.importAudio(Uri.fromFile(tone),false,imported.id)
+   assertEquals(imported.id,repaired.id);assertNotEquals(imported.uri,repaired.uri)
+   assertEquals("repaired fixture",repaired.title);assertEquals("fixture artist",repaired.artist)
+   assertEquals(123L,repaired.lyrics.single().at_ms);assertEquals(retainedReview,repaired.reviews.single())
+   assertEquals(retainedList,library.playlists().single{it.id==retainedList.id})
+   val repairedFile=File(requireNotNull(Uri.parse(repaired.uri).path))
+   assertArrayEquals(tone.readBytes(),repairedFile.readBytes())
+   assertTrue(sourceFiles.deleteTrack(repaired.id));assertFalse(repairedFile.exists());assertTrue(tone.exists())
+   assertEquals(listOf(first.id),library.playlists().single{it.id==retainedList.id}.track_ids)
   }finally{app.deleteSharedPreferences(dir.name+"input");app.deleteSharedPreferences(dir.name+"output");dir.deleteRecursively()}
  }
  @Test fun actualAudioContinuesAfterControllerRelease(){
