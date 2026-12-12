@@ -26,7 +26,7 @@ class RecordsService : MediaSessionService() {
         }
     }
     private fun savePosition() {
-        player.currentMediaItem?.mediaId?.let { store.savePosition(it, player.currentPosition) }
+        player.currentMediaItem?.mediaId?.let { id -> store.savePlayback(id, player.currentPosition, (0 until player.mediaItemCount).map{player.getMediaItemAt(it).mediaId}) }
     }
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -40,6 +40,9 @@ class RecordsService : MediaSessionService() {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             savePosition()
         }
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            if(reason==Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED)savePosition()
+        }
     }
     override fun onCreate() {
         super.onCreate()
@@ -47,7 +50,7 @@ class RecordsService : MediaSessionService() {
         player=ExoPlayer.Builder(this).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true)
             setHandleAudioBecomingNoisy(true)
-            val tracks=store.tracks()
+            val tracks=store.restoredQueue()
             val index=tracks.indexOfFirst{it.id==store.lastId()}
             if(tracks.isNotEmpty()) { setMediaItems(tracks.map(::recordItem),index.coerceAtLeast(0),if(index>=0)store.lastPosition() else 0); prepare() }
         }

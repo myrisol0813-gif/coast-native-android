@@ -45,7 +45,24 @@ internal class RecordsStore(context: Context) {
         val lines=RecordsContract.parseLrc(text)
         saveTracks(tracks().map { if(it.id==id)it.copy(lyrics_kind=if(lines.isNotEmpty())"timed" else if(text.isBlank())"none" else "plain",lyrics=lines,lyrics_text=text) else it })
     }
+    fun playlists(): List<RecordPlaylist> = prefs.getString("playlists",null)?.let{json.decodeFromString<List<RecordPlaylist>>(it)}.orEmpty()
+    fun savePlaylist(id:String?, name:String, ids:List<String>):RecordPlaylist {
+        val title=name.trim();require(title.isNotEmpty()&&title.length<=100){"歌单名称需为1–100字"}
+        val old=playlists();require(id==null||old.any{it.id==id}){"歌单不存在"}
+        val keys=ids.distinct();val known=tracks().map{it.id}.toSet();require(keys.all{it in known}){"歌单含有不存在的曲目"}
+        val next=RecordPlaylist(id?:UUID.randomUUID().toString(),title,keys)
+        check(prefs.edit().putString("playlists",json.encodeToString(old.filterNot{it.id==next.id}+next)).commit())
+        return next
+    }
+    fun deletePlaylist(id:String) { check(prefs.edit().putString("playlists",json.encodeToString(playlists().filterNot{it.id==id})).commit()) }
+    fun restoredQueue():List<RecordTrack> {
+        val all=tracks();val ids=prefs.getString("queue",null)?.let{json.decodeFromString<List<String>>(it)}.orEmpty()
+        return ids.mapNotNull{id->all.find{it.id==id}}.ifEmpty{all}
+    }
+    fun savePlayback(id:String,position:Long,queue:List<String>) {
+        val keys=tracks().map{it.id}.toSet();if(id !in keys)return
+        prefs.edit().putString("lastId",id).putLong("position",position.coerceAtLeast(0)).putString("queue",json.encodeToString(queue.filter{it in keys})).apply()
+    }
     fun lastId() = prefs.getString("lastId",null)
     fun lastPosition() = prefs.getLong("position",0)
-    fun savePosition(id: String?, position: Long) { prefs.edit().putString("lastId",id).putLong("position",position).apply() }
 }

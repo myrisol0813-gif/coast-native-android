@@ -39,12 +39,24 @@ class RecordsPlaybackDeviceTest {
     for(i in 0 until 40){Thread.sleep(150);ins.runOnMainSync{if(c.isPlaying){position=c.currentPosition;duration=c.duration}};if(position>200)break}
     assertTrue("Daisy actual decoded position",position>200)
     assertTrue("Daisy actual duration",kotlin.math.abs(duration-requireNotNull(t.duration_ms))<100)
-    if(t.lyrics_kind=="timed")assertEquals("Daisy, Daisy,",RecordsContract.window(t,position)?.current?.text)else assertNull(RecordsContract.window(t,position))
+    if(t.lyrics_kind=="timed"){
+     assertEquals("Daisy, Daisy,",RecordsContract.window(t,position)?.current?.text)
+     for((at,before,after) in listOf(Triple(5760L,"Daisy, Daisy,","Give me your answer, do!"),Triple(39840L,"But you'll look sweet on the seat","Of a bicycle built for two!"))){
+      ins.runOnMainSync{c.seekTo(at-600)};var seenBefore=false;var seenAfter=false
+      for(i in 0 until 100){Thread.sleep(20);ins.runOnMainSync{val point=c.currentPosition;val text=RecordsContract.window(t,point)?.current?.text;if(point in (at-600) until at&&text==before)seenBefore=true;if(point>=at&&text==after)seenAfter=true};if(seenAfter)break}
+      assertTrue("Daisy actual lyric crossing $at",seenBefore&&seenAfter)
+     }
+    }else assertNull(RecordsContract.window(t,position))
     ins.runOnMainSync{c.pause()}
    }
    val review=store.addReview(built.first().id,"fixture review")
    assertTrue(RecordsStore(ctx).tracks().first{it.id==review.track_id}.reviews.any{it.id==review.id&&it.author=="owner"})
-   println("RECORDS_NATIVE_DAISY_BOTH_DECODED REVIEW_SAVED")
+   val list=store.savePlaylist(null,"fixture list",built.reversed().map{it.id});val ordered=store.savePlaylist(list.id,"renamed fixture",built.map{it.id});assertEquals(ordered,RecordsStore(ctx).playlists().single{it.id==list.id})
+   ins.runOnMainSync{c.setMediaItems(built.map(::recordItem),0,0);c.prepare();c.play()}
+   Thread.sleep(300);ins.runOnMainSync{c.seekToNextMediaItem();c.pause()};Thread.sleep(150)
+   assertEquals(built.map{it.id},RecordsStore(ctx).restoredQueue().map{it.id});assertEquals(built.last().id,RecordsStore(ctx).lastId())
+   store.deletePlaylist(list.id);assertTrue(store.tracks().containsAll(built.map{t->store.tracks().first{it.id==t.id}}));assertFalse(store.playlists().any{it.id==list.id})
+   println("RECORDS_NATIVE_DAISY_BOTH_DECODED REVIEW_SAVED DAISY_LYRIC_CROSSINGS PLAYLIST_ROUNDTRIP")
    ins.runOnMainSync{c.setMediaItem(MediaItem.Builder().setMediaId("test-tone").setUri(Uri.fromFile(file)).build());c.prepare();c.play()}
    var pos=0L
    for(i in 0 until 30){Thread.sleep(200);ins.runOnMainSync{if(c.isPlaying)pos=c.currentPosition};if(pos>300)break}

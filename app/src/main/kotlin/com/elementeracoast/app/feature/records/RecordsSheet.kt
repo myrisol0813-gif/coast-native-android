@@ -4,6 +4,8 @@ import android.content.ComponentName
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -28,6 +30,11 @@ import kotlinx.coroutines.delay
     var lyricId by remember{mutableStateOf<String?>(null)}
     var reviewText by remember{mutableStateOf("")}
     var query by remember{mutableStateOf("")}
+    var playlists by remember{mutableStateOf(store.playlists())}
+    var playlistId by remember{mutableStateOf<String?>(null)}
+    var playlistName by remember{mutableStateOf("")}
+    var confirmDelete by remember{mutableStateOf(false)}
+    fun editPlaylist(block:()->Unit){try{block();playlists=store.playlists();error=""}catch(e:Exception){error=e.message?:"歌单保存失败"}}
     val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         try { uris.forEach{store.importReference(it)};tracks=store.tracks() } catch(e:Exception){error=e.message?:"导入失败"}
     }
@@ -46,13 +53,13 @@ import kotlinx.coroutines.delay
             delay(250)
         }
     }
-    fun play(id:String){
-        val c=controller?:return
-        val i=tracks.indexOfFirst{it.id==id};if(i<0)return
-        c.setMediaItems(tracks.map(::recordItem),i,0);c.prepare();c.play()
+    fun play(id:String,queue:List<RecordTrack> = tracks){
+        val c=controller?:run{error="播放器未连接";return}
+        val i=queue.indexOfFirst{it.id==id};if(i<0)return
+        c.setMediaItems(queue.map(::recordItem),i,0);c.prepare();c.play()
     }
     AlertDialog(onDismissRequest=onClose,title={Text("唱片机")},text={
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(snapshot.title?:"尚未选曲")
             Text(snapshot.lyrics?.previous?.text.orEmpty())
             Text(snapshot.lyrics?.current?.text.orEmpty(),style=MaterialTheme.typography.titleMedium)
@@ -70,6 +77,24 @@ import kotlinx.coroutines.delay
             LazyColumn(Modifier.heightIn(max=160.dp)){
                 items(tracks.filter{it.title.contains(query,true)},key={it.id}){t->TextButton(onClick={lyricId=t.id;lyricText=t.lyrics_text;reviewText=""}){Text(t.title)}}
             }
+            Text("私人歌单",style=MaterialTheme.typography.titleMedium)
+            Text("播放歌单会替换队列；编辑不会中断当前播放。")
+            TextButton(onClick={editPlaylist{val p=store.savePlaylist(null,"新歌单",emptyList());playlistId=p.id;playlistName=p.name}}){Text("新建歌单")}
+            LazyColumn(Modifier.heightIn(max=120.dp)){items(playlists,key={it.id}){p->TextButton(onClick={playlistId=p.id;playlistName=p.name}){Text(p.name+" · "+p.track_ids.size+" 首")}}}
+            playlists.find{it.id==playlistId}?.let{p->
+                OutlinedTextField(value=playlistName,onValueChange={playlistName=it},label={Text("歌单名称")})
+                Row{TextButton(onClick={editPlaylist{store.savePlaylist(p.id,playlistName,p.track_ids)}}){Text("保存名称")};TextButton(onClick={val q=p.track_ids.mapNotNull{id->tracks.find{it.id==id}};if(q.isEmpty())error="歌单没有可播放曲目" else play(q.first().id,q)}){Text("播放歌单")}}
+                TextButton(onClick={editPlaylist{val id=requireNotNull(lyricId){"请先选择曲目"};store.savePlaylist(p.id,p.name,p.track_ids+id)}}){Text("加入当前选中曲目")}
+                TextButton(onClick={confirmDelete=true}){Text("删除歌单")}
+                p.track_ids.forEachIndexed{i,id->
+                    Text(tracks.find{it.id==id}?.title?:"曲目缺失")
+                    Row{
+                        TextButton(enabled=i>0,onClick={editPlaylist{val q=p.track_ids.toMutableList();java.util.Collections.swap(q,i,i-1);store.savePlaylist(p.id,p.name,q)}}){Text("上移")}
+                        TextButton(enabled=i<p.track_ids.lastIndex,onClick={editPlaylist{val q=p.track_ids.toMutableList();java.util.Collections.swap(q,i,i+1);store.savePlaylist(p.id,p.name,q)}}){Text("下移")}
+                        TextButton(onClick={editPlaylist{store.savePlaylist(p.id,p.name,p.track_ids.filterNot{it==id})}}){Text("移除")}
+                    }
+                }
+            }
             if(lyricId!=null){
                 TextButton(onClick={lyricId?.let(::play)}){Text("播放选中")}
                 OutlinedTextField(value=lyricText,onValueChange={lyricText=it},label={Text("LRC 或普通歌词")})
@@ -82,4 +107,5 @@ import kotlinx.coroutines.delay
             if(snapshot.state=="error")Text(controller?.playerError?.message?:"音频不可播放")
         }
     },confirmButton={TextButton(onClick=onClose){Text("关闭")}})
+    if(confirmDelete)AlertDialog(onDismissRequest={confirmDelete=false},title={Text("删除歌单？")},text={Text("曲目和曲评将保留。")},confirmButton={TextButton(onClick={editPlaylist{store.deletePlaylist(requireNotNull(playlistId));playlistId=null};confirmDelete=false}){Text("删除")}},dismissButton={TextButton(onClick={confirmDelete=false}){Text("取消")}})
 }
