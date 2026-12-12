@@ -150,6 +150,8 @@ jobs:
           echo RELEASE_V1_V2_V3_OK
           bash scripts/ci/verify-release-signer.sh "$apk"
           python3 scripts/ci/release-runtime-evidence.py apk "$apk"
+          python3 scripts/ci/verify-bundled-notices.py "$apk"
+          python3 validation/formal-android-build/audit.py "$apk"
           echo RELEASE_SIGNED_APK_AUDIT_OK
 
       - name: Stage signed APK receipts
