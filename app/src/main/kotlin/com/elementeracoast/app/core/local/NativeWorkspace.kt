@@ -43,7 +43,11 @@ object NativeWorkspace {
 
     fun localSelected(context:Context):Boolean=context.applicationContext.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(KEY,false)
 
+    @Volatile internal var records:com.elementeracoast.app.feature.records.RecordCommands?=null
+        private set
+    internal fun recordsFor(store:LocalPersistence)=records?.takeIf{localStore===store}
     @Synchronized fun initialize(context: Context) {
+        if(records==null)records=com.elementeracoast.app.feature.records.RecordCommands(context.applicationContext)
         val local = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY, false)
         if (local) {

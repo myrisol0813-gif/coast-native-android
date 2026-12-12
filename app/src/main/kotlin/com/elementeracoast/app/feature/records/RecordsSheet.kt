@@ -187,7 +187,7 @@ import kotlinx.coroutines.Dispatchers
                 TextButton(enabled=!busy,onClick={lyricId?.let{store.saveLyrics(it,lyricText);tracks=store.tracks()}}){Text("保存歌词")}
                 OutlinedTextField(value=reviewText,onValueChange={reviewText=it},label={Text("曲评")})
                 TextButton(onClick={try{store.addReview(requireNotNull(lyricId),reviewText);tracks=store.tracks();reviewText=""}catch(e:Exception){error=e.message?:"保存失败"}}){Text("保存曲评")}
-                LazyColumn(Modifier.heightIn(max=120.dp)){items(tracks.find{it.id==lyricId}?.reviews.orEmpty(),key={it.id}){Text(it.author+" · "+it.created_at+"\n"+it.body)}}
+                LazyColumn(Modifier.heightIn(max=120.dp)){items(tracks.find{it.id==lyricId}?.reviews.orEmpty(),key={it.id}){Text((it.model_version?:it.author)+" · "+it.created_at+"\n"+it.body)}}
             }
             if(error.isNotBlank())Text(error)
             if(snapshot.state=="error")Text(controller?.playerError?.message?:"音频不可播放")

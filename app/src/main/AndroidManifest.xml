@@ -32,7 +32,11 @@
         <service android:name=".feature.shell.GenerationForegroundService"
             android:exported="false" android:stopWithTask="true"
             android:foregroundServiceType="dataSync" />
-        <service android:name=".feature.records.RecordsService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".feature.records.RecordsService" android:exported="false" android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
         <activity
             android:name=".MainActivity"
             android:exported="true"

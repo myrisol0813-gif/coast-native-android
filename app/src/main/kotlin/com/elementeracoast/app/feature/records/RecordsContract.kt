@@ -13,6 +13,7 @@ import com.elementeracoast.app.core.remote.RemotePlayback
 @Serializable data class PlaybackSnapshot(val schema: Int = 1, val track_id: String?, val title: String?, val version: String?, val state: String, val position_ms: Long?, val duration_ms: Long?, val captured_at_ms: Long, val lyrics_kind: String, val lyrics: LyricWindow?)
 internal object LivePlayback {
     // Installed and cleared by the existing session service on the main thread.
+    var player:androidx.media3.common.Player?=null
     var read:(()->RemotePlayback?)?=null
     var reload:(()->Unit)?=null
 }

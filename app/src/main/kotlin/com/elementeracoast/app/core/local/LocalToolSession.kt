@@ -42,7 +42,19 @@ internal class LocalToolSession private constructor(
     private fun string(max:Int=160)=buildJsonObject{put("type","string");put("maxLength",max)}
     private fun integer(min:Int,max:Int)=buildJsonObject{put("type","integer");put("minimum",min);put("maximum",max)}
     private fun array(item:JsonObject,max:Int)=buildJsonObject{put("type","array");put("items",item);put("minItems",1);put("maxItems",max)}
+    private val records=if(autonomousClaim==null&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio"))NativeWorkspace.recordsFor(store) else null
     private val specs=buildList {
+        if(records!=null){
+            val ids=mapOf("track_id" to string(),"playlist_id" to string())
+            if(readAllowed)add(Spec("records_read","records.read","查询唱片机","action 可为 status、search、playlists、reviews。按关键词或曲目、歌单 ID 查询，最多六项。",
+                schema(ids+mapOf("action" to string(12),"query" to string(100)),listOf("action"))))
+            if(writeAllowed){
+                add(Spec("records_control","records.control","控制本机播放","action 可为 play、pause、resume、previous、next、seek。play 需要曲目或歌单 ID，seek 需要 position_ms。以设备回执为准。",
+                    schema(ids+mapOf("action" to string(12),"position_ms" to integer(0,Int.MAX_VALUE)),listOf("action"))))
+                add(Spec("records_review","records.review","追加曲评","为指定曲目追加曲评，记录当前模型和日期。",
+                    schema(mapOf("track_id" to string(),"body" to string(4000)),listOf("track_id","body"))))
+            }
+        }
         if(journalSource?.let{it.rest||it.ordinary}==true)add(Spec("rest_home_write_note","rest_home.write_note","写休憩札记",
             "普通摘录 ordinary；enter/leave 原子写必需札记并改变唯一周期，需 reason、emotion、energy；extra 箱内额外札记。ordinary=true 可双结算一份正文。正文最多8000 UTF-8字节。最短间隔未到可仅迁移，不虚构经历。",
             schema(mapOf("kind" to string(8),"body" to string(8000),"ordinary" to buildJsonObject{put("type","boolean")},"reason" to string(2000),"emotion" to string(400),"energy" to string(400)),listOf("kind","body"))))
@@ -195,13 +207,20 @@ internal class LocalToolSession private constructor(
         if(name.startsWith("sticker_"))return executeSticker(spec,arguments,start)
         if(name=="image_generate")return executeImage(spec,arguments,start)
         if(name=="voice_create")return executeVoice(spec,arguments,start,callId)
-        if(name in WRITE_NAMES)return executeWrite(spec,arguments,start,callId)
+        if(name in WRITE_NAMES&&!spec.key.startsWith("records."))return executeWrite(spec,arguments,start,callId)
         var success=false
         var output=buildJsonObject{put("ok",false);put("message","工具没有执行。")}
         try {
             require(arguments.length<=6000){"工具参数超限。"}
             val input=parseInput(spec,arguments)
-            val candidate=if(spec.key.startsWith("web.independent_")){
+            val candidate=if(spec.key.startsWith("records.")){
+                fun authorized()=NativeWorkspace.recordsFor(store)===records&&store.readConsistent{s->allowedNow(s,spec)}
+                if(!authorized())throw LocalToolFailure("permission_revoked","当前窗口或授权已变化。")
+                val result=try{requireNotNull(records).execute(name.removePrefix("records_"),input,modelId,::authorized)}
+                    catch(e:Exception){throw LocalToolFailure("records_unconfirmed","本机未确认操作，请先核对播放状态、曲目或曲评。")}
+                if(!authorized())throw LocalToolFailure("permission_revoked","权限变化，未返回设备资料。")
+                result to {}
+            }else if(spec.key.startsWith("web.independent_")){
                 val provider=web?:throw LocalToolFailure("permission_revoked","联网未配置。")
                 if(!store.readConsistent{s->allowedNow(s,spec)}||!provider.configured())throw LocalToolFailure("permission_revoked","窗口权限已关闭或联网未配置。")
                 val result=provider.execute(spec.name,input)
@@ -239,7 +258,7 @@ internal class LocalToolSession private constructor(
         }catch(_:Exception){return errorResult("工具审计未能保存；不返回本次资料。")}
         if(success)applyResult.invoke()
         applyResult={}
-        reports.add(RemoteDeskToolResult(name=name,delivered=true,content=if(success&&spec.key.startsWith("web.independent_"))output.toString() else if(success)"成功返回 "+output.toString().length+" 字符"else output["message"]?.jsonPrimitive?.contentOrNull.orEmpty()))
+        reports.add(RemoteDeskToolResult(name=name,delivered=true,content=if(spec.key.startsWith("records.")||success&&spec.key.startsWith("web.independent_"))output.toString() else if(success)"成功返回 "+output.toString().length+" 字符"else output["message"]?.jsonPrimitive?.contentOrNull.orEmpty()))
         val run=RemoteFurnitureRun(id=auditId,toolKey=spec.key,label=spec.title,status=if(success)"success"else "error")
         return RemoteNativeToolResult(ok=success,output=output.toString(),furnitureRuns=listOf(run),deskSlip=receipt)
     }
@@ -468,7 +487,7 @@ internal class LocalToolSession private constructor(
     private fun JsonObject.filterMetadata()=JsonObject(filterKeys{it !in setOf("reading_logs","progress")})
     companion object {
         const val MAX_CALLS=com.elementeracoast.app.core.network.TurnToolPolicy.MAX_CALLS
-        private val WRITE_NAMES=setOf("notebook_write","rest_home_behavior","rest_home_anchor","rest_home_emoji","rest_home_write_note","image_generate","voice_create","create_moment","create_diary","moment_comment","moment_like","calendar_create","calendar_update","calendar_delete","library_write","memory_write_candidate","global_excerpt_propose","user_portrait_propose")
+        private val WRITE_NAMES=setOf("records_control","records_review","notebook_write","rest_home_behavior","rest_home_anchor","rest_home_emoji","rest_home_write_note","image_generate","voice_create","create_moment","create_diary","moment_comment","moment_like","calendar_create","calendar_update","calendar_delete","library_write","memory_write_candidate","global_excerpt_propose","user_portrait_propose")
         fun openAutonomous(store:LocalPersistence,claim:LocalDreamLedger.Claim,web:LocalIndependentWeb?=null,voice:LocalVoiceProvider?=null,excerptRevision:Int?=null,excerptMode:String?=null,excerptGrant:String?=null):LocalToolSession?{
             val h=RemoteCacheStore(store,strictReads=true).history(claim.cid)?:return null
             val e=requireNotNull(claim.config.execution)

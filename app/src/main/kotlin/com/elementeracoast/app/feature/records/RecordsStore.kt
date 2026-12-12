@@ -24,12 +24,12 @@ internal class RecordsStore(context: Context) {
         val saved=prefs.getString("tracks",null)?.let{json.decodeFromString<List<RecordTrack>>(it)}.orEmpty()
         return builtins.map{t->saved.find{it.id==t.id}?.copy(uri=t.uri,duration_ms=t.duration_ms)?:t}+saved.filter{t->builtins.none{it.id==t.id}}
     }
-    fun addReview(id:String,body:String):RecordReview {
+    fun addReview(id:String,body:String,model:String?=null):RecordReview = synchronized(prefs) {
         val text=body.trim();require(text.isNotEmpty()&&text.length<=4000){"曲评需为1–4000字"}
         val rows=tracks();require(rows.any{it.id==id}){"曲目不存在"}
-        val review=RecordReview(UUID.randomUUID().toString(),id,"owner",created_at=java.time.Instant.now().toString(),body=text)
+        val review=RecordReview(UUID.randomUUID().toString(),id,if(model==null)"owner" else "model",model_version=model,created_at=java.time.Instant.now().toString(),body=text)
         saveTracks(rows.map{if(it.id==id)it.copy(reviews=it.reviews+review)else it})
-        return review
+        review
     }
     fun saveTracks(tracks: List<RecordTrack>) { check(prefs.edit().putString("tracks",json.encodeToString(tracks)).commit()) }
     fun update(id:String,change:(RecordTrack)->RecordTrack) {

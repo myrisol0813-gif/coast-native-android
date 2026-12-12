@@ -67,6 +67,7 @@ class RecordsService : MediaSessionService() {
         val activity=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         session=MediaSession.Builder(this,player).setSessionActivity(activity).build()
         player.addListener(listener)
+        LivePlayback.player=player
         LivePlayback.reload={
             if(!player.playWhenReady){
                 val rows=store.restoredQueue()
@@ -96,6 +97,7 @@ class RecordsService : MediaSessionService() {
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
     override fun onDestroy() {
+        LivePlayback.player=null
         LivePlayback.read=null;LivePlayback.reload=null
         handler.removeCallbacks(persist)
         savePosition()

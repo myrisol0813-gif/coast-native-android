@@ -1,4 +1,5 @@
 package com.elementeracoast.app.feature.records
+import kotlinx.serialization.json.*
 import android.content.ComponentName
 import com.elementeracoast.app.core.local.*
 import com.elementeracoast.app.feature.wolf.OfflineV2HtmlArchive
@@ -98,6 +99,23 @@ class RecordsPlaybackDeviceTest {
      c.pause()
     }
    }
+   val commands=RecordCommands(ctx)
+   fun command(action:String)=commands.execute("control",buildJsonObject{
+    put("action",action)
+    if(action=="play")put("track_id",built.first().id)
+    if(action=="seek")put("position_ms",500)
+   },"fixture-model"){true}.getValue("playback").jsonObject
+   assertEquals("playing",command("play").getValue("state").jsonPrimitive.content)
+   assertEquals(built.last().id,command("next").getValue("track_id").jsonPrimitive.content)
+   assertEquals("paused",command("pause").getValue("state").jsonPrimitive.content)
+   assertEquals(500L,command("seek").getValue("position_ms").jsonPrimitive.long)
+   val query=buildJsonObject{put("action","search");put("query","Daisy")}
+   assertTrue(runCatching{commands.execute("read",query,"fixture-model"){false}}.isFailure)
+   val hits=commands.execute("read",query,"fixture-model"){true}
+   assertEquals(2,hits.getValue("items").jsonArray.size)
+   assertFalse(hits.toString().contains("uri"))
+   val saved=commands.execute("review",buildJsonObject{put("track_id",built.first().id);put("body","fixture")}, "fixture-model"){true}
+   assertEquals("fixture-model",saved.getValue("saved").jsonObject.getValue("model_version").jsonPrimitive.content)
    val review=store.addReview(built.first().id,"fixture review")
    assertTrue(RecordsStore(ctx).tracks().first{it.id==review.track_id}.reviews.any{it.id==review.id&&it.author=="owner"})
    val list=store.savePlaylist(null,"fixture list",built.reversed().map{it.id});val ordered=store.savePlaylist(list.id,"renamed fixture",built.map{it.id});assertEquals(ordered,RecordsStore(ctx).playlists().single{it.id==list.id})
