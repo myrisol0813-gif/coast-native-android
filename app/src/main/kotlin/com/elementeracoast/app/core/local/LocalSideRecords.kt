@@ -41,6 +41,26 @@ internal class LocalSideRecords(private val store:LocalPersistence) {
         require(row.digest==ArchiveV2Chunks.digest(b)&&size(row)==b.size.toLong())
         store.putBinary(binaryKey(requireNotNull(row.digest)),b);require(bytes(row).contentEquals(b))
     }
+    fun removeReferences(cid:String,files:Set<String>,messages:Set<String>,turns:Set<String>,shared:Set<String>){
+        val old=rows()
+        val saved=old.filter{it.kind=="vault_treasures"&&it.data.optional("kind")=="audio"}.map{it.data.str("source_id")}.toSet()
+        val next=old.mapNotNull{row->
+            val v=row.data
+            when {
+                row.kind=="vault_media_labels"&&v.str("source_key").startsWith("image:$cid:")&&v.str("source_key").removePrefix("image:$cid:") in files->null
+                row.kind !in setOf("voice","vault_treasures")||v.optional("conversation_id")!=cid->row
+                v.optional("turn_id") !in turns&&v.optional("message_id") !in messages->row
+                row.kind=="voice"&&row.id in shared->row
+                row.kind=="voice"&&row.id !in saved->null
+                else->row.copy(data=JsonObject(v+mapOf("turn_id" to JsonNull,"message_id" to JsonNull)))
+            }
+        }
+        if(next!=old){
+            save(next)
+            val retained=next.mapNotNull{it.digest}.toSet()
+            old.mapNotNull{it.digest}.filterNot{it in retained}.distinct().forEach{store.remove(binaryKey(it))}
+        }
+    }
     fun removeConversation(cid:String,owner:String,keptAttachments:Set<String>){
         val old=rows()
         val treasures=old.filter{it.kind=="vault_treasures"&&it.data.optional("conversation_id")==cid}

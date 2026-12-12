@@ -117,6 +117,18 @@ internal class LocalAttachmentStore(private val store:LocalPersistence){
         selected.forEach{bytes(it)}
         writeIndex(rows.map{if(it in selected)it.copy(metadata=JsonObject(it.metadata+mapOf("conversation_id" to JsonPrimitive(owner),"turn_id" to JsonNull)))else it})
     }
+    fun removeReferences(cid:String,dropped:Set<String>,keep:Set<String>,turns:Set<String>){
+        val rows=entries()
+        val next=rows.mapNotNull{r->
+            val m=r.metadata;val id=m.str("id")
+            if(m.str("conversation_id")!=cid||id !in dropped)r
+            else if(id in keep){
+                if(m["turn_id"]?.jsonPrimitive?.contentOrNull in turns)r.copy(metadata=JsonObject(m+("turn_id" to JsonNull)))else r
+            }else if(m["turn_id"]==JsonNull&&id.startsWith("att_dream_"))r
+            else {store.remove(key(id));null}
+        }
+        if(next!=rows)writeIndex(next)
+    }
     fun deleteConversation(cid:String){
         val rows=entries();val removed=rows.filter{it.metadata.str("conversation_id")==cid}
         writeIndex(rows-removed.toSet())

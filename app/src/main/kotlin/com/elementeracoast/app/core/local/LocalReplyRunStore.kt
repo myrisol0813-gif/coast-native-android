@@ -32,6 +32,13 @@ internal class LocalReplyRunStore(private val store:LocalPersistence){
         ids.filter{it.isNotBlank()}.forEach{store.remove(rowKey(cid,it))}
         store.remove(activeKey(cid));store.remove(indexKey(cid))
     }
+    fun removeSettled(cid:String,turns:Set<String>){
+        val ids=sequenceIndex(store,cid)
+        val removed=ids.filter{seq->get(store,cid,seq)?.let{it.status!="running"&&it.turnId in turns}==true}.toSet()
+        if(removed.isEmpty())return
+        removed.forEach{store.remove(rowKey(cid,it))}
+        store.put(indexKey(cid),json.encodeToString(ids-removed))
+    }
     private fun indexKey(cid:String)="local.reply.index.$cid"
     private fun sequenceIndex(s:LocalPersistence,cid:String):Set<String> = s.get(indexKey(cid)).takeIf{it.isNotBlank()}?.let{json.decodeFromString<Set<String>>(it)}?:emptySet()
     private fun activeKey(cid:String)="local.reply.active.$cid"

@@ -257,7 +257,9 @@ class LocalCoastTransport(private val store: LocalPersistence,
                     require(!LocalReplyRunStore(s).active(cid)&&!LocalDreamLedger(s).active(cid)){"当前窗口正在执行活动。"}
                     val base=r.header("X-Coast-Base-Revision")
                     if(base!=null&&base!=LocalHistoryRevision.fingerprint(old))throw HistoryConflict()
-                    val allowWakeDelete=r.header("X-Coast-Delete-Revision")==old.updatedAt
+                    val deletion=r.header("X-Coast-Delete-Revision")
+                    if(deletion!=null&&deletion!=old.updatedAt)throw HistoryConflict()
+                    val allowWakeDelete=deletion!=null
                     for(t in old.turns.filter{it.turnType=="dream_tide"}){
                         val next=input.turns.firstOrNull{it.id==t.id}
                         require(if(next==null)allowWakeDelete else next.turnType=="dream_tide"&&next.wakeActivityId==t.wakeActivityId&&t.assistant.variantsByUserVariant["0"].orEmpty().all{v->next.assistant.variantsByUserVariant["0"].orEmpty().any{it.id==v.id&&it.content==v.content&&it.generationSource==v.generationSource&&it.attachments==v.attachments&&it.voiceIds==v.voiceIds}}){"历史中有新到的自主消息，请刷新。"}
@@ -265,7 +267,12 @@ class LocalCoastTransport(private val store: LocalPersistence,
                     LocalReplyRunStore.protect(old,input,r.header("X-Coast-Delete-Revision"))
                     val next=LocalImageRecovery.protect(old,input,r.header("X-Coast-Delete-Revision")).copy(conversationId=cid,updatedAt=now(),historyRevision=null)
                     val originals=LocalAttachmentStore(s)
-                    if(originals.needsHistoryLink(cid,next))s.atomic{staged->LocalAttachmentStore(staged).linkHistory(cid,next);RemoteCacheStore(staged).putHistory(cid,next)}
+                    if(deletion!=null)s.atomicDelete{staged->
+                        LocalAttachmentStore(staged).linkHistory(cid,next)
+                        removeMessageRecords(staged,cid,old,next)
+                        RemoteCacheStore(staged,strictReads=true).putHistory(cid,next)
+                    }
+                    else if(originals.needsHistoryLink(cid,next))s.atomic{staged->LocalAttachmentStore(staged).linkHistory(cid,next);RemoteCacheStore(staged).putHistory(cid,next)}
                     else{originals.linkHistory(cid,next);c.putHistory(cid,next)}
                     requireNotNull(c.history(cid)).also{saved->runCatching{LocalRestJournal(s).observe(cid,saved)}}
                 }
@@ -280,7 +287,10 @@ class LocalCoastTransport(private val store: LocalPersistence,
             if(method=="DELETE"){
                 val used=cache.history(cid)?.turns.orEmpty().any{t->(t.user.variants+t.assistant.variantsByUserVariant.values.flatten()).any{v->v.attachments.any{it.id==id}}}
                 require(!used){"原件仍被历史消息引用，不能删除。"}
-                store.atomic{LocalAttachmentStore(it).remove(cid,id)}
+                store.atomicDelete{
+                    require(original.metadata["turn_id"]==JsonNull&&!id.startsWith("att_dream_")&&id !in retainedFiles(it,cid)){"原件仍有归属。"}
+                    LocalAttachmentStore(it).remove(cid,id)
+                }
                 return ok(r)
             }
             if(method!="GET")return unsupported(r)
@@ -423,7 +433,7 @@ class LocalCoastTransport(private val store: LocalPersistence,
         if(path.startsWith("/api/memory/entries/")&&r.url.pathSegments.size==4){
             val id=r.url.pathSegments.last()
             if(method=="PATCH")return ok(r,"entry" to element(RemoteMemoryEntry.serializer(),memory.save(id,json.decodeFromJsonElement(RemoteMemoryEntryWriteRequest.serializer(),body(r)))))
-            if(method=="DELETE"){memory.delete(id);return ok(r)}
+            if(method=="DELETE"){store.atomicDelete{LocalMemoryStore(it).delete(id)};return ok(r)}
         }
         if(path=="/api/memory/pockets"&&method=="GET"){
             val cid=r.url.queryParameter("conversation_id").orEmpty()
