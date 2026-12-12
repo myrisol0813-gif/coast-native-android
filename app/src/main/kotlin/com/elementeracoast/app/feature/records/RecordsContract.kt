@@ -13,6 +13,7 @@ import com.elementeracoast.app.core.remote.RemotePlayback
 @Serializable data class PlaybackSnapshot(val schema: Int = 1, val track_id: String?, val title: String?, val version: String?, val state: String, val position_ms: Long?, val duration_ms: Long?, val captured_at_ms: Long, val lyrics_kind: String, val lyrics: LyricWindow?)
 internal object LivePlayback {
     // Installed and cleared by the existing session service on the main thread.
+    val playing=kotlinx.coroutines.flow.MutableStateFlow(false)
     var player:androidx.media3.common.Player?=null
     var read:(()->RemotePlayback?)?=null
     var reload:(()->Unit)?=null
@@ -41,7 +42,7 @@ object RecordsContract {
         stamp.findAll(row).mapNotNull { m ->
             val min = m.groupValues[1].toLongOrNull() ?: return@mapNotNull null
             val sec = m.groupValues[2].toInt()
-            if (body.isEmpty() || sec >= 60 || min > Long.MAX_VALUE / 60000 - 1) null
+            if (body.isEmpty() || sec >= 60 || min > 9007199254740991L / 60000 - 1) null
             else LyricLine(min * 60000 + sec * 1000 + m.groupValues[3].padEnd(3,'0').toInt(), body)
         }
     }.sortedBy { it.at_ms }.toList()

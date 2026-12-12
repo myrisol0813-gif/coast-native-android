@@ -174,7 +174,7 @@
 .ec-control-caption { display:block;font-size:2.8cqw;line-height:1.2; }
 .ec-music .ec-music-controls button[data-do="record-play"] { background:var(--special); }
 .ec-music button:disabled { opacity:.5; }
-.ec-record-list { max-height:22cqw;overflow:auto;background:var(--face);color:var(--tag);margin-top:2cqw;border-radius:2cqw;font-size:3.8cqw; }
+.ec-record-list { height:27cqw;overflow:auto;background:var(--face);color:var(--tag);overflow-wrap:anywhere;border-radius:2cqw;font-size:3.8cqw; }
 .ec-record-list button { width:100%;text-align:left;padding:2cqw; }
 .ec-record-error { display:block;font-size:3cqw;overflow-wrap:anywhere; }
 .ec-lcd:disabled .ec-label { min-width:0; }

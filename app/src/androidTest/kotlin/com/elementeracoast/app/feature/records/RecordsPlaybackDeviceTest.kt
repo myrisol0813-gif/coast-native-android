@@ -119,6 +119,7 @@ class RecordsPlaybackDeviceTest {
     }else assertNull(RecordsContract.window(t,position))
     ins.runOnMainSync{
      val observed=requireNotNull(LivePlayback.read?.invoke())
+     assertTrue(LivePlayback.playing.value)
      assertEquals(t.title,observed.title)
      assertEquals("playing",observed.state)
      assertTrue(observed.position_ms>0)
@@ -135,6 +136,7 @@ class RecordsPlaybackDeviceTest {
    assertEquals("playing",command("play").getValue("state").jsonPrimitive.content)
    assertEquals(built.last().id,command("next").getValue("track_id").jsonPrimitive.content)
    assertEquals("paused",command("pause").getValue("state").jsonPrimitive.content)
+   assertFalse(LivePlayback.playing.value)
    assertEquals(500L,command("seek").getValue("position_ms").jsonPrimitive.long)
    val query=buildJsonObject{put("action","search");put("query","Daisy")}
    assertTrue(runCatching{commands.execute("read",query,"fixture-model"){false}}.isFailure)

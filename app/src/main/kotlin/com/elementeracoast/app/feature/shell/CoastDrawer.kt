@@ -48,6 +48,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.elementeracoast.app.core.model.ChatSearchHit
@@ -265,7 +266,20 @@ internal fun CoastDrawer(
                     Row(Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.background(orbitCase, RoundedCornerShape(9.dp))
                         .clickable(interactionSource = source, indication = LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenOrbit)
                         .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.foundation.Image(painterResource(R.drawable.orbit_disc), null, Modifier.size(42.dp))
+                        val playing by com.elementeracoast.app.feature.records.LivePlayback.playing.collectAsState()
+                        val angle=remember{androidx.compose.animation.core.Animatable(0f)}
+                        LaunchedEffect(drawerOpen,playing){
+                            if(drawerOpen&&playing){
+                                while(android.animation.ValueAnimator.areAnimatorsEnabled()){
+                                    val start=angle.value%360f
+                                    angle.snapTo(start)
+                                    angle.animateTo(start+360f,androidx.compose.animation.core.tween(
+                                        15000,easing=androidx.compose.animation.core.LinearEasing))
+                                }
+                            }
+                        }
+                        androidx.compose.foundation.Image(painterResource(R.drawable.orbit_disc), null,
+                            Modifier.size(42.dp).graphicsLayer{rotationZ=angle.value})
                         Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
                             Text("同轨光碟机", color = orbitCaseInk, fontWeight = FontWeight.Bold)

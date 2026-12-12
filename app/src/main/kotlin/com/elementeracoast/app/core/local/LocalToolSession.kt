@@ -221,7 +221,13 @@ internal class LocalToolSession private constructor(
                 val result=try{requireNotNull(records).execute(name.removePrefix("records_"),input,modelId,::authorized)}
                     catch(e:Exception){throw LocalToolFailure("records_unconfirmed","本机未确认操作，请先核对播放状态、曲目或曲评。")}
                 if(!authorized())throw LocalToolFailure("permission_revoked","权限变化，未返回设备资料。")
-                result to {}
+                // Write permission permits the acknowledgement itself. A title,
+                // queue or time readback also needs the current read grant.
+                val readable=readAllowed&&store.readConsistent{s->
+                    RemoteCacheStore(s,strictReads=true).history(cid)?.contextSettings?.localModelToolsEnabled==true
+                }
+                val receipt=if(readable||spec.name!="records_control")result else JsonObject(result-"playback")
+                receipt to {}
             }else if(spec.key.startsWith("web.independent_")){
                 val provider=web?:throw LocalToolFailure("permission_revoked","联网未配置。")
                 if(!store.readConsistent{s->allowedNow(s,spec)}||!provider.configured())throw LocalToolFailure("permission_revoked","窗口权限已关闭或联网未配置。")

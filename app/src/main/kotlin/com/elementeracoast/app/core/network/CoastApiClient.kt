@@ -717,7 +717,8 @@ class CoastApiClient(
         fun field(key:String)=data[key]?.jsonPrimitive?.contentOrNull
         val ticket=field("ticket")?:return true
         val player=com.elementeracoast.app.core.local.NativeWorkspace.records?:return true
-        fun active()=!call.isCanceled()&&!com.elementeracoast.app.core.local.NativeWorkspace.isLocal&&config.localTransport==null&&
+        fun active()=!call.isCanceled()&&com.elementeracoast.app.core.local.NativeWorkspace.records===player&&
+            !com.elementeracoast.app.core.local.NativeWorkspace.isLocal&&config.localTransport==null&&
             config.origin==com.elementeracoast.app.BuildConfig.COAST_API_BASE_URL.trimEnd('/')
         if(!active()||field("conversation_id")!=cid||field("source_turn_id")!=turn||field("model")!=model||
             ticket.length!=36||!seen.add(ticket))return true

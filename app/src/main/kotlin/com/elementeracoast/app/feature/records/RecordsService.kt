@@ -37,6 +37,7 @@ class RecordsService : MediaSessionService() {
         override fun onRepeatModeChanged(repeatMode:Int)=saveModes()
         override fun onVolumeChanged(volume:Float)=saveModes()
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            LivePlayback.playing.value=isPlaying
             handler.removeCallbacks(persist)
             savePosition()
             if (isPlaying) handler.postDelayed(persist, 15000)
@@ -97,6 +98,7 @@ class RecordsService : MediaSessionService() {
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
     override fun onDestroy() {
+        LivePlayback.playing.value=false
         LivePlayback.player=null
         LivePlayback.read=null;LivePlayback.reload=null
         handler.removeCallbacks(persist)

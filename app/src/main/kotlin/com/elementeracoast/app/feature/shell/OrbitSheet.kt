@@ -58,6 +58,7 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
         if(!music)return@LaunchedEffect
         val tracks = store.tracks()
         val list = tracks.map { mapOf("id" to it.id, "title" to it.title) }
+        var listJson=Json.encodeToString(list)
         var printed:String?=null
         val files=com.elementeracoast.app.feature.records.RecordFiles(context.applicationContext,store)
         while (true) {
@@ -77,7 +78,8 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
                 else -> "paused"
             }
             val snapshot = RecordsContract.snapshot(t, state, c?.currentPosition ?: -1L, c?.duration ?: -1L)
-            view.evaluateJavascript("window.orbitRecords?.update(" + Json.encodeToString(snapshot) + "," + Json.encodeToString(list) + "," + Json.encodeToString(connectionError.ifEmpty { c?.playerError?.message.orEmpty() }) + "," + (c!=null) + ")", null)
+            view.evaluateJavascript("window.orbitRecords?.update(" + Json.encodeToString(snapshot) + "," + listJson + "," + Json.encodeToString(connectionError.ifEmpty { c?.playerError?.message.orEmpty() }) + "," + (c!=null) + ")", null)
+            listJson="null"
             delay(350)
         }
     }

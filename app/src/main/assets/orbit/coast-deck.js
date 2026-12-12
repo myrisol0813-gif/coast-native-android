@@ -162,10 +162,16 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
  let [index, sticker, skin] = selection;
  let music=false, menu='', trigger=null, currentSnapshot=null, listSignature='';
  const send=(action,query='')=>location.assign('orbit://deck/'+action+query);
+ const lyricBox=$('.ec-lyrics'),quickList=$('.ec-record-list');
+ lyricBox.after(quickList);
+ function showList(open){
+   quickList.hidden=!open;lyricBox.hidden=open;
+   $('[data-do="musicList"]').setAttribute('aria-expanded',String(open));
+ }
  function showMusic(value){
    dismiss(false);music=value;unit.dataset.mode=value?"music":"navigation";
    $('.ec-keys').hidden=value;$('.ec-music').hidden=!value;
-   $('.ec-record-list').hidden=true;$('.ec-lcd').disabled=value;
+   showList(false);$('.ec-lcd').disabled=value;
    if(value)$('.ec-lcd').setAttribute('aria-label','当前曲目');
    if(value){
      motion?.cancel();
@@ -191,10 +197,12 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    if($('.ec-lcd').getAttribute('aria-label')!==label)$('.ec-lcd').setAttribute('aria-label',label);
    const sec=Math.floor((actual?.position_ms||0)/1000);
    time.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
-   const lines=$('.ec-lyrics').children;
-   lines[0].textContent=actual?.lyrics?.previous?.text||'';
-   lines[1].textContent=actual?.lyrics?.current?.text||'';
-   lines[2].textContent=actual?.lyrics?.next?.text||'';
+   const lines=lyricBox.children;
+   const parts=[actual?.lyrics?.previous?.text,actual?.lyrics?.current?.text,actual?.lyrics?.next?.text];
+   if(!simple()&&!lyricBox.hidden&&parts[1]&&lines[1].textContent!==parts[1]&&lines[2].textContent===parts[1]){
+     for(const row of lines)row.animate?.([{transform:'translateY(100%)'},{transform:'translateY(0)'}],{duration:200,easing:'ease-out'});
+   }
+   parts.forEach((v,i)=>{if(lines[i].textContent!==(v||''))lines[i].textContent=v||'';});
    const seek=$('.ec-seek');seek.disabled=!connected||!(actual?.duration_ms>0);
    if(!seek.matches(':active')){seek.max=actual?.duration_ms||1;seek.value=actual?.position_ms||0;}
    $('[data-do="record-play"]').textContent=['playing','buffering'].includes(actual?.state)?'Ⅱ':'▶';
@@ -284,8 +292,8 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    if(k==='track' && Number(b.dataset.channel)!==index)turn(Number(b.dataset.channel)-index);
    if(k==='play'||k==='playDisc'){if(music)send('record-play');else showMusic(true);}
    if(k==='musicBack')showMusic(false);
-   if(k==='musicList')$('.ec-record-list').hidden=!$('.ec-record-list').hidden;
-   if(k==='record-select')send(k,'?id='+encodeURIComponent(b.dataset.id));
+   if(k==='musicList')showList(quickList.hidden);
+   if(k==='record-select'){showList(false);send(k,'?id='+encodeURIComponent(b.dataset.id));}
    else if(k.startsWith('record-'))send(k);
  }
  function key(e){
