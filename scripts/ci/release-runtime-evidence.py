@@ -84,6 +84,19 @@ def verify_inputs():
         require(key not in actual or actual[key]==digest,"RUNTIME_ARTIFACT_CONFLICT")
         actual[key]=digest
     expected={(x["gav"],a["name"],a["type"],a["extension"],a["classifier"]):a["sha256"] for x in INV["android"] for a in x["artifacts"]}
+    if actual != expected:
+        # Public component identity and SHA-256 only, never cache paths.
+        def describe(key, digest):
+            require(all(re.fullmatch(r"[A-Za-z0-9_.+:-]+", part) for part in key), "UNEXPECTED_PUBLIC_COMPONENT_ID")
+            return " ".join(key) + " sha256=" + digest
+        for key in sorted(actual.keys() - expected.keys()):
+            print("RELEASE_RUNTIME_ADDED " + describe(key, actual[key]), flush=True)
+        for key in sorted(expected.keys() - actual.keys()):
+            print("RELEASE_RUNTIME_MISSING " + describe(key, expected[key]), flush=True)
+        for key in sorted(actual.keys() & expected.keys()):
+            if actual[key] != expected[key]:
+                print("RELEASE_RUNTIME_CHANGED " + describe(key, actual[key]) + " expectedSha256=" + expected[key], flush=True)
+        print(f"RELEASE_RUNTIME_DIFF actual={len(actual)} expected={len(expected)}", flush=True)
     require(actual==expected,"RUNTIME_ARTIFACT_INVENTORY_DRIFT")
     # Actual Cargo build uses the same checked lock. Check the fetched crate
     # archives and manifests against the already inspected R31 inventory.
