@@ -167,7 +167,7 @@ internal class LocalStickerLibrary(private val store:LocalPersistence){
         require(t.user.variants.getOrNull(i)?.let{it.id==uid&&!it.hidden}==true)
         val key=i.toString();val variants=t.assistant.variantsByUserVariant[key].orEmpty()
         val existing=variants.singleOrNull{it.id==mid}
-        val lazy=existing==null&&sequenceId==null&&lazySource==t&&variants.size<20&&h.turns.none{r->(r.user.variants+r.assistant.variantsByUserVariant.values.flatten()).any{it.id==mid}}
+        val lazy=existing==null&&lazySource==t&&variants.size<20&&h.turns.none{r->(r.user.variants+r.assistant.variantsByUserVariant.values.flatten()).any{it.id==mid}}
         val v=existing?:if(lazy)RemoteVariant(mid,"",Instant.now().toString(),modelId=replyModel,finishReason="sticker_tool_ready",generationSource="chat")else error("原回复版本不再等待表情包。")
         require(!v.hidden&&v.finishReason in setOf("sticker_tool_ready","sticker_saved","image_tool_ready","image_saved"))
         val e=entries(s).single{it.id==stickerId&&it.enabled}

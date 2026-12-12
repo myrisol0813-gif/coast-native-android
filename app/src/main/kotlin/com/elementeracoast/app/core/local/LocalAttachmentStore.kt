@@ -274,7 +274,7 @@ internal fun runLocalManualImageGeneration(store:LocalPersistence,config:LocalPr
         val k=i.toString();val branch=t.assistant.variantsByUserVariant[k].orEmpty()
         val target=branch.singleOrNull{it.id==mid}
         if(modelTool&&!h.contextSettings.localModelWriteEnabled)fail("image_permission_revoked","本机模型写入权限未开启。",403)
-        val lazy=modelTool&&sequenceId==null&&target==null&&lazySource==t&&existing.none{it.id==mid}
+        val lazy=modelTool&&target==null&&lazySource==t&&existing.none{it.id==mid}
         if(existing.any{it.finishReason=="image_pending"}||(if(modelTool) !lazy&&(target==null||target.hidden||target.finishReason !in setOf("image_tool_ready","sticker_saved")||target.attachments.size>=12||target.attachments.any{it.stickerDelivery?.messageId!=mid}||existing.count{it.id==mid}!=1) else existing.any{it.id==mid}))fail("image_already_reserved","已有生成任务或此请求已使用；不会再次生成。",409)
         if((!modelTool||lazy)&&branch.size>=20)fail("image_branch_full","当前回复版本已满。",409)
         val now=java.time.Instant.now().toString()

@@ -14,7 +14,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class OrbitEntryDeviceTest {
@@ -35,11 +34,6 @@ class OrbitEntryDeviceTest {
                 Thread.sleep(200)
             }
             error("Missing control: " + label)
-        }
-        val images = File(context.getExternalFilesDir(null), "orbit-acceptance").apply { mkdirs() }
-        fun capture(name: String) {
-            device.waitForIdle()
-            assertTrue(device.takeScreenshot(File(images, name + ".png")))
         }
         fun mark(step:String){instrumentation.sendStatus(2,android.os.Bundle().apply{putString("orbit_checkpoint",step)})}
         mark("MODEL_LCD")
@@ -68,7 +62,6 @@ class OrbitEntryDeviceTest {
         assertTrue(control("搜索窗口与原文").visibleBounds.centerY() < card.visibleBounds.centerY())
         assertTrue(card.visibleBounds.centerY() < control("纪念日").visibleBounds.centerY())
         mark("DRAWER_ORDER_VERIFIED")
-        capture("drawer")
         mark("DECK_OPEN")
         control("同轨光碟机").click()
         control("前往唱片机")
@@ -108,7 +101,7 @@ class OrbitEntryDeviceTest {
         mark("MUSIC_KEY_ACCEPTED")
         // Inspect only fixed DOM state/geometry in this synthetic offline test.
         // No message content, screenshots or WebView logs are printed.
-        device.waitForIdle()
+        // The player publishes position updates while this panel is visible.
         mark("MUSIC_DOM_QUERY")
         if(android.os.Build.VERSION.SDK_INT>=29){
             var result=""
@@ -165,7 +158,6 @@ class OrbitEntryDeviceTest {
         assertTrue("Portrait disc is too small: $disc", disc.width() > device.displayWidth / 2)
         assertTrue("Keypad must be below the disc: $disc / $channel", channel.top >= disc.bottom)
         control("进入灯塔来信")
-        capture("sea-mail")
         mark("LIGHTHOUSE_ENTER")
         control("进入灯塔来信").click()
         assertTrue(device.wait(Until.gone(By.desc("进入灯塔来信")), 6000))
@@ -182,7 +174,6 @@ class OrbitEntryDeviceTest {
                 if (!found) Thread.sleep(200)
             }
         })
-        capture("native-room")
         mark("DECK_REOPEN_BACK")
         control("打开侧边栏").click()
         control("同轨光碟机").click()

@@ -1,5 +1,7 @@
 package com.elementeracoast.app.feature.chat
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.elementeracoast.app.core.local.PendingHistoryJournal
 import com.elementeracoast.app.core.model.CrossWindowMode
 import com.elementeracoast.app.core.model.CrossWindowRequest
@@ -258,6 +260,7 @@ class DefaultChatRepository(
             deskSlip = deskSlip,
             assistantVariantId = assistantVariantId
         )
+        currentCoroutineContext().ensureActive()
         val saved = persistHistory(conversationId, completed)
         emit(ChatProgress.Completed(saved, actualModel, finishReason, deskSlip?.let(TurnDeskMapper::toUi)))
     }

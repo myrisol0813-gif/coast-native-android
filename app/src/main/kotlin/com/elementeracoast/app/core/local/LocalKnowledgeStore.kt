@@ -143,7 +143,7 @@ internal class LocalKnowledgeStore(private val store:LocalPersistence,private va
         if(surfaceFor(cid) !in setOf("main_chat","radio")||cache.history(cid)?.contextSettings?.localModelWriteEnabled!=true)return null
         val selected=cache.profile()?.currentImageModel.orEmpty()
         if(selected.isBlank()||providers.resolveImageProvider(selected)==null)return null
-        return LocalImageTool(store,providers::resolveImageProvider,cid,tid,uid,mid,selected,vision,sequenceId,if(sequenceId==null)cache.history(cid)?.turns?.firstOrNull{it.id==tid}else null,replyModel)
+        return LocalImageTool(store,providers::resolveImageProvider,cid,tid,uid,mid,selected,vision,sequenceId,cache.history(cid)?.turns?.firstOrNull{it.id==tid},replyModel)
     }
     fun toolSession(cid:String,turn:String,request:RemoteCrossWindowRequest?,receipt:RemoteDeskSlip,modelId:String="",wireLimit:Int?=null,image:LocalImageTool?=null,messageId:String?=null,sequenceId:String?=null)=LocalToolSession.open(store,cid,turn,request,receipt,modelId,wireLimit,web,voice,image,messageId,sequenceId)
     private fun portraitStatus(body:String,over:Boolean)=if(body.isEmpty())"empty"else if(over)"over_budget"else "complete"

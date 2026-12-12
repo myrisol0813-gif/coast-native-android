@@ -123,6 +123,7 @@ jobs:
             adb shell am instrument -w -r -e class com.elementeracoast.app.feature.shell.OrbitEntryDeviceTest com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$RUNNER_TEMP/orbit-device.log" 2>&1 || orbit_rc=$?;
             if [ "$orbit_rc" -ne 0 ] || ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/orbit-device.log" || grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$RUNNER_TEMP/orbit-device.log"; then
             printf 'FORMAL_ORBIT_DEVICE_FAILED instrument_exit=%s\n' "$orbit_rc";
+            grep -Eo '(INSTRUMENTATION_STATUS: stack=|Caused by: )[A-Za-z0-9_.$]+|com\.elementeracoast\.app\.[a-zA-Z0-9_.$]+\([a-zA-Z0-9_]+\.kt:[0-9]+\)' "$RUNNER_TEMP/orbit-device.log" | head -18 || true;
             grep -E '^INSTRUMENTATION_STATUS: orbit_checkpoint=[A-Z_]+$|^INSTRUMENTATION_STATUS: stack=(androidx\\.test\\.uiautomator\\.StaleObjectException|java\\.lang\\.AssertionError|java\\.lang\\.IllegalStateException)$|^INSTRUMENTATION_STATUS_CODE: -?[0-9]+$|^INSTRUMENTATION_CODE: -?[0-9]+$|^FAILURES!!!|^INSTRUMENTATION_FAILED:|^INSTRUMENTATION_ABORTED:|^Tests run: [0-9]+,  Failures: [0-9]+|^([[:space:]]*at )?com\.elementeracoast\.app\.feature\.shell\.OrbitEntryDeviceTest[^ ]*\(OrbitEntryDeviceTest\.kt:[0-9]+\)|^(INSTRUMENTATION_STATUS: stack=)?java\.lang\.(AssertionError|IllegalStateException): (Missing control: |Model LCD labelled click must be accepted|Active room should be Lighthouse|Portrait disc is too small: |Keypad must be below the disc: |Music return control has a visible hit area|Music progress has a visible hit area|Music console must leave on return|Music key accessibility click must be accepted|Music DOM diagnostic completed|Music console must be visible in the actual WebView)' "$RUNNER_TEMP/orbit-device.log" | cut -c1-240 || true;
             exit 1;
             fi;
@@ -131,6 +132,7 @@ jobs:
             adb shell am instrument -w -r -e class com.elementeracoast.app.feature.records.RecordsPlaybackDeviceTest com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$RUNNER_TEMP/records-device.log" 2>&1 || records_rc=$?;
             if [ "$records_rc" -ne 0 ] || ! grep -Fq 'OK (2 tests)' "$RUNNER_TEMP/records-device.log" || grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$RUNNER_TEMP/records-device.log"; then
             printf 'FORMAL_RECORDS_DEVICE_FAILED instrument_exit=%s\n' "$records_rc";
+            grep -Eo '(INSTRUMENTATION_STATUS: stack=|Caused by: )[A-Za-z0-9_.$]+|com\.elementeracoast\.app\.[a-zA-Z0-9_.$]+\([a-zA-Z0-9_]+\.kt:[0-9]+\)' "$RUNNER_TEMP/records-device.log" | head -18 || true;
             grep -E '^INSTRUMENTATION_STATUS_CODE: -?[0-9]+$|^INSTRUMENTATION_CODE: -?[0-9]+$|^FAILURES!!!|^Tests run:|^([[:space:]]*at )?com\.elementeracoast\.app\.feature\.records\.RecordsPlaybackDeviceTest[^ ]*\(RecordsPlaybackDeviceTest\.kt:[0-9]+\)' "$RUNNER_TEMP/records-device.log" | cut -c1-240 || true;
             exit 1;
             fi;

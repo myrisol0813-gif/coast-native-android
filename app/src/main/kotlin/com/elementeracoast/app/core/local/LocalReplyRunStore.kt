@@ -121,20 +121,6 @@ internal class LocalReplyRunStore(private val store:LocalPersistence){
         val h=requireNotNull(cache(store).history(cid))
         put(store,cid,row.copy(historyHash=hash(h),updatedAt=System.currentTimeMillis()))
     }
-    fun reserveMedia(cid:String,seq:String,mid:String,model:String,image:Boolean):Boolean=store.atomic{s->
-        val r=get(s,cid,seq)?:return@atomic false
-        if(!LocalReplyRunStore(s).allowsMedia(cid,r.turnId,r.userId,mid,seq))return@atomic false
-        val h=history(s,cid,r)?:return@atomic false
-        val(t,list)=branch(h,r.turnId,r.userId)
-        if(list.size>=20||h.turns.any{v->(v.user.variants+v.assistant.variantsByUserVariant.values.flatten()).any{it.id==mid}})return@atomic false
-        val key=t.user.active.toString()
-        val now=Instant.now().toString()
-        val slot=RemoteVariant(mid,"",now,modelId=model,finishReason=if(image)"image_tool_ready"else "sticker_tool_ready",generationSource="chat")
-        val next=t.copy(assistant=t.assistant.copy(variantsByUserVariant=t.assistant.variantsByUserVariant+(key to (list+slot))))
-        cache(s).putHistory(cid,h.copy(updatedAt=now,turns=h.turns.map{if(it.id==t.id)next else it}))
-        LocalReplyRunStore(s).syncMediaHistory(cid,seq)
-        true
-    }
     fun commit(cid:String,seq:String,variant:RemoteVariant,usage:Usage):Pair<RemoteHistory,Usage>?=store.atomic{s->
         val r=get(s,cid,seq)?:return@atomic null
         if(r.status!="running"||r.pendingId!=variant.id||r.pendingState!="claimed"||usage.messageId!=variant.id)return@atomic null
