@@ -94,6 +94,18 @@ jobs:
             exit 1
           fi
 
+      - name: Verify Orbit runtime notices
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'main')
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f app/src/main/assets/licenses/orbit-runtime-notices.txt ]]; then
+            python3 scripts/ci/collect-runtime-notices.py --android-delta
+            echo ORBIT_RUNTIME_NOTICE_REVIEW_REQUIRED
+            exit 1
+          fi
+          python3 scripts/ci/verify-bundled-notices.py app/build/outputs/apk/debug/app-debug.apk
+
       - name: Sign and verify distributable APK
         if: github.event_name == 'push' && github.ref_name == 'main'
         shell: bash
