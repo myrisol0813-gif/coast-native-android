@@ -130,13 +130,13 @@ jobs:
             fi;
             records_rc=0;
             adb shell am instrument -w -r -e class com.elementeracoast.app.feature.records.RecordsPlaybackDeviceTest com.elementeracoast.app.test/androidx.test.runner.AndroidJUnitRunner >"$RUNNER_TEMP/records-device.log" 2>&1 || records_rc=$?;
-            if [ "$records_rc" -ne 0 ] || ! grep -Fq 'OK (2 tests)' "$RUNNER_TEMP/records-device.log" || grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$RUNNER_TEMP/records-device.log"; then
+            if [ "$records_rc" -ne 0 ] || ! grep -Fq 'OK (3 tests)' "$RUNNER_TEMP/records-device.log" || grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed' "$RUNNER_TEMP/records-device.log"; then
             printf 'FORMAL_RECORDS_DEVICE_FAILED instrument_exit=%s\n' "$records_rc";
             grep -Eo '(INSTRUMENTATION_STATUS: stack=|Caused by: )[A-Za-z0-9_.$]+|com\.elementeracoast\.app\.[a-zA-Z0-9_.$]+\([a-zA-Z0-9_]+\.kt:[0-9]+\)' "$RUNNER_TEMP/records-device.log" | head -18 || true;
             grep -E '^INSTRUMENTATION_STATUS_CODE: -?[0-9]+$|^INSTRUMENTATION_CODE: -?[0-9]+$|^FAILURES!!!|^Tests run:|^([[:space:]]*at )?com\.elementeracoast\.app\.feature\.records\.RecordsPlaybackDeviceTest[^ ]*\(RecordsPlaybackDeviceTest\.kt:[0-9]+\)' "$RUNNER_TEMP/records-device.log" | cut -c1-240 || true;
             exit 1;
             fi;
-            echo FORMAL_RECORDS_DEVICE_OK tests=2;
+            echo FORMAL_RECORDS_DEVICE_OK tests=3;
             test "$orbit_ok" -eq 1;
       - name: Clean local verification material
         if: always()

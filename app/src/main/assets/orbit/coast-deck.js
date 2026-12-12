@@ -196,7 +196,7 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    lines[1].textContent=actual?.lyrics?.current?.text||'';
    lines[2].textContent=actual?.lyrics?.next?.text||'';
    const seek=$('.ec-seek');seek.disabled=!connected||!(actual?.duration_ms>0);
-   if(document.activeElement!==seek){seek.max=actual?.duration_ms||1;seek.value=actual?.position_ms||0;}
+   if(!seek.matches(':active')){seek.max=actual?.duration_ms||1;seek.value=actual?.position_ms||0;}
    $('[data-do="record-play"]').textContent=['playing','buffering'].includes(actual?.state)?'Ⅱ':'▶';
    for(const b of host.querySelectorAll('[data-do^="record-"]'))b.disabled=!connected;
    $('.ec-record-error').textContent=error||'';

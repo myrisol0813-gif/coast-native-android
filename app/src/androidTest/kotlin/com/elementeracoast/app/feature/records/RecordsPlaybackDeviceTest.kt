@@ -1,5 +1,6 @@
 package com.elementeracoast.app.feature.records
 import kotlinx.serialization.json.*
+import kotlinx.serialization.encodeToString
 import android.content.ComponentName
 import com.elementeracoast.app.core.local.*
 import com.elementeracoast.app.feature.wolf.OfflineV2HtmlArchive
@@ -20,6 +21,15 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RecordsPlaybackDeviceTest {
+ @Test fun webMetadataEnvelopeMatches(){
+  val data=ArchiveLibrary(1,
+   listOf(ArchiveTrack("id-1","Test","","local","none",emptyList(),"",emptyList(),false,null,null,null)),
+   listOf(RecordPlaylist("p","List",listOf("id-1"))),
+   RecordSettings(listOf("id-1"),"id-1",0L,0.5f,"off",false,true,false))
+  RecordArchive.validate(data)
+  val bytes=Json{encodeDefaults=true}.encodeToString(RecordEnvelope("device_records",data)).encodeToByteArray()
+  assertEquals("74e6129bfb2ddde8cb423575013ba05bf1a95354a358f1ddbdc58b20a2ef6e69",RecordArchive.describe(bytes.inputStream()).objectSha256)
+ }
  @Test fun deviceArchivePortableRoundTrip(){
   val app=InstrumentationRegistry.getInstrumentation().targetContext
   val dir=java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(),"records-roundtrip").toFile()
@@ -58,6 +68,23 @@ class RecordsPlaybackDeviceTest {
     val text=z.getInputStream(z.getEntry("records/1.html")).bufferedReader().use{it.readText()}
     assertTrue(text.contains("test review")&&text.contains("<audio"))
    }
+   val files=RecordFiles(dest,restored)
+   val text=File(dir,"test.txt")
+   text.writeBytes("A\r\nB".toByteArray(Charsets.UTF_16))
+   assertEquals("A\nB",files.readText(Uri.fromFile(text)))
+   assertTrue(runCatching{files.deleteTrack(first.id)}.isFailure)
+   val shared=copy.copy(id="shared",reviews=emptyList())
+   val original=File(requireNotNull(Uri.parse(copy.uri).path))
+   restored.saveTracks(restored.tracks()+shared)
+   restored.savePlayback(copy.id,50L,listOf(copy.id,first.id))
+   assertTrue(files.deleteTrack(copy.id))
+   assertTrue(original.exists())
+   assertEquals(listOf(first.id),restored.playlists().single().track_ids)
+   assertEquals(first.id,restored.lastId());assertEquals(0L,restored.lastPosition())
+   assertTrue(files.deleteTrack(shared.id))
+   assertFalse(original.exists())
+   assertTrue(RecordFiles(src,library).deleteTrack(custom.id))
+   assertTrue(tone.exists())
   }finally{app.deleteSharedPreferences(dir.name+"input");app.deleteSharedPreferences(dir.name+"output");dir.deleteRecursively()}
  }
  @Test fun actualAudioContinuesAfterControllerRelease(){

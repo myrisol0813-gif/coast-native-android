@@ -32,14 +32,29 @@ internal class RecordsStore(context: Context) {
         review
     }
     fun saveTracks(tracks: List<RecordTrack>) { check(prefs.edit().putString("tracks",json.encodeToString(tracks)).commit()) }
-    fun update(id:String,change:(RecordTrack)->RecordTrack) {
+    fun update(id:String,change:(RecordTrack)->RecordTrack) = synchronized(prefs) {
         val rows=tracks()
         require(rows.any{it.id==id}){"曲目不存在"}
         saveTracks(rows.map{if(it.id==id)change(it)else it})
     }
     fun saveLyrics(id: String, text: String) {
+        require(text.length<=1000000&&'\u0000' !in text){"歌词文本无效或过长"}
         val lines=RecordsContract.parseLrc(text)
-        saveTracks(tracks().map { if(it.id==id)it.copy(lyrics_kind=if(lines.isNotEmpty())"timed" else if(text.isBlank())"none" else "plain",lyrics=lines,lyrics_text=text) else it })
+        require(lines.all{it.text.length<=100000}){"单行过长"}
+        update(id){it.copy(lyrics_kind=if(lines.isNotEmpty())"timed" else if(text.isBlank())"none" else "plain",lyrics=lines,lyrics_text=text)}
+    }
+    fun removeImported(id:String):RecordTrack = synchronized(prefs) {
+        val all=tracks()
+        val old=all.single{it.id==id}
+        require(!old.uri.startsWith("asset:")){"内置曲目不能删除"}
+        val next=all.filterNot{it.id==id}
+        val lists=playlists().map{it.copy(track_ids=it.track_ids-id)}
+        val queue=prefs.getString("queue",null)?.let{json.decodeFromString<List<String>>(it)}.orEmpty()-id
+        val edit=prefs.edit().putString("tracks",json.encodeToString(next))
+            .putString("playlists",json.encodeToString(lists)).putString("queue",json.encodeToString(queue))
+        if(lastId()==id)edit.putString("lastId",queue.firstOrNull()).putLong("position",0L)
+        check(edit.commit()){"曲库未能保存"}
+        old
     }
     fun playlists(): List<RecordPlaylist> = prefs.getString("playlists",null)?.let{json.decodeFromString<List<RecordPlaylist>>(it)}.orEmpty()
     fun savePlaylist(id:String?, name:String, ids:List<String>):RecordPlaylist {

@@ -49,6 +49,42 @@ internal class RecordFiles(private val app:Context,private val store:RecordsStor
         if(info.outMimeType !in setOf("image/jpeg","image/png","image/webp"))return null
         return "data:"+info.outMimeType+";base64,"+Base64.encodeToString(file.readBytes(),Base64.NO_WRAP)
     }
+    fun readText(uri:Uri):String {
+        val bytes=requireNotNull(resolver.openInputStream(uri)).use{input->
+            val output=java.io.ByteArrayOutputStream()
+            val buffer=ByteArray(8192)
+            while(true){
+                val n=input.read(buffer)
+                if(n<0)break
+                require(output.size()+n<=4000000){"请选择 4 MB 以内的歌词文本"}
+                output.write(buffer,0,n)
+            }
+            output.toByteArray()
+        }
+        val utf16=bytes.size>=2&&setOf(bytes[0].toInt(),bytes[1].toInt())==setOf(-1,-2)
+        val charset=if(utf16)Charsets.UTF_16 else Charsets.UTF_8
+        val text=charset.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+            .removePrefix("\uFEFF").replace("\r\n","\n").replace('\r','\n')
+        require(text.isNotBlank()&&text.length<=1000000&&'\u0000' !in text){"歌词文本无效或过长"}
+        return text
+    }
+    // Only private UUID copies are owned. Never delete the document behind a URI.
+    private fun discard(old:RecordTrack):Boolean {
+        val remaining=store.tracks()
+        val uri=Uri.parse(old.uri)
+        if(uri.scheme=="content"&&remaining.none{it.uri==old.uri}){
+            runCatching{resolver.releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+        }
+        val copy=uri.path?.let{File(it)}?.takeIf{uri.scheme=="file"&&it.parentFile==root}?.name
+        val files=listOfNotNull(copy,old.cover).distinct().filter{it.matches(Regex("[a-f0-9-]{36}"))}
+        return files.map{name->
+            val file=File(root,name)
+            remaining.any{it.cover==name||it.uri==Uri.fromFile(file).toString()}||!file.exists()||file.delete()
+        }.all{it}
+    }
+    fun deleteTrack(id:String):Boolean = synchronized(store.preferences()){
+        discard(store.removeImported(id))
+    }
     fun setCover(id:String,uri:Uri){
         val file=copy(uri,8L*1024*1024)
         val before=store.tracks()
@@ -79,17 +115,14 @@ internal class RecordFiles(private val app:Context,private val store:RecordsStor
         val track=existing?.copy(uri=path,duration_ms=details.third)?:RecordTrack(UUID.randomUUID().toString(),details.first.take(200),path,artist=details.second.take(200),duration_ms=details.third)
         try {
             if(reference)resolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            if(existing==null)store.saveTracks(store.tracks()+track)
+            if(existing==null)synchronized(store.preferences()){store.saveTracks(store.tracks()+track)}
             else store.update(existing.id){it.copy(uri=path,duration_ms=details.third)}
         }catch(e:Exception){
             file?.delete()
             if(reference&&!originalGrant)runCatching{resolver.releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}
             throw e
         }
-        if(existing!=null&&store.tracks().none{it.uri==existing.uri}){
-            val old=Uri.parse(existing.uri)
-            if(old.scheme=="file")old.path?.let{File(it)}?.takeIf{it.parentFile==root&&it.name.matches(Regex("[a-f0-9-]{36}"))}?.delete()
-        }
+        if(existing!=null)discard(existing)
         return track
     }
 }

@@ -48,6 +48,20 @@ import kotlinx.coroutines.Dispatchers
     var volume by remember{mutableFloatStateOf(1f)}
     var line by remember{mutableStateOf("1")}
     var removeId by remember{mutableStateOf<String?>(null)}
+    var deleteTrackId by remember{mutableStateOf<String?>(null)}
+    val textFile=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        val id=lyricId
+        if(id!=null&&uri!=null){
+            busy=true
+            scope.launch{
+                try{
+                    val text=withContext(Dispatchers.IO){files.readText(uri)}
+                    if(lyricId==id){lyricText=text;line="1";error=""}
+                }catch(e:Exception){error="无法读取，请选择 4 MB 以内的 UTF-8 或带字节序标记的 UTF-16 文本"}
+                finally{busy=false}
+            }
+        }
+    }
     fun importing(work:()->Unit){
         busy=true
         scope.launch{
@@ -173,8 +187,13 @@ import kotlinx.coroutines.Dispatchers
                     OutlinedTextField(value=artist,onValueChange={artist=it.take(200)},label={Text("艺人")})
                     TextButton(enabled=!busy&&title.isNotBlank(),onClick={store.update(t.id){it.copy(title=title.trim(),artist=artist.trim())};tracks=store.tracks()}){Text("保存信息")}
                     TextButton(enabled=!busy,onClick={cover.launch(arrayOf("image/jpeg","image/png","image/webp"))}){Text(if(t.cover==null)"导入封面" else "更换封面")}
-                    if(!t.uri.startsWith("asset:"))TextButton(enabled=!busy,onClick={locate.launch(arrayOf("audio/*"))}){Text("重新定位音频")}
+                    if(!t.uri.startsWith("asset:")){
+                        Text(if(t.uri.isBlank())"原件缺失，请重新定位" else if(t.uri.startsWith("content:"))"引用原件" else "本机副本")
+                        TextButton(enabled=!busy,onClick={locate.launch(arrayOf("audio/*"))}){Text("重新定位音频")}
+                        TextButton(enabled=!busy,onClick={deleteTrackId=t.id}){Text("删除曲目")}
+                    }
                 }
+                TextButton(enabled=!busy,onClick={textFile.launch(arrayOf("*/*"))}){Text("导入 LRC 或 TXT 到编辑框")}
                 OutlinedTextField(value=lyricText,onValueChange={lyricText=it},label={Text("LRC 或普通歌词")})
                 OutlinedTextField(value=line,onValueChange={line=it.filter(Char::isDigit).take(6)},label={Text("校准行号，从 1 开始")})
                 TextButton(enabled=snapshot.track_id==lyricId&&duration>0,onClick={
@@ -184,7 +203,10 @@ import kotlinx.coroutines.Dispatchers
                         line=(index+2).toString();error=""
                     }catch(e:Exception){error=e.message?:"校准失败"}
                 }){Text("本行对齐当前时间")}
-                TextButton(enabled=!busy,onClick={lyricId?.let{store.saveLyrics(it,lyricText);tracks=store.tracks()}}){Text("保存歌词")}
+                TextButton(enabled=!busy,onClick={
+                    try{store.saveLyrics(requireNotNull(lyricId),lyricText);tracks=store.tracks();error=""}
+                    catch(e:Exception){error=e.message?:"歌词保存失败"}
+                }){Text("保存歌词")}
                 OutlinedTextField(value=reviewText,onValueChange={reviewText=it},label={Text("曲评")})
                 TextButton(onClick={try{store.addReview(requireNotNull(lyricId),reviewText);tracks=store.tracks();reviewText=""}catch(e:Exception){error=e.message?:"保存失败"}}){Text("保存曲评")}
                 LazyColumn(Modifier.heightIn(max=120.dp)){items(tracks.find{it.id==lyricId}?.reviews.orEmpty(),key={it.id}){Text((it.model_version?:it.author)+" · "+it.created_at+"\n"+it.body)}}
@@ -193,6 +215,25 @@ import kotlinx.coroutines.Dispatchers
             if(snapshot.state=="error")Text(controller?.playerError?.message?:"音频不可播放")
         }
     },confirmButton={TextButton(onClick=onClose){Text("关闭")}})
+    deleteTrackId?.let{id->
+        AlertDialog(onDismissRequest={deleteTrackId=null},title={Text("删除这首本地曲目？")},
+            text={Text("将移除本机副本或引用、封面、歌词、曲评和歌单中的关联。外部原文件会保留。")},
+            confirmButton={TextButton(onClick={
+                deleteTrackId=null
+                try{
+                    val cleared=files.deleteTrack(id)
+                    LivePlayback.player?.let{player->
+                        if(player.currentMediaItem?.mediaId==id)player.pause()
+                        for(i in player.mediaItemCount-1 downTo 0){
+                            if(player.getMediaItemAt(i).mediaId==id)player.removeMediaItem(i)
+                        }
+                    }
+                    if(lyricId==id){lyricId=null;lyricText="";reviewText=""}
+                    error=if(cleared)"" else "曲目已移除，部分本地文件未能清理"
+                }catch(e:Exception){error=e.message?:"删除失败"}
+                finally{tracks=store.tracks();playlists=store.playlists()}
+            }){Text("删除")}},dismissButton={TextButton(onClick={deleteTrackId=null}){Text("取消")}})
+    }
     removeId?.let{id->
         AlertDialog(onDismissRequest={removeId=null},title={Text("从歌单移除这首歌？")},text={Text("保留曲库原件与当前队列。")},
             confirmButton={TextButton(onClick={
