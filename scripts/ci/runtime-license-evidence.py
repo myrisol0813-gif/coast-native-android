@@ -72,6 +72,10 @@ def android(item):
                 licenses = len(xml.findall('{*}licenses/{*}license'))
         except ET.ParseError:
             pass
+    if licenses:
+        declarations = [(x.findtext('{*}name') or '', x.findtext('{*}url') or '') for x in xml.findall('{*}licenses/{*}license')]
+        # These are upstream public POM fields; JSON escapes line breaks.
+        print('ANDROID_POM_LICENSE ' + gav + ' ' + json.dumps(declarations, ensure_ascii=True), flush=True)
     src_count, src_notice_digest = archive_evidence(sources) if sources else (0, '-')
     art = ';'.join(f'{k}:{v[0]}:noticeCount={v[1]}:noticeDigest={v[2]}' for k,v in sorted(artifacts.items()))
     return (gav, licenses, src_count, 'ANDROID_LICENSE_EVIDENCE ' + gav +
