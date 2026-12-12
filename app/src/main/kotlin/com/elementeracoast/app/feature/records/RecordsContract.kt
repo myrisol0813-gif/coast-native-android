@@ -14,6 +14,7 @@ import com.elementeracoast.app.core.remote.RemotePlayback
 internal object LivePlayback {
     // Installed and cleared by the existing session service on the main thread.
     var read:(()->RemotePlayback?)?=null
+    var reload:(()->Unit)?=null
 }
 object RecordsContract {
     fun timestamp(ms:Long):String = String.format(java.util.Locale.ROOT,"[%02d:%02d.%03d]",ms/60000,ms/1000%60,ms%1000)

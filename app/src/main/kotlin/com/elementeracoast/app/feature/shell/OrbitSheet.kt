@@ -88,10 +88,10 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
         else {
             val c = controller
             if (c != null) try {
-                val tracks = store.tracks()
+                val tracks = store.tracks().filter{it.uri.isNotBlank()}
                 fun select(id: String) {
                     val i = tracks.indexOfFirst { it.id == id }
-                    if (i >= 0) { c.setMediaItems(tracks.map(::recordItem), i, 0); c.prepare(); c.play() }
+                    if (i >= 0) { c.setMediaItems(tracks.map(::recordItem), i, 0); c.prepare(); c.play() }else connectionError="原件缺失，请在唱片机重新定位"
                 }
                 when (action) {
                     "record-play" -> if (c.playWhenReady&&c.playbackState!=Player.STATE_ENDED) c.pause() else if (c.currentMediaItem != null) {

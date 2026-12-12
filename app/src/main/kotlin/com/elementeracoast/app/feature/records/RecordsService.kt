@@ -67,6 +67,19 @@ class RecordsService : MediaSessionService() {
         val activity=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         session=MediaSession.Builder(this,player).setSessionActivity(activity).build()
         player.addListener(listener)
+        LivePlayback.reload={
+            if(!player.playWhenReady){
+                val rows=store.restoredQueue()
+                val index=rows.indexOfFirst{it.id==store.lastId()}.coerceAtLeast(0)
+                val p=store.preferences()
+                val shuffle=p.getBoolean("shuffle",false)
+                val repeat=p.getInt("repeat",Player.REPEAT_MODE_OFF)
+                val volume=p.getFloat("volume",1f)
+                player.setMediaItems(rows.map(::recordItem),index,store.lastPosition())
+                player.shuffleModeEnabled=shuffle;player.repeatMode=repeat;player.volume=volume
+                player.prepare()
+            }
+        }
         LivePlayback.read={
             if(Looper.myLooper()!=player.applicationLooper||player.playerError!=null)null
             else {
@@ -83,7 +96,7 @@ class RecordsService : MediaSessionService() {
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
     override fun onDestroy() {
-        LivePlayback.read=null
+        LivePlayback.read=null;LivePlayback.reload=null
         handler.removeCallbacks(persist)
         savePosition()
         player.removeListener(listener)

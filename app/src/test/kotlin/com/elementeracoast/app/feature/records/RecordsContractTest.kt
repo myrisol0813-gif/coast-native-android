@@ -14,6 +14,18 @@ class RecordsContractTest {
   assertFalse(next.asReality().contains("second"))
   assertNull(RecordsContract.projection(RecordsContract.snapshot(t,"error",0,4000)))
  }
+ @Test fun portableRecordWireRejectsConflictsAndPaths(){
+  val t=ArchiveTrack("fixture","test","","local","plain",emptyList(),"text",emptyList(),false,null,null,null)
+  val p=RecordPlaylist("set","list",listOf(t.id))
+  val data=ArchiveLibrary(1,listOf(t),listOf(p),RecordSettings(p.track_ids,t.id,0,1f,"all",false,true,true))
+  RecordArchive.validate(data)
+  assertTrue(runCatching{RecordArchive.validate(data.copy(tracks=listOf(t,t)))}.isFailure)
+  assertTrue(runCatching{RecordArchive.validate(data.copy(tracks=listOf(t.copy(id="../x"))))}.isFailure)
+  val bytes=ByteArray(1048580){(it%31).toByte()}
+  val d=RecordArchive.describe(bytes.inputStream())
+  assertEquals(2,d.chunks.size)
+  assertEquals(d,com.elementeracoast.app.core.local.ArchiveV2Chunks.validate(d))
+ }
  @Test fun lyricsAndSnapshot(){
   val lyrics=RecordsContract.parseLrc("[00:02.50][00:05.125]one\n[00:01]zero\n[00:99]bad")
   assertEquals(listOf(1000L,2500L,5125L),lyrics.map{it.at_ms})

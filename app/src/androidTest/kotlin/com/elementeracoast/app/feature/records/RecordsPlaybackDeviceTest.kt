@@ -1,5 +1,7 @@
 package com.elementeracoast.app.feature.records
 import android.content.ComponentName
+import com.elementeracoast.app.core.local.*
+import com.elementeracoast.app.feature.wolf.OfflineV2HtmlArchive
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
@@ -17,6 +19,46 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RecordsPlaybackDeviceTest {
+ @Test fun deviceArchivePortableRoundTrip(){
+  val app=InstrumentationRegistry.getInstrumentation().targetContext
+  val dir=java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(),"records-roundtrip").toFile()
+  fun workspace(label:String)=object:android.content.ContextWrapper(app){
+   override fun getApplicationContext():android.content.Context=this
+   override fun getFilesDir()=File(dir,label).apply{mkdirs()}
+   override fun getSharedPreferences(name:String,mode:Int)=app.getSharedPreferences(dir.name+label,mode)
+  }
+  try{
+   val src=workspace("input");val dest=workspace("output")
+   val library=RecordsStore(src)
+   val first=library.tracks().first()
+   val tone=File(src.filesDir,"test.wav")
+   app.assets.open("records/daisy-electronic.wav").use{input->tone.outputStream().use{input.copyTo(it)}}
+   val custom=RecordTrack("test-id","device test",Uri.fromFile(tone).toString())
+   library.saveTracks(library.tracks()+custom)
+   library.saveLyrics(custom.id,"[00:00.123]fixture")
+   val review=library.addReview(custom.id,"test review")
+   val playlist=library.savePlaylist(null,"queue",listOf(custom.id,first.id))
+   val m=ArchiveV2Manifest("elementera-coast-archive",2,"local",app.packageName,java.time.Instant.now().toString(),
+    ArchiveV2Manifests.modules.map{ArchiveV2Coverage(it,"unavailable",0)},emptyList(),emptyList())
+   val base=File(dir,"base.zip");ArchiveV2ZipWriter(base.outputStream()).use{it.finish(m)}
+   val zip=File(dir,"full.zip")
+   val source=RecordArchive(src).append(base,m,zip,true)
+   val stage=ArchiveV2Stage(dir,"verified");assertEquals(source,ArchiveV2ZipReader.stage(zip,stage))
+   val restore=RecordArchive(dest)
+   restore.restore(source,stage,false);assertEquals(2,RecordsStore(dest).tracks().size)
+   restore.restore(source,stage,true);restore.restore(source,stage,true)
+   val restored=RecordsStore(dest)
+   assertEquals(playlist,restored.playlists().single())
+   val copy=restored.tracks().single{it.id==custom.id}
+   assertEquals(review,copy.reviews.single());assertEquals(123L,copy.lyrics.single().at_ms)
+   assertArrayEquals(tone.readBytes(),File(requireNotNull(Uri.parse(copy.uri).path)).readBytes())
+   val html=File(dir,"read.zip");html.outputStream().use{OfflineV2HtmlArchive.write(zip,it)}
+   java.util.zip.ZipFile(html).use{z->
+    val text=z.getInputStream(z.getEntry("records/1.html")).bufferedReader().use{it.readText()}
+    assertTrue(text.contains("test review")&&text.contains("<audio"))
+   }
+  }finally{app.deleteSharedPreferences(dir.name+"input");app.deleteSharedPreferences(dir.name+"output");dir.deleteRecursively()}
+ }
  @Test fun actualAudioContinuesAfterControllerRelease(){
   val ins=InstrumentationRegistry.getInstrumentation();val ctx=ins.targetContext
   val file=File(ctx.cacheDir,"records-test-tone.wav")

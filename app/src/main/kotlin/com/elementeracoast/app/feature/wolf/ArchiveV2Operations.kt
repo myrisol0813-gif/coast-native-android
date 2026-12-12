@@ -1,6 +1,7 @@
 package com.elementeracoast.app.feature.wolf
 
 import com.elementeracoast.app.BuildConfig
+import com.elementeracoast.app.feature.records.RecordArchive
 import com.elementeracoast.app.core.local.*
 import com.elementeracoast.app.core.network.CoastApiClient
 import android.content.Context
@@ -17,6 +18,10 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
         require(root.isDirectory||root.mkdirs())
         return File(root,UUID.randomUUID().toString()).also { require(it.mkdir()) }
     }
+    var includeAudio=false
+    suspend fun restoreMusic(input:Imported,confirm:Boolean):JsonObject=withContext(Dispatchers.IO){
+        RecordArchive(context).restore(input.manifest,input.stage,confirm)
+    }
     suspend fun export(progress:(Int,Long)->Unit):Pair<File,ArchiveV2Manifest> = withContext(Dispatchers.IO) {
         val dir=folder();val file=File(dir,"archive.zip")
         try {
@@ -24,7 +29,10 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
                 require(NativeWorkspace.isLocal)
                 ArchiveV2Local.export(NativeWorkspace.persistence(context),BuildConfig.APPLICATION_ID,file,context.filesDir,com.elementeracoast.app.feature.daily.resthome.RestHomeArtwork(context).catalog)
             }else ArchiveV2NativeCollector.collectCloud(api,file,BuildConfig.APPLICATION_ID,progress)
-            file to manifest
+            val complete=File(dir,"complete.zip")
+            val archive=RecordArchive(context).append(file,manifest,complete,includeAudio)
+            file.delete()
+            complete to archive
         }catch(e:Throwable){dir.deleteRecursively();throw e}
     }
     class Imported(val directory:File,val manifest:ArchiveV2Manifest,val stage:ArchiveV2Stage) {

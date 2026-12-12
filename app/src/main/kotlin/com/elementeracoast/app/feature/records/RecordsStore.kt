@@ -19,6 +19,7 @@ internal class RecordsStore(context: Context) {
             json.decodeFromJsonElement(RecordTrack.serializer(),JsonObject(row+("uri" to JsonPrimitive("asset:///records/"+row.getValue("file").jsonPrimitive.content))))
         }
     } }
+    fun pristine(id:String)=builtins.find{it.id==id}==tracks().find{it.id==id}
     fun tracks(): List<RecordTrack> {
         val saved=prefs.getString("tracks",null)?.let{json.decodeFromString<List<RecordTrack>>(it)}.orEmpty()
         return builtins.map{t->saved.find{it.id==t.id}?.copy(uri=t.uri,duration_ms=t.duration_ms)?:t}+saved.filter{t->builtins.none{it.id==t.id}}
@@ -52,7 +53,8 @@ internal class RecordsStore(context: Context) {
     fun deletePlaylist(id:String) { check(prefs.edit().putString("playlists",json.encodeToString(playlists().filterNot{it.id==id})).commit()) }
     fun restoredQueue():List<RecordTrack> {
         val all=tracks();val ids=prefs.getString("queue",null)?.let{json.decodeFromString<List<String>>(it)}.orEmpty()
-        return ids.mapNotNull{id->all.find{it.id==id}}.ifEmpty{all}
+        val playable=all.filter{it.uri.isNotBlank()}
+        return ids.mapNotNull{id->playable.find{it.id==id}}.ifEmpty{playable}
     }
     fun savePlayback(id:String,position:Long,queue:List<String>) {
         val keys=tracks().map{it.id}.toSet();if(id !in keys)return

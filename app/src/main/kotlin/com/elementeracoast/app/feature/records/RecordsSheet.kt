@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 
-@Composable internal fun RecordsSheet(onClose: () -> Unit) {
+@Composable internal fun RecordsSheet(onOpenDeck:()->Unit,onClose: () -> Unit) {
     val context=LocalContext.current
     val store=remember{RecordsStore(context)}
     var sidebar by remember{mutableStateOf(store.sidebarVisible())}
@@ -104,11 +104,13 @@ import kotlinx.coroutines.Dispatchers
     }
     fun play(id:String,queue:List<RecordTrack> = tracks){
         val c=controller?:run{error="播放器未连接";return}
-        val i=queue.indexOfFirst{it.id==id};if(i<0)return
-        c.setMediaItems(queue.map(::recordItem),i,0);c.prepare();c.play()
+        val playable=queue.filter{it.uri.isNotBlank()}
+        val i=playable.indexOfFirst{it.id==id};if(i<0){error="音频原件缺失，请重新定位";return}
+        c.setMediaItems(playable.map(::recordItem),i,0);c.prepare();c.play()
     }
     AlertDialog(onDismissRequest=onClose,title={Text("唱片机")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            TextButton(onClick=onOpenDeck){Text("打开光碟机")}
             Text(snapshot.title?:"尚未选曲")
             Text("队列 "+(queue.indexOf(snapshot.track_id.orEmpty())+1)+" / "+queue.size+" · "+(snapshot.position_ms?:0)/1000+" 秒")
             LazyColumn(Modifier.heightIn(max=100.dp)){

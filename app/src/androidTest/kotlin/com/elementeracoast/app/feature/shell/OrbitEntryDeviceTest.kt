@@ -71,6 +71,8 @@ class OrbitEntryDeviceTest {
         capture("drawer")
         mark("DECK_OPEN")
         control("同轨光碟机").click()
+        control("前往唱片机")
+        control("知道了").click()
         control("关闭光碟机")
         device.waitForIdle()
         mark("STICKER_SELECT")

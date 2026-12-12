@@ -71,6 +71,7 @@ internal object OfflineV2HtmlArchive {
             val byRecord=files.associateBy{it.row.module+"/"+it.row.id}
             fun key(item:Item)=item.row.module+"/"+item.row.id
             fun title(item:Item):String=when(item.kind){
+                "device_records"->"唱片柜"
                 "local_chat","chat"->item.data["conversation"].obj().s("title").ifBlank{item.row.id}
                 "library_books","library_chapters"->item.data.s("title").ifBlank{item.kind}
                 "library_notes"->when(item.data.s("kind")){"highlight"->"划线";"annotation"->"批注";else->"读后感"}
@@ -84,7 +85,8 @@ internal object OfflineV2HtmlArchive {
                     val own=mutableListOf<Media>()
                     for(hash in item.row.mediaObjects){
                         val d=objects.getValue(hash)
-                        val mime=item.data.s("mime").ifBlank{if(item.kind=="voice")"audio/mpeg" else "application/octet-stream"}
+                        val musicAsset=if(item.kind=="device_records")item.data["tracks"].arr().flatMap{listOf(it.obj()["cover"].obj(),it.obj()["audio"].obj())}.find{it.s("hash")==hash}else null
+                        val mime=musicAsset?.s("mime")?:item.data.s("mime").ifBlank{if(item.kind=="voice")"audio/mpeg" else "application/octet-stream"}
                         val path=mediaByHash[hash]?:("media/"+(mediaByHash.size+1)+"."+(extensions[mime]?:"bin")).also { path->
                             val original=stage.verify(d,d.size)
                             zip.putNextEntry(ZipEntry(path));original.inputStream().use{it.copyTo(zip)};zip.closeEntry()
@@ -101,6 +103,26 @@ internal object OfflineV2HtmlArchive {
                     val data=full(item)
                     val header="<a href=\"../index.html\">返回归档</a><h1>"+esc(title(item))+"</h1>"
                     val body=when {
+                        item.kind=="device_records"->buildString{
+                            val tracks=data["tracks"].arr().map{it.obj()}
+                            val titles=tracks.associate{it.s("id") to it.s("title")}
+                            for(p in data["playlists"].arr().map{it.obj()}){
+                                append("<section><h2>"+esc(p.s("name"))+"</h2><ol>")
+                                p["track_ids"].arr().forEach{append("<li>"+esc(titles[it.jsonPrimitive.content].orEmpty())+"</li>")}
+                                append("</ol></section>")
+                            }
+                            for(t in tracks){
+                                append("<article><h2>"+esc(t.s("title"))+"</h2><small>"+esc(t.s("artist"))+" · "+esc(t.s("version"))+"</small>")
+                                for(asset in listOf(t["cover"].obj(),t["audio"].obj())){
+                                    val index=item.row.mediaObjects.indexOf(asset.s("hash"))
+                                    mediaByRecord[key(item)]?.getOrNull(index)?.let{append(media(it))}
+                                }
+                                if(t["audio"].obj().isEmpty()&&t.s("builtin")!="true")append("<p>未附音频，请重新定位原件。</p>")
+                                append("<pre>"+esc(t.s("lyrics_text").ifEmpty{t["lyrics"].arr().joinToString("\n"){it.obj().s("at_ms")+" ms · "+it.obj().s("text")}})+"</pre>")
+                                for(v in t["reviews"].arr().map{it.obj()})append("<small>"+esc(v.s("author")+" · "+v.s("model_version")+" · "+v.s("created_at"))+"</small><p>"+esc(v.s("body"))+"</p>")
+                                append("</article>")
+                            }
+                        }
                         item.row.module=="chat"->{
                             val conv=data["conversation"].obj()
                             val history=(data["history"]?:data["history_json"]).let { if(it is JsonPrimitive)Json.parseToJsonElement(it.content).obj() else it.obj() }
