@@ -81,7 +81,10 @@ class LocalToolSessionTest {
         val result=active.execute("actual","global_excerpt_propose","""{"proposed_body":"synthetic new","reason":"fixture"}""")
         assertTrue(result.output,result.ok);assertTrue(result.output.contains("pending"))
         assertEquals("synthetic first",p.body(module));assertEquals(1,p.read(module)!!.candidates.size)
-        assertFalse(active.execute("duplicate","global_excerpt_propose","""{"proposed_body":"duplicate","reason":"fixture"}""").ok)
+        assertFalse(active.execute("actual","global_excerpt_propose","""{"proposed_body":"synthetic new","reason":"fixture"}""").ok)
+        val repeat=active.execute("same-draft","global_excerpt_propose","""{"proposed_body":"synthetic new","reason":"fixture"}""")
+        assertTrue(repeat.output,repeat.ok)
+        assertEquals(1,p.read(module)!!.candidates.size)
         assertEquals(1,p.read(module)!!.revisions.size)
     }
     @Test fun windowWorkbenchInvitationFollowsActualToolsAndOverrides(){
