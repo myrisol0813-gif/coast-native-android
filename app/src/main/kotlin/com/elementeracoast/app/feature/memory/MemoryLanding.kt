@@ -142,7 +142,11 @@ fun MemoryLanding(
                     GlobalExcerptScreen(repository = repository, onSnackbar = onSnackbar,onOpenSource=onOpenSource)
                 }
                 MemoryTab.Notebook -> Column(Modifier.fillMaxSize()) {
-                    MemoryTabs(tab, selectTab, notebookAvailable)
+                    var sections by remember{mutableStateOf(false)}
+                    androidx.compose.material3.TextButton(onClick={sections=!sections}) {
+                        androidx.compose.material3.Text(if(sections)"收起记忆目录" else "切换记忆栏目 ▾")
+                    }
+                    if(sections)MemoryTabs(tab,selectTab,notebookAvailable)
                     NotebookScreen(repository,onSnackbar,modifier=Modifier.weight(1f))
                 }
                 MemoryTab.Instructions -> Column(Modifier.fillMaxSize()) {

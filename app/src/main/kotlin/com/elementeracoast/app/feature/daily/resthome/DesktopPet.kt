@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
@@ -90,15 +90,15 @@ private fun SharedPreferences.petValue()=DesktopPetPreferences(getBoolean("enabl
     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(s in listOf(4,8,15))FilterChip(value.stay==s,{prefs.edit().putInt("stay",s).apply()},{Text("${s}秒")})}
     Text("输出呈现")
     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((key,label) in listOf("abstract" to "抽象字符","visible" to "当前可见回复"))FilterChip(value.output==key,{prefs.edit().putString("output",key).apply()},{Text(label)})}
-    Text("关闭呈现不会修改休憩周期；仅本应用前台，不读取键入正文。原生桌宠在不遮挡正文的保留活动区内移动。",style=MaterialTheme.typography.labelSmall)
+    Text("关闭呈现不会修改休憩周期；仅本应用前台，不读取键入正文。两只可以单独拖动，松手后按所选时间归位。点击自己的形象回家。",style=MaterialTheme.typography.labelSmall)
 }
 internal fun desktopPetDragPosition(position:Float,delta:Float,travel:Float):Float=if(travel>0f)(position+delta/travel).coerceIn(0f,1f)else position
 
-// One placement and one release job per actual foreground lane. Resize/IME
+// Each pet has a separate origin and release job. Resize/IME
 // changes only map the normalized coordinates; they cannot restart the timer.
-private class DesktopPetPlacement(private val scope:CoroutineScope){
+private class DesktopPetPlacement(private val scope:CoroutineScope,private val startX:Float,private val startY:Float){
     data class State(val x:Float=1f,val y:Float=.5f,val dragging:Boolean=false,val held:Boolean=false)
-    var state by mutableStateOf(State())
+    var state by mutableStateOf(State(startX,startY))
         private set
     private var returnJob:Job?=null
     fun begin(){
@@ -116,7 +116,7 @@ private class DesktopPetPlacement(private val scope:CoroutineScope){
         val deadline=android.os.SystemClock.elapsedRealtime()+stay*1000L
         returnJob=scope.launch{
             delay((deadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
-            state=State()
+            state=State(startX,startY)
             returnJob=null
         }
     }
@@ -143,7 +143,7 @@ internal object DesktopPetLifecycleObservation{
 private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,val door:Bitmap?,val keyboard:Bitmap,val ball:Bitmap,val paper:Bitmap,val tool:Bitmap,val book:Bitmap,val humanBall:Boolean,val cache:RestHomeRenderCache)
 
 /** Foreground presentation only, from the same owner repositories.
- * Reserved lane avoids covering messages or composer. */
+ * The chat overlay is constrained to the message viewport, outside the composer. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable internal fun DesktopPetBar(localMode:Boolean,prefs:DesktopPetPreferences,typing:Boolean,phase:String?,visibleReply:String,sourceId:String,model:String,modelBusy:Boolean,onVisit:()->Unit){
     val context=LocalContext.current.applicationContext
@@ -183,9 +183,10 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
     val f=frame?:return
     var menu by remember(f.mode,sourceId,model){mutableStateOf(false)}
     val journal=remember(context,localMode){RestJournalRepository.production(context)}
+    var response by remember(sourceId,model){mutableStateOf<JsonObject?>(null)}
     if(menu&&f.mode=="pet")AlertDialog(onDismissRequest={menu=false},title={Text("桌宠互动")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
-            if(sourceId.isNotBlank()&&model.isNotBlank())RestInteractionPanel(journal,f.cache,sourceId,model,null,"outside",modelBusy){}
+            if(sourceId.isNotBlank()&&model.isNotBlank())RestInteractionPanel(journal,f.cache,sourceId,model,null,"outside",modelBusy){response=it}
             else Text("请先打开自己的普通聊天或无线电波窗口。")
         }
     },confirmButton={TextButton(onClick={menu=false}){Text("关闭")}},dismissButton={TextButton(onClick={menu=false;onVisit()}){Text("回家")}})
@@ -200,44 +201,57 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
         }
     }
     val activePhase=if(prefs.activity&&f.mode=="pet")observedPhase?:phase else null
-    val placementScope=rememberCoroutineScope()
-    val placement=remember(sourceId,prefs.follow){DesktopPetPlacement(placementScope)}
-    DisposableEffect(placement){onDispose{placement.close()}}
-    val placementState=placement.state
     val latestStay by rememberUpdatedState(prefs.stay)
-    BoxWithConstraints(Modifier.fillMaxWidth().height((prefs.size+24).dp).padding(horizontal=8.dp).clipToBounds().testTag("desktop_pet_lane").semantics{
+    val near=prefs.follow=="near"
+    val placementScope=rememberCoroutineScope()
+    val homeY=if(near).82f else .22f
+    val modelPlacement=remember(sourceId,near){DesktopPetPlacement(placementScope,1f,homeY)}
+    val humanPlacement=remember(sourceId,near){DesktopPetPlacement(placementScope,0f,homeY)}
+    DisposableEffect(modelPlacement,humanPlacement){onDispose{modelPlacement.close();humanPlacement.close()}}
+    val placementState=modelPlacement.state
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=6.dp,vertical=6.dp).clipToBounds().testTag("desktop_pet_lane").semantics{
         testTagsAsResourceId=true;contentDescription="桌宠活动区"
         stateDescription="mode="+f.mode+";actors="+(if(f.human==null)1 else 2)+";typing="+(prefs.activity&&typing&&f.human!=null)+";phase="+(activePhase?:"idle")+";position="+placementState.x+";vertical="+placementState.y+";held="+placementState.held
-    },contentAlignment=Alignment.TopStart){
-      val actors=if(f.human!=null)2 else 1
-      val slots=if(prefs.activity)(if(f.human!=null)80.dp else 42.dp).coerceAtMost(maxWidth/3) else 0.dp
-      val actorSize=prefs.size.dp.coerceAtMost((maxWidth-slots).coerceAtLeast(0.dp)/actors).coerceAtMost(maxHeight)
-      val groupWidth=actorSize*actors+slots
-      val travel=(maxWidth-groupWidth).coerceAtLeast(0.dp)
-      val travelY=(maxHeight-actorSize).coerceAtLeast(0.dp)
-      val density=LocalDensity.current
-      val latestTravel by rememberUpdatedState(with(density){travel.toPx() to travelY.toPx()})
-      Row(Modifier.offset(x=travel*placementState.x,y=travelY*placementState.y).width(groupWidth).height(actorSize),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
-        if(prefs.activity&&typing&&f.human!=null){
-            Row(Modifier.width(38.dp),verticalAlignment=Alignment.CenterVertically){if(f.humanBall)PetMotionIcon(f.ball,"本应用输入活动",18,"typing");PetMotionIcon(f.keyboard,"本应用输入活动",20,"typing")}
-        }
-        f.human?.let{Image(it.asImageBitmap(),"我的形象",Modifier.size((actorSize-8.dp).coerceAtLeast(0.dp)),contentScale=ContentScale.Fit)}
-        if(activePhase in setOf("waiting","output","tool","reading")){
-            val activityLabel=when(activePhase){"tool"->"真实工具活动";"reading"->"真实资料读取";"output"->"正在输出";else->"正在等待回复"}
-            Column(Modifier.width(42.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                PetMotionIcon(when(activePhase){"tool"->f.tool;"reading"->f.book;else->f.paper},activityLabel,24,activePhase!!)
-                if(activePhase in setOf("waiting","output"))Text(if(activePhase=="waiting")"· ∙ ✧" else if(prefs.output=="visible")visibleReply.takeLast(36) else "≋ ∴ ·",maxLines=2,style=MaterialTheme.typography.labelSmall)
+    }){
+        if(maxHeight<56.dp||maxWidth<112.dp)return@BoxWithConstraints
+        val actorSize=minOf(prefs.size.dp,maxHeight,maxWidth/2)
+        val travel=maxWidth-actorSize
+        val travelY=maxHeight-actorSize
+        val density=LocalDensity.current
+        val latestTravel by rememberUpdatedState(with(density){travel.toPx() to travelY.toPx()})
+        val actor:@Composable (DesktopPetPlacement,Boolean,Bitmap)->Unit={placement,isModel,bitmap->
+            val pos=placement.state
+            val desc=if(isModel)"桌宠拖动区" else "我的形象拖动区"
+            val iconSide=if(pos.x>.5f)(-34).dp else actorSize
+            Box(Modifier.offset(x=travel*pos.x,y=travelY*pos.y).size(actorSize)){
+                Box(Modifier.fillMaxSize().testTag(if(isModel)"desktop_pet_handle" else "desktop_human_handle")
+                    .semantics{contentDescription=desc}.pointerInput(placement){
+                        detectDragGestures(onDragStart={placement.begin()},onDrag={change,amount->
+                            change.consume();val (tx,ty)=latestTravel
+                            placement.move(amount.x,amount.y,tx,ty)
+                        },onDragEnd={placement.release(latestStay)},onDragCancel={placement.release(latestStay)})
+                    }.clickable{if(!placement.state.dragging){if(!isModel||f.mode=="door")onVisit() else menu=true}},
+                    contentAlignment=Alignment.Center){
+                    if(isModel)f.door?.let{Image(it.asImageBitmap(),"休憩中 · 点击探望",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
+                    Image(bitmap.asImageBitmap(),when{!isModel->"我的形象";f.mode=="door"->"箱内形象";else->"桌宠 · 回家"},
+                        Modifier.size(if(isModel&&f.mode=="door")actorSize*.54f else actorSize-4.dp),contentScale=ContentScale.Fit)
+                }
+                if(isModel)response?.let{event->RestInteractionFeedback(f.cache,event,Modifier.align(Alignment.TopCenter)){if(event==response)response=null}}
+                Column(Modifier.offset(x=iconSide).width(34.dp).align(Alignment.CenterStart),horizontalAlignment=Alignment.CenterHorizontally){
+                    if(!isModel&&prefs.activity&&typing){
+                        if(f.humanBall)PetMotionIcon(f.ball,"本应用输入活动",18,"typing")
+                        PetMotionIcon(f.keyboard,"本应用输入活动",20,"typing")
+                    }
+                    if(isModel&&activePhase in setOf("waiting","output","tool","reading")){
+                        val label=when(activePhase){"tool"->"真实工具活动";"reading"->"真实资料读取";"output"->"正在输出";else->"正在等待回复"}
+                        PetMotionIcon(when(activePhase){"tool"->f.tool;"reading"->f.book;else->f.paper},label,24,activePhase!!)
+                        if(activePhase in setOf("waiting","output"))Text(if(activePhase=="waiting")"· ∙ ✧" else if(prefs.output=="visible")visibleReply.takeLast(36) else "≋ ∴ ·",maxLines=2,style=MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         }
-        Box(Modifier.size(actorSize).testTag("desktop_pet_handle").semantics{contentDescription="桌宠拖动区"}.pointerInput(placement){
-            detectDragGesturesAfterLongPress(onDragStart={placement.begin()},onDrag={change,amount->
-                change.consume();val (tx,ty)=latestTravel;placement.move(amount.x,amount.y,tx,ty)
-            },onDragEnd={placement.release(latestStay)},onDragCancel={placement.release(latestStay)})
-        }.clickable{if(!placement.state.dragging){if(f.mode=="door")onVisit() else menu=true}},contentAlignment=Alignment.Center){
-            f.door?.let{Image(it.asImageBitmap(),"休憩中 · 点击探望",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
-            Image(f.model.asImageBitmap(),if(f.mode=="door")"箱内形象" else "桌宠 · 回家",Modifier.size(if(f.mode=="door")actorSize*.54f else (actorSize-4.dp).coerceAtLeast(0.dp)),contentScale=ContentScale.Fit)
-        }
-    }
+        f.human?.let{actor(humanPlacement,false,it)}
+        actor(modelPlacement,true,f.model)
     }
 }
 @Composable private fun PetMotionIcon(bitmap:Bitmap,label:String,size:Int,phase:String){

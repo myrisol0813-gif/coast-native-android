@@ -50,6 +50,8 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
     var records by remember(sourceId,model,cycle){mutableStateOf<List<JsonObject>>(emptyList())}
     var status by remember{mutableStateOf("读取互动记录…")}
     var cursor by remember{mutableStateOf(false)}
+    var history by remember{mutableStateOf(false)}
+    var showEmoji by remember{mutableStateOf(false)}
     var menu by remember{mutableStateOf(false)}
     var gift by remember{mutableStateOf("amber")}
     var filling by remember{mutableStateOf("")}
@@ -92,8 +94,12 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
         }
     }
     Text("互动接收者："+model,style=MaterialTheme.typography.labelMedium)
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-        for((key,label) in touches)OutlinedButton(enabled=!saving&&pending==null,onClick={submit("touch",key)}){RestInteractionIcon(cache,"heart");Text(label)}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        for((key,label) in touches)FilledTonalButton(enabled=!saving&&pending==null,onClick={submit("touch",key)},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){Text(label)}
+    }
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        TextButton(onClick={showEmoji=!showEmoji}){Text("表情")}
+        TextButton(onClick={history=!history}){Text(if(history)"收起记录" else "互动记录")}
         if(canHoldFlower)OutlinedButton(enabled=!saving&&pending==null,onClick={submit("gift","flower")},modifier=Modifier.testTag("rest_home_gift_flower").semantics{testTagsAsResourceId=true}){Text("递花给 "+model)}
         OutlinedButton(enabled=!saving,onClick={menu=!menu}){RestInteractionIcon(cache,"jar");Text("零食罐")}
     }
@@ -104,13 +110,13 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
         OutlinedTextField(filling,{if(it.toByteArray().size<=1000)filling=it},label={Text("夹心可空（1000 UTF-8字节）")},modifier=Modifier.fillMaxWidth())
         Button(enabled=!saving&&pending==null,onClick={submit("gift",gift,filling)}){Text("递给 "+model)}
     }
-    Row(verticalAlignment=Alignment.CenterVertically){
+    if(showEmoji)Row(verticalAlignment=Alignment.CenterVertically){
         OutlinedTextField(emoji,{if(it.length<=96)emoji=it},label={Text("我的表情 · 最多三个")},modifier=Modifier.weight(1f),singleLine=true)
         TextButton(enabled=!saving&&pending==null&&emoji.isNotBlank(),onClick={submit("emoji",emoji)}){Text("发表情")}
     }
     if(pending!=null&&!saving)TextButton(onClick={submit()}){Text("重试未确认事件")}
     Text(status,style=MaterialTheme.typography.labelSmall)
-    for(e in records){
+    if(history)for(e in records){
         if(e.field("kind")=="behavior"){
             val a=com.elementeracoast.app.core.local.LocalRestJournal.behaviorBody(e.field("body"))
             Text("模型 · 持续 "+(a["pose"]?.jsonPrimitive?.contentOrNull?:"家具姿势")+" · 持物 "+(a["prop"]?.jsonPrimitive?.contentOrNull?:"无")+(a["short"]?.jsonPrimitive?.contentOrNull?.let{" · 短动作 "+it}?:"")+if(e["action_frozen"]?.jsonPrimitive?.booleanOrNull==true)" · 归档保留，动作未重放" else " · 动作记录（实际完成才显示）",style=MaterialTheme.typography.bodySmall)
@@ -125,5 +131,5 @@ private fun JsonObject.field(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orE
             (if(e.field("body").isNotEmpty())"："+e.field("body") else "")+
             (if(e.field("actor")=="human")if(e.field("delivered_at").isNotEmpty())" · 已传递" else if(e["delivery_frozen"]?.jsonPrimitive?.booleanOrNull==true)" · 归档保留，传递未授权" else " · 待传递" else " · 已保存表情"),style=MaterialTheme.typography.bodySmall)
     }
-    if(cursor)Text("当前显示最新20条；早期原记录保留。",style=MaterialTheme.typography.labelSmall)
+    if(history&&cursor)Text("当前显示最新20条；早期原记录保留。",style=MaterialTheme.typography.labelSmall)
 }

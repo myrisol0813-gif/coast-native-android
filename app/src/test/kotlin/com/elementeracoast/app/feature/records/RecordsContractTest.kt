@@ -2,6 +2,29 @@ package com.elementeracoast.app.feature.records
 import org.junit.Test
 import org.junit.Assert.*
 class RecordsContractTest {
+ @Test fun nextUpUsesTheCurrentSlotAfterRemoval(){
+    val q=listOf("before","now","after")
+    assertEquals(1,recordNextIndex(q,"now","before"))
+    assertEquals(2,recordNextIndex(q,"now","after"))
+    assertEquals(2,recordNextIndex(q,"now","outside"))
+    assertNull(recordNextIndex(q,"now","now"))
+    assertNull(recordNextIndex(q,null,"after"))
+    assertEquals("61:02",recordTime(3662000L))
+    val list=listOf(RecordTrack("a","first","asset:1",artist="artist"),RecordTrack("b","second","asset:2",reviews=listOf(RecordReview("r","b","owner",null,"0","summer"))))
+    assertEquals("a",recordSearch(list," Artist ").single().id)
+    assertEquals("b",recordSearch(list,"summer").single().id)
+    assertEquals(list,recordSearch(list," "))
+ }
+ @Test fun notebookFilterKeepsSequenceAndOriginalStatus(){
+    fun paper(i:Int,status:String)=com.elementeracoast.app.core.remote.RemoteNotebookPaper(
+        "p"+i,i,1,"sample "+i,status,1,0L,null,"model","c","window","chat","t","v")
+    val all=listOf(paper(3,"pending"),paper(2,"confirmed"),paper(1,"pending"))
+    fun filter(q:String,status:String)=com.elementeracoast.app.feature.memory.notebookMatches(all,q,status).map{it.seq}
+    assertEquals(listOf(3,1),filter("Window","pending"))
+    assertEquals(listOf(2),filter("#2","all"))
+    assertEquals(listOf(3,2,1),filter("model","all"))
+    assertTrue(filter("sample 2","pending").isEmpty())
+ }
  @Test fun captureDoesNotFollowNextPositionOrIncludePrivatePaths(){
   val lrc=RecordsContract.stampLine("first\nsecond",1,1234)
   assertEquals("first\n[00:01.234]second",lrc)
