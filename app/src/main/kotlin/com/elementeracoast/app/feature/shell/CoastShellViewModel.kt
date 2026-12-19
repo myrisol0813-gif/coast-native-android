@@ -740,18 +740,12 @@ class CoastShellViewModel(
         }
     }
 
-    fun sendMessage(text: String)=sendOrdinaryMessage(text,null)
-    fun sendMessageWithInput(text:String,seconds:(()->Int?)?)=sendOrdinaryMessage(text,null,seconds)
+    fun sendMessage(text: String)=sendOrdinaryMessage(text)
+    fun sendMessageWithInput(text:String,seconds:(()->Int?)?)=sendOrdinaryMessage(text,seconds)
 
-    fun sendRestHomeMessage(text:String,cid:String,cycle:String,kind:String,onAccepted:(String)->Unit){
-        val current=_state.value
-        val intent=com.elementeracoast.app.core.remote.RemoteRestHomeIntent(cycle,kind)
-        if(!intent.valid()||cid.isBlank()||cid!=current.activeConversationId||current.activeRoomType !in setOf(RoomType.Main,RoomType.Radio)||current.historyLoading||current.currentModel.isBlank()||text.isBlank()||current.pendingAttachments.isNotEmpty()||generationRun!=null){showPlaceholder("请先确认来源普通聊天、模型及空闲状态；未发送。");return}
-        sendOrdinaryMessage(text,intent,onRestAccepted=onAccepted)
-    }
-    private fun sendOrdinaryMessage(text: String,restHomeIntent:com.elementeracoast.app.core.remote.RemoteRestHomeIntent?,inputSeconds:(()->Int?)?=null,onRestAccepted:((String)->Unit)?=null) {
+    private fun sendOrdinaryMessage(text: String,inputSeconds:(()->Int?)?=null) {
         val clean = text.trim()
-        val pendingAttachments = if(restHomeIntent==null)_state.value.pendingAttachments else emptyList()
+        val pendingAttachments = _state.value.pendingAttachments
         if ((clean.isBlank() && pendingAttachments.isEmpty()) || generationJob?.isActive == true || _state.value.isStreaming || _state.value.attachmentUploading) return
         if (!localMode && _state.value.currentModel.isBlank() && _state.value.activeRoomType != RoomType.Lighthouse) {
             showPlaceholder("当前模型还没有从海岸载入，暂时不能发送。")
@@ -772,7 +766,7 @@ class CoastShellViewModel(
                     _state.update { it.copy(turnDeskReceipt = null) }
                 }
                 val baseHistory = historyForSend(conversationId)
-                val appended = ChatSyncMapper.appendUser(baseHistory, clean, pendingAttachments,restHomeIntent)
+                val appended = ChatSyncMapper.appendUser(baseHistory, clean, pendingAttachments)
                 if(!localMode && onlineHistoryBytes(appended.history).toLong()+(if(conversation.roomType==RoomType.Lighthouse)0 else 32000)>1800000){
                     showPlaceholder("在线窗口预计剩余容量不足，本条未发送；请保留原记录并换新窗口。")
                     return@launch
@@ -780,7 +774,7 @@ class CoastShellViewModel(
                 showHistory(conversationId, appended.history)
 
                 fun acceptSubmittedInput() {
-                    if(restHomeIntent==null)clearAcceptedDraft(conversationId,conversation.roomType,text)
+                    clearAcceptedDraft(conversationId,conversation.roomType,text)
                     val acceptedIds=pendingAttachments.map{it.id}.toSet()
                     _state.update { current ->
                         if(current.activeConversationId==conversationId)
@@ -816,7 +810,6 @@ class CoastShellViewModel(
                     return@launch
                 }
 
-                if(restHomeIntent!=null&&conversationId==submittedCid&&onRestAccepted!=null)withContext(Dispatchers.Main.immediate){onRestAccepted(appended.turnId)}
                 acceptSubmittedInput()
 
                 if (conversation.roomType == RoomType.Lighthouse || (localMode && submittedModel.isBlank())) {
@@ -831,7 +824,7 @@ class CoastShellViewModel(
                     appended.turnId,
                     submittedModel,
                     submittedCrossWindow,
-                    inputSeconds?.takeIf{restHomeIntent==null&&clean.isNotBlank()&&submittedCid==conversationId&&conversation.roomType in setOf(RoomType.Main,RoomType.Radio)}
+                    inputSeconds?.takeIf{clean.isNotBlank()&&submittedCid==conversationId&&conversation.roomType in setOf(RoomType.Main,RoomType.Radio)}
                 )
             } catch (error: CoastApiException) {
                 handleBackendError(error, "消息发送失败", keepAuthenticatedOnNetworkError = true)

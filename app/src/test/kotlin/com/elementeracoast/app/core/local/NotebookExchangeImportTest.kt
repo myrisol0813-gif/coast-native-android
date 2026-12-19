@@ -25,7 +25,7 @@ class NotebookExchangeImportTest {
             assertTrue(store.archivePapers().isEmpty())
             ArchiveV2Local.restore(m,stage,setOf("notebook"),app,target,true)
             assertEquals(rows,store.archivePapers().sortedBy{it.seq})
-            assertEquals("off",store.settings().mode);assertFalse(store.settings().inject)
+            assertTrue(target.get("local.notebook.settings.v1").isEmpty())
             assertEquals(portrait,LocalPortraitStore(target).body("self_portrait"))
             assertEquals(3,ArchiveV2Local.restore(m,stage,setOf("notebook"),app,target,true).counts.getValue("notebook").existing)
         }finally{dir.deleteRecursively()}

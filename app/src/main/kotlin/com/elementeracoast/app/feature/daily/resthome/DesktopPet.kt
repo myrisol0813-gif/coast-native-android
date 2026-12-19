@@ -122,16 +122,6 @@ private class DesktopPetPlacement(private val scope:CoroutineScope){
     }
     fun close(){returnJob?.cancel();returnJob=null}
 }
-internal fun desktopPetMode(journal:JsonObject):String?{
-    if((journal["ok"] as? JsonPrimitive)?.booleanOrNull!=true)return null
-    val settings=journal["settings"] as? JsonObject?:return null
-    val enabled=(settings["rest_enabled"] as? JsonPrimitive)?.booleanOrNull?:return null
-    if(!journal.containsKey("active_cycle"))return null
-    val cycle=journal["active_cycle"]
-    if(cycle==JsonNull)return "pet"
-    val id=((cycle as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
-    return if(enabled&&!id.isNullOrBlank())"door" else null
-}
 // Debug-only counters of actual composed/polling lifecycle, no event payloads.
 internal object DesktopPetLifecycleObservation{
     private val loops=AtomicInteger();private val motions=AtomicInteger()
@@ -140,12 +130,12 @@ internal object DesktopPetLifecycleObservation{
     fun activeLoops()=loops.get()
     fun activeMotions()=motions.get()
 }
-private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,val door:Bitmap?,val keyboard:Bitmap,val ball:Bitmap,val paper:Bitmap,val tool:Bitmap,val book:Bitmap,val humanBall:Boolean,val cache:RestHomeRenderCache)
+private data class PetFrame(val model:Bitmap,val human:Bitmap?,val keyboard:Bitmap,val ball:Bitmap,val paper:Bitmap,val tool:Bitmap,val book:Bitmap,val humanBall:Boolean,val cache:RestHomeRenderCache)
 
 /** Foreground presentation only, from the same owner repositories.
  * Reserved lane avoids covering messages or composer. */
 @OptIn(ExperimentalComposeUiApi::class)
-@Composable internal fun DesktopPetBar(localMode:Boolean,prefs:DesktopPetPreferences,typing:Boolean,phase:String?,visibleReply:String,sourceId:String,model:String,modelBusy:Boolean,onVisit:()->Unit){
+@Composable internal fun DesktopPetBar(localMode:Boolean,prefs:DesktopPetPreferences,typing:Boolean,phase:String?,visibleReply:String,sourceId:String,model:String,modelBusy:Boolean){
     val context=LocalContext.current.applicationContext
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val pixels=with(LocalDensity.current){prefs.size.dp.roundToPx()}.coerceIn(1,256)
@@ -157,18 +147,16 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
                 val art=withContext(Dispatchers.IO){RestHomeArtwork(context)}
                 val cache=RestHomeRenderCache(art)
                 try{
-                    val journal=RestJournalRepository.production(context)
                     val households=RestHomeHouseholds.production(context,art.catalog)
                     while(isActive){
                         try{
-                            val mode=desktopPetMode(journal.state())
-                            val household=if(mode!=null)households.read() else null
+                            val household=households.read()
                             if(household!=null)withContext(Dispatchers.IO){art.reloadPrivateBadges()}
-                            frame=if(mode==null||household==null)null else {
+                            frame=if(household==null)null else {
                                 val model=household.appearances.first{it.id==household.bindings["model"]}
                                 val human=if(household.humanEnabled)household.appearances.first{it.id==household.bindings["human"]}else null
                                 suspend fun draw(a:com.elementeracoast.app.core.model.RestHomeContract.Appearance)=cache.preview(a,"idle",pixels,pixels)
-                                PetFrame(mode,draw(model),human?.let{draw(it)},if(mode=="door")cache.interactionIcon("door",pixels)else null,
+                                PetFrame(draw(model),human?.let{draw(it)},
                                     cache.interactionIcon("keyboard",pixels),cache.interactionIcon("ball",pixels),cache.interactionIcon("paper",pixels),cache.interactionIcon("tool",pixels),cache.interactionIcon("book",pixels),
                                     human?.bodyId in setOf("snake","bird","penguin"),cache)
                             }
@@ -181,14 +169,14 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
         }
     }
     val f=frame?:return
-    var menu by remember(f.mode,sourceId,model){mutableStateOf(false)}
+    var menu by remember(sourceId,model){mutableStateOf(false)}
     val journal=remember(context,localMode){RestJournalRepository.production(context)}
-    if(menu&&f.mode=="pet")AlertDialog(onDismissRequest={menu=false},title={Text("桌宠互动")},text={
+    if(menu)AlertDialog(onDismissRequest={menu=false},title={Text("桌宠互动")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
             if(sourceId.isNotBlank()&&model.isNotBlank())RestInteractionPanel(journal,f.cache,sourceId,model,null,"outside",modelBusy){}
             else Text("请先打开自己的普通聊天或无线电波窗口。")
         }
-    },confirmButton={TextButton(onClick={menu=false}){Text("关闭")}},dismissButton={TextButton(onClick={menu=false;onVisit()}){Text("回家")}})
+    },confirmButton={TextButton(onClick={menu=false}){Text("关闭")}})
     val notice by ToolActivityBus.notice.collectAsState()
     var observedPhase by remember(sourceId,phase){mutableStateOf<String?>(null)}
     LaunchedEffect(notice,sourceId,phase){
@@ -199,7 +187,7 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
             if(remaining>0){observedPhase=n.petPhase;delay(remaining);observedPhase=null}
         }
     }
-    val activePhase=if(prefs.activity&&f.mode=="pet")observedPhase?:phase else null
+    val activePhase=if(prefs.activity)observedPhase?:phase else null
     val placementScope=rememberCoroutineScope()
     val placement=remember(sourceId,prefs.follow){DesktopPetPlacement(placementScope)}
     DisposableEffect(placement){onDispose{placement.close()}}
@@ -207,7 +195,7 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
     val latestStay by rememberUpdatedState(prefs.stay)
     BoxWithConstraints(Modifier.fillMaxWidth().height((prefs.size+24).dp).padding(horizontal=8.dp).clipToBounds().testTag("desktop_pet_lane").semantics{
         testTagsAsResourceId=true;contentDescription="桌宠活动区"
-        stateDescription="mode="+f.mode+";actors="+(if(f.human==null)1 else 2)+";typing="+(prefs.activity&&typing&&f.human!=null)+";phase="+(activePhase?:"idle")+";position="+placementState.x+";vertical="+placementState.y+";held="+placementState.held
+        stateDescription="mode=pet;actors="+(if(f.human==null)1 else 2)+";typing="+(prefs.activity&&typing&&f.human!=null)+";phase="+(activePhase?:"idle")+";position="+placementState.x+";vertical="+placementState.y+";held="+placementState.held
     },contentAlignment=Alignment.TopStart){
       val actors=if(f.human!=null)2 else 1
       val slots=if(prefs.activity)(if(f.human!=null)80.dp else 42.dp).coerceAtMost(maxWidth/3) else 0.dp
@@ -233,9 +221,8 @@ private data class PetFrame(val mode:String,val model:Bitmap,val human:Bitmap?,v
             detectDragGesturesAfterLongPress(onDragStart={placement.begin()},onDrag={change,amount->
                 change.consume();val (tx,ty)=latestTravel;placement.move(amount.x,amount.y,tx,ty)
             },onDragEnd={placement.release(latestStay)},onDragCancel={placement.release(latestStay)})
-        }.clickable{if(!placement.state.dragging){if(f.mode=="door")onVisit() else menu=true}},contentAlignment=Alignment.Center){
-            f.door?.let{Image(it.asImageBitmap(),"休憩中 · 点击探望",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
-            Image(f.model.asImageBitmap(),if(f.mode=="door")"箱内形象" else "桌宠 · 回家",Modifier.size(if(f.mode=="door")actorSize*.54f else (actorSize-4.dp).coerceAtLeast(0.dp)),contentScale=ContentScale.Fit)
+        }.clickable{if(!placement.state.dragging){menu=true}},contentAlignment=Alignment.Center){
+            Image(f.model.asImageBitmap(),"桌宠",Modifier.size((actorSize-4.dp).coerceAtLeast(0.dp)),contentScale=ContentScale.Fit)
         }
     }
     }

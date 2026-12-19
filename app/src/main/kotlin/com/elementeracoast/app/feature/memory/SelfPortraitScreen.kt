@@ -76,7 +76,7 @@ fun UserPortraitScreen(
 }
 
 @Composable
-fun GlobalExcerptScreen(
+fun SelfPortraitScreen(
     repository: MemoryRepository,
     onSnackbar: (String) -> Unit,
     onOpenSource:(com.elementeracoast.app.core.model.ChatSearchHit)->Unit={}
@@ -97,7 +97,6 @@ fun GlobalExcerptScreen(
         versionedCandidates = true,
         refresh = repository::refreshGlobalExcerpt,
         setAutoOrganize = repository::setGlobalExcerptWriteEnabled,
-        setMode = repository::setGlobalExcerptMode,
         restore = repository::restoreGlobalExcerpt,
         onOpenSource={ target ->
             sourceScope.launch {
@@ -148,7 +147,6 @@ private fun PortraitScreen(
     confirm: suspend (String, String?) -> Unit,
     discard: suspend (String) -> Unit,
     onSnackbar: (String) -> Unit,
-    setMode: (suspend (String)->Unit)?=null,
     restore: (suspend (Int,Int)->Unit)?=null,
     onOpenSource:((com.elementeracoast.app.core.model.ChatSearchHit)->Unit)?=null,
     onOpenEvidence:((String,String)->Unit)?=null
@@ -161,7 +159,6 @@ private fun PortraitScreen(
     var editBody by remember(title) { mutableStateOf("") }
     var busyId by remember(title) { mutableStateOf<String?>(null) }
     var clearConfirmation by remember(title) { mutableStateOf(false) }
-    var autonomousConfirmation by remember(title){mutableStateOf(false)}
     var restoreRequest by remember(title){mutableStateOf<Pair<Int,Int>?>(null)}
 
     val listState=rememberLazyListState()
@@ -184,7 +181,6 @@ private fun PortraitScreen(
         }
     }
 
-    if(autonomousConfirmation&&setMode!=null)AlertDialog(onDismissRequest={autonomousConfirmation=false},title={Text("授权自主写入？")},text={Text("模型可在正常调用中直接保存正式正文的新修订，历史保留。")},confirmButton={Button(enabled=busyId==null,onClick={autonomousConfirmation=false;runAction(success="自主写入已开启。"){setMode("autonomous")}}){Text("明确授权")}},dismissButton={TextButton(onClick={autonomousConfirmation=false}){Text("取消")}})
     restoreRequest?.let{(revision,base)->if(restore!=null)AlertDialog(onDismissRequest={restoreRequest=null},title={Text("恢复历史 revision "+revision+"？")},text={Text("恢复会创建新修订，不删除原来的历史。")},confirmButton={Button(enabled=busyId==null,onClick={restoreRequest=null;runAction(success="历史已恢复为新修订。"){restore(revision,base)}}){Text("确认恢复")}},dismissButton={TextButton(onClick={restoreRequest=null}){Text("取消")}})}
     if (clearConfirmation) {
         AlertDialog(
@@ -263,15 +259,7 @@ private fun PortraitScreen(
                 fallbackColor = MaterialTheme.colorScheme.surfaceVariant,
                 fallbackShape = RoundedCornerShape(20.dp)
             ) {
-                if(setMode!=null){
-                    Column(Modifier.fillMaxWidth().padding(horizontal=17.dp,vertical=13.dp)){
-                        Text("写入模式",fontWeight=FontWeight.SemiBold)
-                        Text("只读不写入；候选等待确认；自主写入直接保存正式修订。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf("read_only" to "只读","candidate" to "候选确认","autonomous" to "自主写入").forEach{(mode,label)->
-                            TextButton(enabled=busyId==null&&document.writeMode!=mode,onClick={if(mode=="autonomous")autonomousConfirmation=true else runAction(success="写入模式已更新。"){setMode(mode)}}){Text((if(document.writeMode==mode)"✓ " else "")+label)}
-                        }
-                    }
-                }else Row(
+                Row(
                     Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 13.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -335,7 +323,7 @@ private fun PortraitScreen(
                 )
             }
             items(document.candidates, key = { it.id }) { candidate ->
-                val canConfirm = !versionedCandidates || document.writeMode=="candidate" && candidate.baseRevision == document.revision
+                val canConfirm = !versionedCandidates || candidate.baseRevision == document.revision
                 val diff = diffPreview(
                     document.body,
                     candidate.proposedBody,

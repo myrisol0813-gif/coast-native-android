@@ -78,7 +78,7 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
             Count(g.cid,g.tid,++seq,g.restEpoch==d.restEpoch&&g.rest,g.excerptEpoch==d.excerptEpoch&&g.ordinary,g.intent,g.uid,g.model,ids)}
         save(d.copy(counts=d.counts+added,grants=d.grants-pending.toSet()))
     }
-    fun prepare(cid:String,tid:String,model:String,readAllowed:Boolean,writeAllowed:Boolean):Source?=store.readConsistent{
+    fun prepare(cid:String,tid:String,model:String,readAllowed:Boolean,writeAllowed:Boolean,ordinaryOnly:Boolean=false):Source?=store.readConsistent{
         if(model.isBlank()||model.length>180||!safeId.matches(cid)||!safeId.matches(tid))return@readConsistent null
         val c=RemoteCacheStore(store,strictReads=true)
         val room=c.conversations().singleOrNull{it.id==cid&&it.deletedAt==null&&it.roomType in setOf("main","radio")}?:return@readConsistent null
@@ -89,10 +89,10 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
         observe(cid,h)
         val d=document();val v=d.settings
         val fresh=t.user.variants.none{completed(t,it.id)}
-        val intent=u.restHomeIntent?.takeIf{fresh&&writeAllowed&&v.rest_enabled&&it.valid()&&it.cycle_id==d.activeId}
-        val source=Source(cid,tid,u.id,model,room.title,d.revision,d.activeId,
-            writeAllowed&&v.rest_enabled,writeAllowed&&v.excerpt_enabled,
-            readAllowed&&(v.rest_enabled||v.excerpt_enabled||v.rest_history||v.excerpt_history),d.restEpoch,d.excerptEpoch,intent,
+        val intent=u.restHomeIntent?.takeIf{fresh&&!ordinaryOnly&&writeAllowed&&v.rest_enabled&&it.valid()&&it.cycle_id==d.activeId}
+        val source=Source(cid,tid,u.id,model,room.title,d.revision,d.activeId.takeUnless{ordinaryOnly},
+            !ordinaryOnly&&writeAllowed&&v.rest_enabled,writeAllowed&&v.excerpt_enabled,
+            readAllowed&&(v.excerpt_enabled||v.excerpt_history||!ordinaryOnly&&(v.rest_enabled||v.rest_history)),d.restEpoch,d.excerptEpoch,intent,
             readAllowed&&d.events.any{it.cycle_id==null&&it.id in d.outsideEligibleIds&&it.conversation_id==cid&&it.model==model&&it.delivered_at==null})
         if(!source.rest&&!source.ordinary&&!source.read&&!source.outside)return@readConsistent null
         if((source.rest||source.ordinary)&&fresh&&
@@ -111,7 +111,7 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
     fun guidance(source:Source):String{
         val d=document();live(source,d);if(!source.rest&&!source.ordinary&&!source.read)return "";val v=d.settings;val (a,b)=counts(d,source.cid)
         return buildString{
-            append("【休憩札记】只认实际工具成功，不新增调用。")
+            append(if(source.rest)"【休憩札记】" else "【普通摘录】");append("只认实际工具成功，不新增调用。")
             if(source.ordinary)append("\n当前窗口有效普通轮次 $a；最短 "+v.excerpt_min+"，最晚 "+v.excerpt_max+if(a>=v.excerpt_max)"（本次可考虑书写）" else "")
             if(source.intent!=null&&source.rest){
                 val cycle=active(d)
@@ -286,11 +286,11 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
         require(items.size==ids.size&&items.all{it.jsonObject["source_target"] is JsonObject}){"札记证据不存在或当前来源不可访问。"}
         return ids
     }
-    fun notes(filter:JsonObject,source:Source?=null):JsonObject{
+    fun notes(filter:JsonObject,source:Source?=null,ordinaryOnly:Boolean=false):JsonObject{
         val d=document();if(source!=null)live(source,d)
         val v=d.settings
         val ordinary=source==null||source.read&&(v.excerpt_enabled||v.excerpt_history)
-        val rest=source==null||source.read&&(v.rest_enabled||v.rest_history)
+        val rest=!ordinaryOnly&&(source==null||source.read&&(v.rest_enabled||v.rest_history))
         require(ordinary||rest)
         require(filter.keys.all{it in setOf("kind","query","conversation_id","cycle_id","cursor","limit","since","until","note_id","note_ids")})
         fun str(k:String)=filter[k]?.jsonPrimitive?.let{require(it.isString);it.content}
@@ -306,7 +306,7 @@ internal class LocalRestJournal(private val store:LocalPersistence,private val m
         require(ids==null||ids.size in 1..20&&ids.distinct().size==ids.size&&ids.all(safeId::matches))
         val data=d.notes.asReversed().asSequence().filter{n->
             (ids==null||n.id in ids)&&
-            (ordinary||n.ordinary==0)&&(rest||n.kind=="ordinary")&&
+            (ordinary||n.ordinary==0)&&(rest||n.kind=="ordinary"||ordinaryOnly&&n.ordinary==1)&&
             (cursor==null||n.seq<cursor)&&(since==null||n.created_at>=since)&&(until==null||n.created_at<=until)&&
             (q==null||n.body.contains(q,ignoreCase=true))&&(cid==null||cid==n.conversation_id)&&(cycle==null||cycle==n.cycle_id)&&
             when(kind){"all"->true;"ordinary"->n.ordinary==1;"transition"->n.kind in setOf("enter","leave");else->kind==n.kind}

@@ -103,7 +103,6 @@ fun MainShell(
     onComposerDraftChange: (String) -> Unit,
     onSend: (String) -> Unit,
     onSendWithInput:(String, (()->Int?)?)->Unit={text,_->onSend(text)},
-    onRestHomeSend:(String,String,String,String,(String)->Unit)->Unit={_,_,_,_,_->},
     onSendImage: (String) -> Unit = {},
     onExportRecovery: suspend (String, suspend (String)->Unit)->Unit = {_,_->},
     onResumeRecovery: (String)->Unit = {},
@@ -154,8 +153,6 @@ fun MainShell(
         inputLifecycle.addObserver(observer);if(!inputAllowed)inputActivity.reset()
         onDispose{inputLifecycle.removeObserver(observer);inputActivity.reset()}
     }
-    var petVisit by remember { mutableStateOf(false) }
-    var homeVisible by remember { mutableStateOf(false) }
     var petTyping by remember(state.activeConversationId, state.activeFeature) { mutableStateOf(0L) }
     var petTypingActive by remember(state.activeConversationId, state.activeFeature) { mutableStateOf(false) }
     LaunchedEffect(petTyping, petPreferences.activity, petPreferences.enabled) {
@@ -276,7 +273,7 @@ fun MainShell(
                 state.activeFeature == FeatureDestination.Daily ||
                 state.activeFeature == FeatureDestination.IslandLetter ||
                 state.activeFeature == FeatureDestination.Wolf
-            val petAllowed=petPreferences.allows(state.activeFeature==null)&&state.authenticated&&!homeVisible&&!drawerState.isOpen&&!state.showModelPicker&&!showWindowContext&&!showThemeWardrobe&&!showOrbit
+            val petAllowed=petPreferences.allows(state.activeFeature==null)&&state.authenticated&&!drawerState.isOpen&&!state.showModelPicker&&!showWindowContext&&!showThemeWardrobe&&!showOrbit
             val nearChat=petPreferences.follow=="near"&&state.activeFeature==null
             // In landscape the keyboard leaves little vertical space. Reserve
             // a side lane next to the composer throughout that orientation,
@@ -284,10 +281,7 @@ fun MainShell(
             val sideChat=nearChat&&LocalConfiguration.current.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
             val petContent:@Composable ()->Unit={
                 DesktopPetBar(state.localMode,petPreferences,petTypingActive,state.desktopPetActivity,state.desktopPetVisibleTail,
-                    state.activeConversationId.orEmpty().takeIf{state.activeRoomType in setOf(RoomType.Main,RoomType.Radio)}.orEmpty(),state.currentModel.orEmpty(),state.isStreaming||state.isFinalizing||state.backgroundGeneration){
-                    petVisit=true
-                    if(state.activeFeature!=FeatureDestination.Daily)onOpenFeature(FeatureDestination.Daily)
-                }
+                    state.activeConversationId.orEmpty().takeIf{state.activeRoomType in setOf(RoomType.Main,RoomType.Radio)}.orEmpty(),state.currentModel.orEmpty(),state.isStreaming||state.isFinalizing||state.backgroundGeneration)
             }
             Scaffold(
                 modifier = Modifier.fillMaxSize().then(if(sideChat&&petAllowed)Modifier.imePadding() else Modifier),
@@ -370,7 +364,6 @@ fun MainShell(
                         Box(Modifier.weight(1f).fillMaxSize()){
                         ChatWindow(
                             state = state,
-                            notebookRepository = memory,
                             onFinishSearchPreview = onFinishSearchPreview,
                             dogtalk = dogtalk,
                             crossWindowRepository = crossWindowRepository,
@@ -419,13 +412,9 @@ fun MainShell(
                             messages = state.messages,
                             onBackToChat = { openModelBoxOnLanding = false; openUpdateOnLanding = false; onBackToChat() },
                             onOpenSearchHit = onSelectSearchHit,
-                            onRestHomeSend = onRestHomeSend,
                             openRecords = openRecords,
                             onRecordsOpened = { openRecords=false },
                             onOpenDeck = { showOrbit=true },
-                            openRestHome = petVisit,
-                            onRestHomeOpened = { petVisit = false },
-                            onRestHomeVisible = { homeVisible = it },
                             onRefresh = onRefresh,
                             onUpdateMyriAvatar = onUpdateMyriAvatar,
                             onSelectModel = onSelectModel,

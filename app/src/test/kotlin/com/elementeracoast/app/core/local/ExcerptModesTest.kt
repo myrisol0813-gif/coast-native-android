@@ -6,12 +6,10 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 
 class ExcerptModesTest {
     private val module="self_portrait"
-    private fun set(p:LocalPortraitStore,mode:String)=p.patch(module,buildJsonObject{put("write_mode",mode);put("confirm_autonomous",mode=="autonomous")})
+    private fun set(p:LocalPortraitStore,mode:String)=p.patch(module,buildJsonObject{put("write_enabled",mode!="read_only")})
     @Test fun sourceLinksOnlyUseVisibleLocalEvidence(){
         val s=MemoryLocalPersistence();val p=LocalPortraitStore(s);val cache=RemoteCacheStore(s)
         cache.putConversations(listOf(RemoteConversation("synthetic-window","fixture")))
@@ -49,7 +47,7 @@ class ExcerptModesTest {
             assertEquals(listOf("confirm","autonomous","restore"),history.map{it.getValue("confirmation_mode").jsonPrimitive.content})
             assertEquals("SYNTHETIC MODE FIRST",root.getValue("body").jsonPrimitive.content)
             assertTrue(history.all{it.getValue("source_model").jsonPrimitive.content=="synthetic-web"})
-            for(mode in listOf("read_only","candidate","autonomous")){
+            for(mode in listOf("read_only","candidate")){
                 val local=MemoryLocalPersistence();val p=LocalPortraitStore(local);set(p,mode)
                 val prior=LocalPortraitStore.grant(p.read(module)!!.root)
                 assertEquals(4,ArchiveV2Local.restore(m,stage,setOf(module),app,local,false).counts.getValue(module).ready)
@@ -63,10 +61,10 @@ class ExcerptModesTest {
             ArchiveV2Local.restore(m,stage,setOf(module),app,store,true)
             assertEquals("candidate",LocalPortraitStore.mode(p.read(module)!!.root))
             assertEquals(history,p.read(module)!!.revisions)
-            set(p,"autonomous")
             val r=p.read(module)!!.root
-            val out=p.submitSelf("SYNTHETIC NATIVE MODE AUTO","rewrite","fixture","synthetic-mode-window","synthetic-native-mode-auto","synthetic-native",4,"autonomous",LocalPortraitStore.grant(r))
-            assertEquals("applied",out.status)
+            val out=p.submitSelf("SYNTHETIC NATIVE MODE AUTO","rewrite","fixture","synthetic-mode-window","synthetic-native-mode-auto","synthetic-native",4,"candidate",LocalPortraitStore.grant(r))
+            assertEquals("pending",out.status)
+            p.confirm(module,out.id,RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
             p.patch(module,buildJsonObject{put("action","restore");put("revision",3);put("expected_revision",5)})
             val after=p.read(module)!!
             assertEquals(history,after.revisions.take(3))
@@ -81,60 +79,25 @@ class ExcerptModesTest {
             System.getenv("COAST_SYNTHETIC_MODES_ZIP_OUT")?.let{File(it).writeBytes(output.readBytes())}
         }finally{dir.deleteRecursively()}
     }
-    @Test fun ownerModeAndRestoreRemainAtomicAndArchiveNeverGrantsAutonomous(){
-        val store=MemoryLocalPersistence();val p=LocalPortraitStore(store)
-        fun root()=p.read(module)?.root
-        fun revision()=root()?.get("revision")?.jsonPrimitive?.int?:1
-        fun submit(body:String,rev:Int=revision(),mode:String=LocalPortraitStore.mode(root()),grant:String?=LocalPortraitStore.grant(root()))=
-            p.submitSelf(body,"rewrite","fixture","synthetic-window","synthetic-turn","synthetic-model",rev,mode,grant)
-        assertEquals("candidate",LocalPortraitStore.mode(root()))
-        p.patch(module,buildJsonObject{put("write_enabled",false)})
-        assertEquals("read_only",LocalPortraitStore.mode(root()))
-        assertTrue(runCatching{submit("forbidden")}.isFailure)
-        p.patch(module,buildJsonObject{put("write_enabled",true)})
-        assertEquals("candidate",LocalPortraitStore.mode(root()))
-        val c=submit("synthetic initial");assertEquals("pending",c.status);assertEquals(1,revision())
-        p.confirm(module,c.id,RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
-        assertTrue(runCatching{p.patch(module,buildJsonObject{put("write_mode","autonomous")})}.isFailure)
-        set(p,"autonomous")
-        val oldGrant=LocalPortraitStore.grant(root())
-        assertTrue(runCatching{p.propose(module,"legacy","rewrite","fixture","synthetic-window","synthetic-turn","synthetic-model",expectedRevision=2)}.isFailure)
-        assertTrue(runCatching{submit("missing grant",grant=null)}.isFailure)
-        set(p,"read_only");set(p,"autonomous")
-        assertTrue(runCatching{submit("stale grant",2,"autonomous",oldGrant)}.isFailure)
-        val base=revision();val grant=LocalPortraitStore.grant(root())
-        val pool=Executors.newFixedThreadPool(2);val start=CountDownLatch(1)
-        try{
-            val results=listOf("synthetic A","synthetic B").map{body->pool.submit<Boolean>{start.await();runCatching{submit(body,base,"autonomous",grant)}.isSuccess}}
-            start.countDown();assertEquals(1,results.count{it.get()})
-        }finally{pool.shutdownNow()}
-        assertEquals(3,revision());assertTrue(p.read(module)!!.candidates.isEmpty())
-        assertTrue(runCatching{submit("duplicate",base,"autonomous",grant)}.isFailure)
-        val previous=p.read(module)!!
-        p.patch(module,buildJsonObject{put("action","restore");put("revision",2);put("expected_revision",3)})
-        assertEquals(4,revision());assertEquals("synthetic initial",p.body(module))
-        val history=p.read(module)!!.revisions
-        assertEquals(previous.revisions,history.dropLast(1))
-        assertEquals(listOf("confirm","autonomous","restore"),history.map{it.getValue("confirmation_mode").jsonPrimitive.content})
-        assertEquals("model",history[1].getValue("operator").jsonPrimitive.content)
-        assertEquals("synthetic-model",history[1].getValue("source_model").jsonPrimitive.content)
-        assertTrue(runCatching{p.patch(module,buildJsonObject{put("action","restore");put("revision",2);put("expected_revision",3)})}.isFailure)
-        val dir=Files.createTempDirectory("synthetic-excerpt-modes").toFile()
-        try{
-            val zip=File(dir,"mode.zip");val app="com.elementeracoast.app"
-            val manifest=ArchiveV2Local.export(store,app,zip)
-            val stage=ArchiveV2Stage(dir,"stage");assertEquals(manifest,ArchiveV2ZipReader.stage(zip,stage))
-            val portable=ArchiveV2Knowledge.read(manifest,stage,setOf(module),app)
-            assertFalse(portable.single{it.kind==module}.data.containsKey("write_mode"))
-            val target=MemoryLocalPersistence()
-            ArchiveV2Local.restore(manifest,stage,setOf(module),app,target,true)
-            val imported=LocalPortraitStore(target).read(module)!!
-            assertEquals("candidate",LocalPortraitStore.mode(imported.root))
-            assertEquals(p.body(module),imported.root.getValue("body").jsonPrimitive.content)
-            assertEquals(history,imported.revisions)
-            assertEquals(4,ArchiveV2Local.restore(manifest,stage,setOf(module),app,target,true).counts.getValue(module).existing)
-        }finally{dir.deleteRecursively()}
-        p.patch(module,buildJsonObject{put("write_enabled",true)})
-        assertEquals("candidate",LocalPortraitStore.mode(root()))
+    @Test fun oldAutonomousGrantCannotWriteFormalPortrait(){
+        val s=MemoryLocalPersistence();val p=LocalPortraitStore(s)
+        set(p,"candidate")
+        val old=p.read(module)!!
+        p.write(module,old.copy(root=JsonObject(old.root+("write_mode" to JsonPrimitive("autonomous")))))
+        val legacy=p.read(module)!!.root
+        val revision=legacy.getValue("revision").jsonPrimitive.int
+        val oldGrant="autonomous:"+legacy.getValue("updated_at").jsonPrimitive.long
+        fun submit(mode:String,grant:String)=p.submitSelf("new body","rewrite","fixture",
+            "synthetic-window","synthetic-turn","synthetic-model",revision,mode,grant)
+        assertEquals("candidate",LocalPortraitStore.mode(legacy))
+        assertTrue(runCatching{submit("autonomous",oldGrant)}.isFailure)
+        assertTrue(runCatching{p.patch(module,buildJsonObject{put("write_mode","autonomous");put("confirm_autonomous",true)})}.isFailure)
+        val candidate=submit("candidate",LocalPortraitStore.grant(legacy))
+        assertEquals("pending",candidate.status)
+        assertEquals(old.root.getValue("body"),p.read(module)!!.root.getValue("body"))
+        set(p,"read_only")
+        assertTrue(runCatching{submit("read_only",LocalPortraitStore.grant(p.read(module)!!.root))}.isFailure)
+        p.confirm(module,candidate.id,RemoteGlobalExcerptConfirmRequest("confirm",null,"user"))
+        assertEquals("new body",p.body(module))
     }
 }

@@ -13,17 +13,14 @@ class NotebookArchiveTest {
     @Test fun zipRestoreAndHtmlPreserveOriginalPaperAndNoGrant(){
         val dir=Files.createTempDirectory("notebook-archive").toFile()
         try{
-            val app="com.elementeracoast.app";val src=MemoryLocalPersistence();val cache=RemoteCacheStore(src)
-            cache.putConversations(listOf(RemoteConversation("fixture","Synthetic")))
-            val cfg=src.atomic{LocalNotebookStore(it).patch(buildJsonObject{put("expected_revision",1);put("mode","candidate");put("confirm_write",true);put("inject",true)})}
-            for(i in 1..101){
-                cache.putHistory("fixture",RemoteHistory(conversationId="fixture",contextSettings=ConversationContextSettings(localModelWriteEnabled=true),turns=listOf(RemoteTurn("t"+i,user=RemoteUserBranch(variants=listOf(RemoteVariant("u"+i,"fixture")))))))
-                src.atomic{LocalNotebookStore(it).append("fixture","t"+i,"u"+i,"fixture/model","call"+i,buildJsonObject{put("body","<fixture> "+i)},cfg)}
+            val app="com.elementeracoast.app";val src=MemoryLocalPersistence()
+            val rows=(1..101).map { i ->
+                val status=when(i){1->"confirmed";100->"discarded";else->"pending"}
+                RemoteNotebookPaper("paper_"+i.toString(16).padStart(64,'0'),i,(i-1)/100+1,"<fixture> "+i,status,1,
+                    10L,if(status=="pending") null else 11L,"fixture/model","fixture","Synthetic","main_chat","t"+i,"u"+i)
             }
-            val store=LocalNotebookStore(src);val before=store.archivePapers()
-            src.atomic{LocalNotebookStore(it).resolve(before.last().id,"confirm")}
-            src.atomic{LocalNotebookStore(it).resolve(before[1].id,"discard")}
-            val exact=store.archivePapers()
+            src.atomic{LocalNotebookStore(it).restorePapers(rows,true)}
+            val exact=LocalNotebookStore(src).archivePapers()
             val file=File(dir,"fixture.zip");val m=ArchiveV2Local.export(src,app,file);val stage=ArchiveV2Stage(dir,"verified")
             assertEquals(m,ArchiveV2ZipReader.stage(file,stage))
             assertEquals(101,m.records.count{it.module=="notebook"})
@@ -32,7 +29,7 @@ class NotebookArchiveTest {
             assertEquals(101,ArchiveV2Local.restore(m,stage,setOf("notebook"),app,target,false).counts.getValue("notebook").ready)
             assertTrue(dst.archivePapers().isEmpty())
             ArchiveV2Local.restore(m,stage,setOf("notebook"),app,target,true)
-            assertEquals(exact,dst.archivePapers());assertEquals("off",dst.settings().mode);assertFalse(dst.settings().inject)
+            assertEquals(exact,dst.archivePapers());assertTrue(target.get("local.notebook.settings.v1").isEmpty())
             assertEquals(101,ArchiveV2Local.restore(m,stage,setOf("notebook"),app,target,true).counts.getValue("notebook").existing)
             assertEquals(portrait,LocalPortraitStore(target).body("self_portrait"))
             assertEquals(2,dst.archivePapers().first().volume)
