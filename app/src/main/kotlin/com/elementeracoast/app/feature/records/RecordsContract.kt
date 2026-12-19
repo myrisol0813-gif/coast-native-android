@@ -9,7 +9,7 @@ import com.elementeracoast.app.core.remote.RemotePlayback
 @Serializable data class LyricWindow(val previous: LyricLine?, val current: LyricLine?, val next: LyricLine?)
 @Serializable data class RecordPlaylist(val id:String,val name:String,val track_ids:List<String>)
 @Serializable data class RecordReview(val id:String,val track_id:String,val author:String,val model_version:String?=null,val created_at:String,val body:String)
-@Serializable data class RecordTrack(val id: String, val title: String, val uri: String, val version: String = "local", val lyrics_kind: String = "none", val lyrics: List<LyricLine> = emptyList(), val lyrics_text: String = "",val duration_ms:Long?=null,val reviews:List<RecordReview> = emptyList(), val artist:String="",val cover:String?=null)
+@Serializable data class RecordTrack(val id: String, val title: String, val uri: String, val version: String = "local", val lyrics_kind: String = "none", val lyrics: List<LyricLine> = emptyList(), val lyrics_text: String = "",val duration_ms:Long?=null,val reviews:List<RecordReview> = emptyList(), val artist:String="",val cover:String?=null,val crop:CoverCrop?=null,val favorite:Boolean=false)
 @Serializable data class PlaybackSnapshot(val schema: Int = 1, val track_id: String?, val title: String?, val version: String?, val state: String, val position_ms: Long?, val duration_ms: Long?, val captured_at_ms: Long, val lyrics_kind: String, val lyrics: LyricWindow?)
 internal object LivePlayback {
     // Installed and cleared by the existing session service on the main thread.
@@ -53,4 +53,42 @@ object RecordsContract {
     }
     fun snapshot(track: RecordTrack?, state: String, position: Long, duration: Long, captured: Long = System.currentTimeMillis()) =
         PlaybackSnapshot(track_id=track?.id,title=track?.title,version=track?.version,state=state,position_ms=position.takeIf{it>=0},duration_ms=duration.takeIf{it>=0},captured_at_ms=captured,lyrics_kind=track?.lyrics_kind?:"none",lyrics=window(track,position))
+}
+
+// Fractions of the available pan, independent of the screen and original resolution.
+@Serializable data class CoverCrop(val x:Float=.5f,val y:Float=.5f,val zoom:Float=1f) {
+    init { require(x in 0f..1f && y in 0f..1f && zoom in 1f..4f) }
+    fun drag(width:Int,height:Int,side:Float,dx:Float,dy:Float):CoverCrop {
+        val scale=side*zoom/minOf(width,height)
+        fun move(v:Float,delta:Float,extent:Float)=if(extent<=.01f) .5f else (v-delta/extent).coerceIn(0f,1f)
+        return copy(x=move(x,dx,width*scale-side),y=move(y,dy,height*scale-side))
+    }
+}
+
+internal fun RecordTrack.modelFavorites():Set<String> {
+    val names=mutableSetOf<String>()
+    for(review in reviews){
+        val model=review.model_version?.takeIf{it.isNotBlank() && review.author=="model"}?:continue
+        when(review.body.trim().substringAfterLast('\n').trim()){
+            "#收藏" -> names.add(model)
+            "#取消收藏" -> names.remove(model)
+        }
+    }
+    return names
+}
+
+internal fun androidx.media3.common.Player.recordMode()=when {
+    shuffleModeEnabled -> "shuffle"
+    repeatMode==androidx.media3.common.Player.REPEAT_MODE_ALL -> "all"
+    repeatMode==androidx.media3.common.Player.REPEAT_MODE_ONE -> "one"
+    else -> "off"
+}
+internal fun androidx.media3.common.Player.cycleRecordMode(){
+    val mode=recordMode()
+    shuffleModeEnabled=mode=="off"
+    repeatMode=when(mode){
+        "shuffle" -> androidx.media3.common.Player.REPEAT_MODE_ALL
+        "all" -> androidx.media3.common.Player.REPEAT_MODE_ONE
+        else -> androidx.media3.common.Player.REPEAT_MODE_OFF
+    }
 }

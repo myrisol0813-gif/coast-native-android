@@ -113,9 +113,17 @@ internal object OfflineV2HtmlArchive {
                             }
                             for(t in tracks){
                                 append("<article><h2>"+esc(t.s("title"))+"</h2><small>"+esc(t.s("artist"))+" · "+esc(t.s("version"))+"</small>")
+                                if(t.s("favorite")=="true")append("<p>我的收藏</p>")
                                 for(asset in listOf(t["cover"].obj(),t["audio"].obj())){
                                     val index=item.row.mediaObjects.indexOf(asset.s("hash"))
-                                    mediaByRecord[key(item)]?.getOrNull(index)?.let{append(media(it))}
+                                    mediaByRecord[key(item)]?.getOrNull(index)?.let{file->
+                                        val crop=asset["crop"].obj()
+                                        if(crop.isEmpty())append(media(file)) else {
+                                            val pos=(crop.s("x").toFloat()*100).toString()+"% "+(crop.s("y").toFloat()*100)+"%"
+                                            val scale=crop.s("zoom").toFloat()
+                                            append("<a href='../"+esc(file.path)+"' download>下载原件</a><div style='width:180px;height:180px;overflow:hidden'><img style='margin:0;width:100%;height:100%;object-fit:cover;object-position:$pos;transform-origin:$pos;transform:scale($scale)' src='../"+esc(file.path)+"' alt='封面'></div>")
+                                        }
+                                    }
                                 }
                                 if(t["audio"].obj().isEmpty()&&t.s("builtin")!="true")append("<p>未附音频，请重新定位原件。</p>")
                                 append("<pre>"+esc(t.s("lyrics_text").ifEmpty{t["lyrics"].arr().joinToString("\n"){it.obj().s("at_ms")+" ms · "+it.obj().s("text")}})+"</pre>")

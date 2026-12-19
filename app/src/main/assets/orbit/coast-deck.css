@@ -162,22 +162,30 @@
 .ec-options[data-kind="sticker"] span { width:15cqw;height:14cqw; }
 .ec-base-label { letter-spacing:.24cqw; }
 
-/* Music mode occupies the existing control console. */
-.ec-music { margin-top:3cqw;color:var(--light);font-size:3.7cqw; }
-.ec-lyrics { height:27cqw;display:grid;align-content:center;gap:1.4cqw;padding:2cqw;text-align:center;background:#fbf4e2;color:#817e70;border-radius:2cqw;overflow:hidden; }
-.ec-lyrics strong { color:#3b5559;font-size:4.5cqw; }
-.ec-lyrics span,.ec-lyrics strong { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.ec-seek-label { display:block;margin-top:1.5cqw;font-size:3cqw; }
-.ec-seek { display:block;width:100%;accent-color:var(--special);margin:1cqw 0 2cqw; }
-.ec-music-controls { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1cqw; }
-.ec-music .ec-music-controls button { color:var(--ec-lcd);background:var(--keys);border-radius:2cqw;min-height:10cqw;font-size:4cqw; }
-.ec-control-caption { display:block;font-size:2.8cqw;line-height:1.2; }
-.ec-music .ec-music-controls button[data-do="record-play"] { background:var(--special); }
-.ec-music button:disabled { opacity:.5; }
-.ec-record-list { height:27cqw;overflow:auto;background:var(--face);color:var(--tag);overflow-wrap:anywhere;border-radius:2cqw;font-size:3.8cqw; }
-.ec-record-list button { width:100%;text-align:left;padding:2cqw; }
-.ec-record-error { display:block;font-size:3cqw;overflow-wrap:anywhere; }
-.ec-lcd:disabled .ec-label { min-width:0; }
-.ec-lcd:disabled .ec-label b { overflow:hidden;text-overflow:ellipsis; }
-.ec-generic-disc { display:block;width:100%;height:100%;border-radius:50%;background:conic-gradient(#c7d4d4,#f6e5cc,#b8cecb,#efcfcd,#d3dfb9,#c7d4d4); }
-.ec-spinner .ec-print{position:absolute;inset:3.5%;width:93%;height:93%;object-fit:cover;border-radius:50%}
+/* The display opens the player. Navigation stays on the case, above the controls. */
+.ec-cap .ec-brand{display:contents}
+.ec-cap .ec-return{display:flex;align-items:center;gap:1cqw;color:var(--keys);font-size:max(11px,3.7cqw);height:100%;padding-right:4cqw}
+.ec-return .ec-note{width:5cqw}
+.ec-unit[data-mode=music] .ec-label{min-width:0;flex:1;grid-template-columns:minmax(0,1fr)}
+.ec-unit[data-mode=music] .ec-label b{overflow:hidden;letter-spacing:.08em;font-size:5.5cqw}
+.ec-unit[data-mode=music] .ec-label b span{display:inline-block;white-space:nowrap}
+.ec-unit[data-mode=music] .ec-pic{flex:0 0 10cqw}
+.ec-out{flex-shrink:0}
+.ec-music{margin-top:2cqw;color:var(--keys)}
+.ec-lyrics{position:relative;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;line-height:1.55;font-size:max(12px,4.6cqw);height:29cqw;padding:2cqw 0}
+.ec-lyrics:not(.timed){display:flex;flex-direction:column;justify-content:safe center}
+.ec-lyrics.timed{padding-block:11cqw}
+.ec-lyrics div{opacity:.67}
+.ec-lyrics div.current{opacity:1;color:var(--light);font-weight:700}
+.ec-unit[data-case="3"] .ec-music,.ec-unit[data-case="3"] .ec-lyrics .current,.ec-unit[data-case="3"] .ec-return{color:var(--tag)}
+.ec-unit .ec-seek{appearance:none;-webkit-appearance:none;width:100%;display:block;height:max(26px,10cqw);margin:0;padding:0;border:0;background:linear-gradient(to right,var(--special) var(--progress,0%),#99b6b999 0) center/100% 4px no-repeat;touch-action:pan-y;cursor:pointer}
+.ec-seek::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:100%;background:var(--special);box-shadow:0 2px 3px #14273355}
+.ec-music-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center}
+.ec-music-controls button{display:grid;place-items:center;height:max(36px,16cqw);border-radius:50%}
+.ec-music-controls .ec-note{width:max(19px,7.6cqw)}
+.ec-music-controls button[data-do=record-play]{justify-self:center;aspect-ratio:1;max-width:100%;background:var(--special);color:#152e39;box-shadow:0 2px 0 #112d38}
+.ec-music-controls button:disabled{opacity:.5}
+.ec-music-controls button:active{transform:scale(.93)}
+.ec-generic-disc{display:block;width:100%;height:100%;border-radius:50%;background:conic-gradient(#c7d4d4,#f6e5cc,#b8cecb,#efcfcd,#d3dfb9,#c7d4d4)}
+.ec-sleeve{position:absolute;inset:3.5%;border-radius:50%;overflow:hidden}
+.ec-sleeve .ec-print{width:100%;height:100%;object-fit:cover;display:block}
