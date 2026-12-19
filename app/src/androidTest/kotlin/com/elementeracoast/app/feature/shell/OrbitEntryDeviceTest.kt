@@ -69,17 +69,65 @@ class OrbitEntryDeviceTest {
         control("关闭光碟机")
         device.waitForIdle()
         mark("STICKER_SELECT")
-        fun openStickerPicker() {
-            // Use the fixed keypad, not the decorative sticker projected over the disc.
-            val selector=By.desc("贴纸")
-            val key=requireNotNull(device.wait(Until.findObject(selector),6000)){"Sticker keypad control is missing"}
-            assertTrue("Sticker keypad has a visible hit area",!key.visibleBounds.isEmpty)
-            key.click()
-            control("机身贴纸")
+        // Resolve hit targets from the actual WebView: WebView versions expose the
+        // same button as text or description, and the decorative sticker can overlap.
+        fun deckValue(expression:String):String {
+            val latch=java.util.concurrent.CountDownLatch(1)
+            val result=java.util.concurrent.atomic.AtomicReference("")
+            instrumentation.runOnMainSync {
+                fun find(view:android.view.View):android.webkit.WebView? {
+                    if(view is android.webkit.WebView&&view.isShown)return view
+                    if(view is android.view.ViewGroup)for(i in 0 until view.childCount)find(view.getChildAt(i))?.let{return it}
+                    return null
+                }
+                val view=android.view.inspector.WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull{find(it)}
+                if(view==null)latch.countDown()
+                else {
+                    val origin=IntArray(2)
+                    view.getLocationOnScreen(origin)
+                    view.evaluateJavascript("(function(){const originX=${origin[0]},originY=${origin[1]},viewWidth=${view.width};${expression}})()") {
+                        result.set(it.orEmpty());latch.countDown()
+                    }
+                }
+            }
+            assertTrue("Sticker WebView response timed out",latch.await(2,java.util.concurrent.TimeUnit.SECONDS))
+            return result.get()
+        }
+        fun tapDeckControl(selector:String) {
+            val target=org.json.JSONObject.quote(selector)
+            val script="""
+                const node=document.querySelector($target);if(!node)return null;
+                const r=node.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+                if(!node.contains(document.elementFromPoint(x,y)))return null;
+                const scale=viewWidth/innerWidth;
+                return [originX+x*scale,originY+y*scale];
+            """
+            repeat(25) {
+                val value=deckValue(script)
+                if(value.startsWith("[")){
+                    val point=org.json.JSONArray(value)
+                    assertTrue("Sticker WebView tap rejected",device.click(point.getDouble(0).toInt(),point.getDouble(1).toInt()))
+                    return
+                }
+                Thread.sleep(200)
+            }
+            error("Sticker control has no visible hit target")
+        }
+        fun expectStickerState(expression:String,reason:String) {
+            repeat(25) {
+                if(deckValue(expression)=="true")return
+                Thread.sleep(200)
+            }
+            error(reason)
         }
         for (label in listOf("点点","海岸灯塔","同轨纪念")) {
-            openStickerPicker()
-            control(label).click()
+            tapDeckControl(".ec-key[data-do=sticker]")
+            expectStickerState("const t=document.querySelector('.ec-trayhead strong');return Boolean(t&&t.textContent==='机身贴纸'&&t.getClientRects().length);","Sticker picker did not open")
+            tapDeckControl(".ec-options button[aria-label='$label']")
+            expectStickerState("return document.querySelector('.ec-key[data-do=sticker]').getAttribute('aria-expanded')==='false';","Sticker picker did not close")
+            tapDeckControl(".ec-key[data-do=sticker]")
+            expectStickerState("return document.querySelector(\".ec-options button[aria-label='$label']\")?.getAttribute('aria-pressed')==='true';","Sticker selection did not persist")
+            tapDeckControl(".ec-key[data-do=sticker]")
         }
         mark("MUSIC_MODE")
         // Match the exact navigation key, not an ancestor or another label
