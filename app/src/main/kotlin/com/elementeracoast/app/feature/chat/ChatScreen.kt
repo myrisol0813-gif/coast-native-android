@@ -190,7 +190,7 @@ fun ChatWindow(
     val deskReceipt = persistedDeskReceipt ?: state.turnDeskReceipt
     var notebookOpen by remember(state.activeConversationId,state.localMode){mutableStateOf(false)}
     var notebookSnapshot by remember(state.activeConversationId,state.localMode){mutableStateOf<com.elementeracoast.app.core.remote.RemoteDeskNotebook?>(null)}
-    val notebookShortcut = state.localMode && state.activeRoomType!=com.elementeracoast.app.core.model.RoomType.Lighthouse && state.searchFocus==null && notebookRepository!=null && com.elementeracoast.app.feature.memory.NotebookShortcut.enabled(context)
+    val notebookShortcut = state.activeRoomType!=com.elementeracoast.app.core.model.RoomType.Lighthouse && state.searchFocus==null && notebookRepository!=null && com.elementeracoast.app.feature.memory.NotebookShortcut.enabled(context)
     if(notebookOpen&&notebookShortcut&&notebookRepository!=null)com.elementeracoast.app.feature.memory.NotebookPopup(notebookRepository,notebookSnapshot,onPlaceholder,{notebookOpen=false})
 
     LaunchedEffect(toolNotice?.id) {
