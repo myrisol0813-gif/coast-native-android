@@ -14,7 +14,7 @@ import java.util.zip.ZipFile
 import java.util.zip.CRC32
 
 class RestRoomCrossArchiveTest {
-    @Test fun originalWebRoomZipRestoresAndRendersHtml(){
+    @Test fun originalWebRoomZipCannotRestoreButStillReadsAsHistoricalHtml(){
         // Actual Web producer 272798cae4652b37279d62e300e6bad012d35cda,
         // CI48315894362/job148345053985. Gzip is transport only.
         val resource=requireNotNull(javaClass.getResourceAsStream("/r68-web-room.zip.gz.b64")).bufferedReader().use{it.readText()}
@@ -52,17 +52,13 @@ class RestRoomCrossArchiveTest {
             assertEquals("Synthetic <study>",named.name)
             val target=MemoryLocalPersistence();val selection=setOf("rest_furniture")
             fun restore(confirm:Boolean)=ArchiveV2Local.restore(manifest,stage,selection,app,target,confirm,restCatalog=catalog)
-            assertEquals(2,restore(false).counts.getValue("rest_furniture").ready)
-            assertTrue(target.get(RestFurniture.key("living")).isEmpty());assertTrue(target.get(RestFurniture.key("study")).isEmpty())
-            restore(true)
-            for((id,value) in expected)assertEquals(value,RestFurniture.decode(catalog,target.get(RestFurniture.key(id))))
-            assertEquals(2,restore(true).counts.getValue("rest_furniture").existing)
-            val conflict=named.copy(name="Other room")
-            target.put(RestFurniture.key("study"),RestFurniture.encode(catalog,conflict))
-            assertTrue(runCatching{restore(true)}.isFailure)
-            assertEquals(conflict,RestFurniture.decode(catalog,target.get(RestFurniture.key("study"))))
-            assertEquals(old,RestFurniture.decode(catalog,target.get(RestFurniture.key("living"))))
-            assertTrue(target.get(RestFurniture.key("bedroom")).isEmpty());assertNull(LocalRestJournal(target).archive())
+            target.put("unrelated-fixture","unchanged")
+            for(confirm in listOf(false,true)){
+                assertTrue(runCatching{restore(confirm)}.exceptionOrNull() is IllegalArgumentException)
+                for(id in listOf("living","study","bedroom"))assertEquals("",target.get(RestFurniture.key(id)))
+                assertEquals("unchanged",target.get("unrelated-fixture"))
+            }
+            assertNull(LocalRestJournal(target).archive())
             val output=java.io.ByteArrayOutputStream()
             com.elementeracoast.app.feature.wolf.OfflineV2HtmlArchive.write(source,output)
             val pages=mutableListOf<String>()
@@ -71,6 +67,7 @@ class RestRoomCrossArchiveTest {
             }
             assertTrue(pages.any{it.contains("Synthetic &lt;study&gt;")})
             assertTrue(pages.any{it.contains("客厅")})
+            assertArrayEquals(raw,source.readBytes())
         }finally{dir.deleteRecursively()}
     }
 }

@@ -6,19 +6,22 @@ import java.io.File
 /** Remove only retired independent-notebook and pet data from the active installation.
  * Ordinary excerpts and all source chat and portrait text retain their original IDs and bytes. */
 internal object RetiredCoastFeatures {
-    private val keys=setOf("local.notebook.settings.v1","local.notebook.last.v1",
+    private const val NOTEBOOK_LAST="local.notebook.last.v1"
+    private val keys=setOf("local.notebook.settings.v1",NOTEBOOK_LAST,
         "rest-home-owner","rest-furniture:living","rest-furniture:study","rest-furniture:bedroom")
 
     fun cleanStore(store:FileLocalPersistence){
-        val volumes=store.retiredNotebookKeys()
-        if(volumes.isEmpty()&&keys.none{store.get(it).isNotEmpty()}&&!LocalRestJournal(store).hasPetRecords())return
-        store.atomicDelete { apply(it,volumes) }
+        if(keys.none{store.get(it).isNotEmpty()}&&!LocalRestJournal(store).hasPetRecords())return
+        store.atomicDelete(::apply)
     }
 
-    internal fun apply(store:LocalPersistence,volumes:Set<String>){
-        require(volumes.all{it.matches(Regex("local[.]notebook[.]volume[.]([1-9][0-9]*)"))})
+    internal fun apply(store:LocalPersistence){
+        // Legacy data uses hashed filenames. The saved last paper number is the volume boundary.
+        val last=store.get(NOTEBOOK_LAST,"0").toInt().also{require(it>=0)}
+        val volumeCount=if(last==0)0 else (last-1)/100+1
+        for(volume in 1..volumeCount)store.remove("local.notebook.volume.v1.$volume")
         LocalRestJournal(store).retirePetRecords()
-        (keys+volumes).forEach(store::remove)
+        keys.forEach(store::remove)
     }
 
     fun cleanDeviceCopies(context:Context){

@@ -1,7 +1,7 @@
 name: Excerpt transaction unit tests
 on:
   push:
-    branches: [validation/excerpt-atomic]
+    branches: [validation/excerpt-atomic, cleanup/retire-rest-and-excerpt]
 permissions:
   contents: read
 jobs:
@@ -19,12 +19,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Check retired features without signing or publication
+        if: github.ref_name == 'cleanup/retire-rest-and-excerpt'
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
       - name: Run existing Native debug unit tests (synthetic data, no signing or publication)
+        if: github.ref_name == 'validation/excerpt-atomic'
         env:
           COAST_SYNTHETIC_ZIP_OUT: ${{ runner.temp }}/synthetic-native-portrait.zip
           COAST_SYNTHETIC_MODES_ZIP_OUT: ${{ runner.temp }}/synthetic-native-modes.zip
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Return only the isolated synthetic test ZIP
+        if: github.ref_name == 'validation/excerpt-atomic'
         run: |
           test -s "$RUNNER_TEMP/synthetic-native-portrait.zip"
           printf 'SYNTHETIC_NATIVE_ZIP_BASE64='

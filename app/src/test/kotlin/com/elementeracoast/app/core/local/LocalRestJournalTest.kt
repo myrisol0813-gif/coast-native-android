@@ -69,23 +69,27 @@ class LocalRestJournalTest{
             put("room","outside");put("created_at",10)
         }
         store.put(LocalRestJournal.KEY,JsonObject(state+mapOf("activeId" to JsonPrimitive("old-cycle"),"notes" to JsonArray(listOf(old,transition)),"cycles" to JsonArray(listOf(oldCycle)),"events" to JsonArray(listOf(event)))).toString())
-        for(key in listOf("local.notebook.last.v1","local.notebook.settings.v1","local.notebook.volume.v1.1","rest-home-owner","rest-furniture:living"))store.put(key,"retired")
+        val retiredKeys=listOf("local.notebook.last.v1","local.notebook.settings.v1","local.notebook.volume.v1.1","local.notebook.volume.v1.2","rest-home-owner","rest-furniture:living")
+        for(key in retiredKeys)store.put(key,"retired")
+        store.put("local.notebook.last.v1","101")
+        store.put("local.notebook.volume.other.1","unrelated")
         val h=cache.history("a")
         val p=LocalPortraitStore(store)
         val portrait=p.propose("self_portrait","portrait exact body","rewrite","keep","a","keep",model)
         assertTrue(journal.hasPetRecords())
-        store.atomicDelete{RetiredCoastFeatures.apply(it,setOf("local.notebook.volume.v1.1"))}
+        store.atomicDelete{RetiredCoastFeatures.apply(it)}
         val archived=journal.archive()!!
         assertEquals("ordinary exact body",archived.getValue("notes").jsonArray.single().jsonObject.getValue("body").jsonPrimitive.content)
         assertEquals(old.getValue("id"),archived.getValue("notes").jsonArray.single().jsonObject.getValue("id"))
         assertTrue(archived.getValue("cycles").jsonArray.isEmpty())
         assertTrue(archived.getValue("events").jsonArray.isEmpty())
         assertFalse(journal.hasPetRecords())
-        for(key in listOf("local.notebook.last.v1","local.notebook.settings.v1","local.notebook.volume.v1.1","rest-home-owner","rest-furniture:living"))assertEquals("",store.get(key))
+        for(key in retiredKeys)assertEquals("",store.get(key))
+        assertEquals("unrelated",store.get("local.notebook.volume.other.1"))
         assertEquals(h,cache.history("a"))
         assertEquals(portrait,p.read("self_portrait")!!.candidates.single().getValue("id").jsonPrimitive.content)
         val before=store.get(LocalRestJournal.KEY)
-        store.atomicDelete{RetiredCoastFeatures.apply(it,emptySet())}
+        store.atomicDelete{RetiredCoastFeatures.apply(it)}
         assertEquals(before,store.get(LocalRestJournal.KEY))
     }
     @Test fun foregroundInputDurationUsesExactOwnerTurnModelAndIndependentConsent(){

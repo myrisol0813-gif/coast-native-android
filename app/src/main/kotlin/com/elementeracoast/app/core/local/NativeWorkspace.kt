@@ -108,10 +108,6 @@ class FileLocalPersistence(private val root: File, private val allowTransactions
         catch (error: Exception) { target.failWrite(stream); throw error }
         check(target.readFully().contentEquals(bytes)) { "本机写入校验失败。" }
     }
-    internal fun retiredNotebookKeys():Set<String> = synchronized(rootLock) {
-        requireNotNull(activeRoot().listFiles()).map { it.name.removeSuffix(".bak").removeSuffix(".new") }
-            .filter { it.matches(Regex("local[.]notebook[.]volume[.]([1-9][0-9]*)")) }.toSet()
-    }
     override fun get(key: String, default: String): String = synchronized(rootLock) {
         try { file(key).readFully().toString(Charsets.UTF_8) }
         catch (_: FileNotFoundException) { default }
