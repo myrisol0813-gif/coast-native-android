@@ -223,6 +223,7 @@ import kotlinx.coroutines.Dispatchers
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
                     val small=maxHeight<210.dp
+                    val showTransport=maxHeight>=112.dp
                     val listState=when{
                         page=="library"->libraryScroll
                         page=="lists"&&playlist==null->playlistsScroll
@@ -349,7 +350,7 @@ import kotlinx.coroutines.Dispatchers
                                 }
                             }
                         }
-                        if(maxHeight>=112.dp)RecordTransport(snapshot,playing,c!=null,c?.hasPreviousMediaItem()==true,c?.hasNextMediaItem()==true,small,
+                        if(showTransport)RecordTransport(snapshot,playing,c!=null,c?.hasPreviousMediaItem()==true,c?.hasNextMediaItem()==true,small,
                             {page="queue"},{c?.seekToPreviousMediaItem()},{toggle()},{c?.seekToNextMediaItem()},{c?.seekTo(it)})
                     }
                 }
