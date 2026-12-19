@@ -31,9 +31,6 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Prepare pinned renderer NDK
-        run: bash scripts/ci/prepare-renderer-ndk.sh
-
       - name: Read app version
         id: app_version
         shell: bash
@@ -63,10 +60,6 @@ jobs:
       - name: Verify Native single-source structure and public hygiene
         run: bash scripts/ci/verify-native-structure.sh
 
-      - name: Collect actual release toolchain notices
-        if: github.event_name == 'push' && github.ref_name == 'main'
-        run: python3 scripts/ci/release-runtime-evidence.py prepare
-
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
 
@@ -86,13 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           gradle -I scripts/ci/runtime-evidence.init.gradle :app:coastRuntimeEvidence --no-daemon --no-build-cache --no-scan --console=plain >"$RUNNER_TEMP/runtime-evidence-gradle.log" 2>&1 || { echo RELEASE_RUNTIME_INPUT_RESOLUTION_FAILED; exit 1; }
-          if ! python3 scripts/ci/release-runtime-evidence.py inputs; then
-            # Read-only evidence for review. Never replace the pinned inventory
-            # or allow signing on a mismatch.
-            cargo metadata --locked --offline --format-version 1 --manifest-path app/build/rest-home-rust-work/Cargo.toml >"$RUNNER_TEMP/runtime-cargo.json" 2>/dev/null
-            python3 scripts/ci/runtime-license-evidence.py
-            exit 1
-          fi
+          python3 scripts/ci/release-runtime-evidence.py inputs
 
       - name: Verify Orbit runtime notices
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'main')

@@ -139,7 +139,6 @@ class MainActivity : ComponentActivity() {
                         onRemovePendingAttachment = vm::removePendingAttachment,
                         onComposerDraftChange = vm::updateComposerDraft,
                         onSend = vm::sendMessage,
-                        onSendWithInput = vm::sendMessageWithInput,
                         onSendImage = vm::sendImage,
                         onExportRecovery = vm::exportPendingHistory,
                         onResumeRecovery = vm::resumeSavedHistory,

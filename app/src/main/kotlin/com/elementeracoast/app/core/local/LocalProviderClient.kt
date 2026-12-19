@@ -311,7 +311,6 @@ class LocalProviderClient(private val http: OkHttpClient = OkHttpClient.Builder(
                         if(reason in setOf("tool_calls","function_call"))throw CoastApiException(CoastApiErrorKind.Model,"local_tool_format","供应商未返回完整的工具调用。")
                         val finish=reason?:"stop"
                         val metadata=echo.metadata(finish)
-                        if(finish in setOf("stop","length")&&currentCoroutineContext().isActive)session?.confirmInteractionDelivery()
                         val more=sequence!=null&&sequence.mayContinue&&wantsMore&&finish=="stop"&&metadata.usage?.totalTokens?.let{it<sequence.tokenBudget}==true
                         send(LocalProviderEvent.Done(finish,metadata,more,callsMade.takeIf{sequence!=null}));close();return@launch
                     }

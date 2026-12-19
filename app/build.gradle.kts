@@ -33,8 +33,6 @@ val chillHuoSongVersion = "HuoSongv1.000"
 val chillHuoSongZipUrl = "https://github.com/Warren2060/ChillMovableType/releases/download/$chillHuoSongVersion/ChillHuoSong_F.zip"
 val chillHuoSongTarget = layout.projectDirectory.file("src/main/res/font/chill_huo_song_regular.ttf")
 
-val restHomeValidation = providers.gradleProperty("coastRestHomeValidation").map { it == "true" }.orElse(false)
-val restHomeAbis = providers.gradleProperty("coastRestHomeAbis").orElse("arm64-v8a,x86_64")
 
 android {
     namespace = "com.elementeracoast.app"
@@ -67,10 +65,6 @@ android {
 
     buildTypes {
         debug {
-            if (restHomeValidation.get()) {
-                check(!stableSigningConfigured) { "Isolated validation cannot use stable signing." }
-                applicationIdSuffix = ".resthomevalidation"
-            }
             isMinifyEnabled = false
             if (stableSigningConfigured) signingConfig = signingConfigs.getByName("coastStable")
         }
@@ -254,46 +248,4 @@ android.sourceSets.getByName("main").assets.srcDir(coastEmbeddingAssets)
 android.sourceSets.getByName("androidTest").assets.srcDir("src/test/resources/r57")
 tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach {
     dependsOn(prepareCoastEmbedding)
-}
-
-val restHomeRust = layout.projectDirectory.dir("src/main/resthome-rust")
-val restHomeJni = layout.buildDirectory.dir("generated/rest-home-jni")
-val prepareRestHomeNative by tasks.registering(Exec::class) {
-    inputs.dir(restHomeRust)
-    inputs.property("abis", restHomeAbis)
-    outputs.dir(restHomeJni)
-    doFirst { delete(restHomeJni.get().asFile) }
-    commandLine("bash", restHomeRust.file("build-android.sh").asFile.absolutePath,
-        restHomeRust.asFile.absolutePath, layout.buildDirectory.dir("rest-home-rust-work").get().asFile.absolutePath,
-        restHomeJni.get().asFile.absolutePath, restHomeAbis.get())
-}
-android.sourceSets.getByName("main").jniLibs.srcDir(restHomeJni)
-tasks.matching { it.name in setOf("preBuild", "preDebugBuild", "preReleaseBuild") }.configureEach {
-    dependsOn(prepareRestHomeNative)
-}
-
-// JVM contract tests read the same canonical metadata as Android assets.
-// No checked-in mirror: a single source of truth, generated only for tests.
-val restHomeTestResources = layout.buildDirectory.dir("generated/rest-home-test-resources")
-val syncRestHomeTestResources by tasks.registering(Sync::class) {
-    from(layout.projectDirectory.dir("src/main/assets")) {
-        include("rest-home/masters/creatures/index.json")
-        include("rest-home/masters/creatures/appearance.json")
-        include("rest-home/masters/rooms/living.json")
-        include("rest-home/masters/rooms/study.json")
-        include("rest-home/masters/rooms/bedroom.json")
-        include("rest-home/masters/extras/afternoon.json")
-        include("rest-home/masters/extras/stationery.json")
-        include("rest-home/masters/props/mounts.json")
-    }
-    into(restHomeTestResources)
-    doLast {
-        val expected = "creatures/index.json,creatures/appearance.json,rooms/living.json,rooms/study.json,rooms/bedroom.json,extras/afternoon.json,extras/stationery.json,props/mounts.json".split(",").toSet()
-        val root = restHomeTestResources.get().dir("rest-home/masters").asFile
-        check(root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).invariantSeparatorsPath }.toSet() == expected) { "Incomplete canonical JVM master metadata" }
-    }
-}
-android.sourceSets.getByName("test").resources.srcDir(restHomeTestResources)
-tasks.matching { it.name.startsWith("process") && it.name.endsWith("UnitTestJavaRes") }.configureEach {
-    dependsOn(syncRestHomeTestResources)
 }

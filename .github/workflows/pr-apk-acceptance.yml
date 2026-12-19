@@ -27,9 +27,6 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Prepare pinned renderer NDK
-        run: bash scripts/ci/prepare-renderer-ndk.sh
-
       - name: Test local workspace isolation
         run: gradle :app:testDebugUnitTest --tests '*LocalCoastTransportTest' --tests '*RecordsContractTest' --no-daemon --stacktrace
 

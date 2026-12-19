@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalContext
-import com.elementeracoast.app.feature.daily.resthome.RestJournalRepository
 import kotlinx.serialization.json.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -89,7 +88,16 @@ fun SelfPortraitScreen(
         repository.refreshGlobalExcerpt()
         val current=repository.snapshot.value.globalExcerpt
         require(current.candidates.any{it.id==rowId&&noteId in it.evidenceNoteIds}||current.revisions.any{it.id==rowId&&noteId in it.evidenceNoteIds})
-        return RestJournalRepository.production(context).evidence(noteId)
+        if (!com.elementeracoast.app.core.local.NativeWorkspace.isLocal) return null
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.elementeracoast.app.core.local.NativeWorkspace.persistence(context).readConsistent { store ->
+                com.elementeracoast.app.core.local.LocalRestJournal(store).notes(buildJsonObject {
+                    put("note_id", noteId); put("limit", 1)
+                }).getValue("items").jsonArray.singleOrNull()?.jsonObject?.takeIf {
+                    it["ordinary"]?.jsonPrimitive?.intOrNull == 1
+                }
+            }
+        }
     }
     PortraitScreen(
         document = snapshot.globalExcerpt,

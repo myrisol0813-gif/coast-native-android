@@ -17,9 +17,6 @@ object NativeWorkspace {
     private const val KEY = "local_mode"
     @Volatile private var current: LocalCoastTransport? = null
     @Volatile private var localStore: LocalPersistence? = null
-    @Volatile private var restMaster: Lazy<com.elementeracoast.app.core.model.RestHomeMasterCatalog.Loaded>?=null
-    internal fun masterFor(store:LocalPersistence):com.elementeracoast.app.core.model.RestHomeMasterCatalog.Loaded?=
-        if(localStore===store)restMaster?.value else null
 
     val isLocal: Boolean get() = current != null
     val transport: LocalCoastTransport? get() = current
@@ -51,14 +48,15 @@ object NativeWorkspace {
     internal fun recordsFor(store:LocalPersistence)=records?.takeIf{localStore===store}
     @Synchronized fun initialize(context: Context) {
         if(records==null)records=com.elementeracoast.app.feature.records.RecordCommands(context.applicationContext)
+        RetiredCoastFeatures.cleanDeviceCopies(context.applicationContext)
         val local = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY, false)
         if (local) {
             if (current != null) return // configuration change: retain the same store and transport
             val store = FileLocalPersistence(File(context.noBackupFilesDir, "coast-local-v1"))
+            RetiredCoastFeatures.cleanStore(store)
             store.semanticIndex = LocalSemanticIndex(File(context.noBackupFilesDir, "coast-embedding-index-v1"), { LocalMemoryStore(store).snapshot().entries }, { CoastEmbedding(context.applicationContext) }).also { it.requestRefresh() }
             localStore = store
-            restMaster=lazy{com.elementeracoast.app.feature.daily.resthome.RestHomeArtwork(context.applicationContext).loaded}
             // Fresh process: no previous live coroutine can own these claims.
             RemoteCacheRecovery.recoverWakeClaims(store,context.applicationContext)
             current = LocalCoastTransport(store,LocalIndependentWeb(context.applicationContext),LocalVoiceProvider(context.applicationContext)) { LocalProviderStore(context).catalog() }.also{transport->transport.imageConfig={selected->LocalProviderStore(context.applicationContext).resolveImageProvider(selected)};transport.dreamCanArm={selected->com.elementeracoast.app.BuildConfig.LOCAL_DREAM_EXECUTION_ENABLED&&LocalProviderStore(context.applicationContext).resolve(selected)!=null};transport.dreamChanged={LocalDreamWorker.sync(context.applicationContext)};if(com.elementeracoast.app.BuildConfig.LOCAL_DREAM_PLAN_EXECUTION_ENABLED)transport.dreamPlan=com.elementeracoast.app.feature.chatgpt.NativeDreamPlanRoute(store,com.elementeracoast.app.feature.chatgpt.ChatGptPlanRepository(com.elementeracoast.app.feature.chatgpt.ChatGptSecureStore(context.applicationContext,true)))}
@@ -66,7 +64,6 @@ object NativeWorkspace {
             (localStore as? FileLocalPersistence)?.semanticIndex?.close()
             current = null
             localStore = null
-            restMaster = null
         }
     }
 
@@ -110,6 +107,10 @@ class FileLocalPersistence(private val root: File, private val allowTransactions
         try { stream.write(bytes); target.finishWrite(stream) }
         catch (error: Exception) { target.failWrite(stream); throw error }
         check(target.readFully().contentEquals(bytes)) { "本机写入校验失败。" }
+    }
+    internal fun retiredNotebookKeys():Set<String> = synchronized(rootLock) {
+        requireNotNull(activeRoot().listFiles()).map { it.name.removeSuffix(".bak").removeSuffix(".new") }
+            .filter { it.matches(Regex("local[.]notebook[.]volume[.]([1-9][0-9]*)")) }.toSet()
     }
     override fun get(key: String, default: String): String = synchronized(rootLock) {
         try { file(key).readFully().toString(Charsets.UTF_8) }

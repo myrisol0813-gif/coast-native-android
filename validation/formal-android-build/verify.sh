@@ -47,10 +47,7 @@ ndk="$ANDROID_HOME/ndk/27.2.12479018"
 if [[ ! -d "$ndk" ]]; then
   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" >"$scratch/ndk.log" 2>&1
 fi
-test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
 grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*27\.2\.12479018[[:space:]]*$' "$ndk/source.properties"
-printf '%s  %s\n' '0f0afe27f6592b561159e1c2e67e0e876317fd228a9a22e904a1d712aa676ff6' app/src/main/resthome-rust/Cargo.lock | sha256sum -c --status
-echo 'FORMAL_PINNED_NDK_LOCK_OK'
 stage=units
 gradle :app:testDebugUnitTest --no-daemon --no-build-cache --no-scan --console=plain >"$scratch/unit.log" 2>&1
 python3 - <<'PY'
@@ -101,12 +98,4 @@ fi
 stage=apk-audit
 python3 validation/formal-android-build/audit.py "$apk"
 stage=jni
-for abi in arm64-v8a x86_64; do
-  unzip -p "$apk" "lib/$abi/libcoast_original_art.so" >"$scratch/renderer.so"
-  "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only "$scratch/renderer.so" >"$scratch/symbols"
-  for symbol in renderPng lastRenderTimings; do
-    grep -q "Java_com_elementeracoast_app_feature_daily_resthome_NativeRaster_${symbol}$" "$scratch/symbols"
-  done
-done
-echo 'FORMAL_JNI_SYMBOLS_OK rendererABIs=2'
 echo 'FORMAL_ISOLATED_BUILD_OK publication=none stableSigning=false redistribution=NOT_CLEARED'

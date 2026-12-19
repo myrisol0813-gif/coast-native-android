@@ -27,7 +27,6 @@ internal class LocalToolSession private constructor(
     private val invitation:String="",
     private val autonomousClaim:LocalDreamLedger.Claim?=null,
     private val journalSource:LocalRestJournal.Source?=null,
-    private val restMaster:com.elementeracoast.app.core.model.RestHomeMasterCatalog.Loaded?=null
 ) {
     // The tool session retains the version at opening, never a fresh version at tool commit.
     private val excerptRevision=base.globalExcerpt.baseRevision
@@ -124,9 +123,7 @@ internal class LocalToolSession private constructor(
     private var calls=0
     private var applyResult:()->Unit = {}
     private var promptDelivered=false
-    private val interaction=journalSource?.let{source->runCatching{store.readConsistent{s->LocalRestJournal(s).prepareEvents(source)}}.getOrNull()}
-    fun confirmInteractionDelivery(){if(promptDelivered)interaction?.let{runCatching{LocalRestJournal(store).confirmEvents(it)}}}
-    private val prompt=listOf(invitation.trim(),journalSource?.let{runCatching{store.readConsistent{s->LocalRestJournal(s).guidance(it)}}.getOrDefault("")}.orEmpty(),interaction?.prompt.orEmpty()).filter{it.isNotBlank()&&specs.isNotEmpty()}.joinToString("\n\n")
+    private val prompt=listOf(invitation.trim(),journalSource?.let{runCatching{store.readConsistent{s->LocalRestJournal(s).guidance(it)}}.getOrDefault("")}.orEmpty()).filter{it.isNotBlank()&&specs.isNotEmpty()}.joinToString("\n\n")
     private val promptBlock=if(prompt.isBlank())"" else "【工作台 / 工具回执】\n以下是本窗口关于工具使用的说明；实际可用工具、权限及预算仍以本轮授权为准。\n没有执行成功的动作不能说成已经完成。\n"+prompt
     private var estimated=base.contextBudget.estimatedTokens+estimate(tools.toString())
     fun withWorkbench(messages:List<RemoteChatMessage>):List<RemoteChatMessage>{
@@ -411,7 +408,7 @@ internal class LocalToolSession private constructor(
         val side=LocalSideRecords(s);val cache=RemoteCacheStore(s,strictReads=true)
         val codec=Json{encodeDefaults=false;explicitNulls=false}
         when(spec.name){
-            "rest_home_read_notes"->return LocalRestJournal(s).notes(JsonObject(input+("kind" to JsonPrimitive("ordinary"))),requireNotNull(journalSource),ordinaryOnly=true) to {}
+            "rest_home_read_notes"->return LocalRestJournal(s).notes(JsonObject(input+("kind" to JsonPrimitive("ordinary"))),requireNotNull(journalSource)) to {}
             "dream_readback"->return LocalDreamArchive(s).chatReadback(cid,str("kind",8),int("offset",0,0..100000),int("limit",1,1..5)) to {}
             "read_mystic_dogtalk"->return buildJsonObject{
                 put("ok",true);put("available",false);put("already_delivered",original.dogtalk.delivered)
@@ -501,21 +498,21 @@ internal class LocalToolSession private constructor(
                 voice=voice,autonomousClaim=claim)
             return session.takeIf{it.completionsTools.isNotEmpty()}
         }
-        fun open(store:LocalPersistence,cid:String,turn:String,request:RemoteCrossWindowRequest?,base:RemoteDeskSlip,modelId:String="",wireLimit:Int?=null,web:LocalIndependentWeb?=null,voice:LocalVoiceProvider?=null,image:LocalImageTool?=null,messageId:String?=null,sequenceId:String?=null,restMaster:com.elementeracoast.app.core.model.RestHomeMasterCatalog.Loaded?=null):LocalToolSession?{
+        fun open(store:LocalPersistence,cid:String,turn:String,request:RemoteCrossWindowRequest?,base:RemoteDeskSlip,modelId:String="",wireLimit:Int?=null,web:LocalIndependentWeb?=null,voice:LocalVoiceProvider?=null,image:LocalImageTool?=null,messageId:String?=null,sequenceId:String?=null):LocalToolSession?{
             val h=RemoteCacheStore(store,strictReads=true).history(cid)?:return null
             val cross=h.contextSettings.crossWindowAuto&&request?.mode=="model_decides"
             val tools=h.contextSettings.localModelToolsEnabled
             val write=h.contextSettings.localModelWriteEnabled&&modelId.isNotBlank()
             if(!cross&&!tools&&!write)return null
             val sourceTurn=h.turns.firstOrNull{it.id==turn}?:return null
-            val journal=runCatching{LocalRestJournal(store).prepare(cid,turn,modelId,tools,write,ordinaryOnly=true)}.getOrNull()
+            val journal=runCatching{LocalRestJournal(store).prepare(cid,turn,modelId,tools,write)}.getOrNull()
             val mediaId=messageId?.takeIf{mid->
                 val list=sourceTurn.assistant.variantsByUserVariant[sourceTurn.user.active.toString()].orEmpty()
                 val slot=list.singleOrNull{it.id==mid}
                 (h.contextSettings.stickerAddEnabled||h.contextSettings.stickerSendEnabled)&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")&&
                     (slot?.let{!it.hidden&&it.finishReason in setOf("image_tool_ready","sticker_tool_ready")}==true||slot==null&&list.size<20)
             }
-            return LocalToolSession(store,cid,turn,sourceTurn,cross,tools,write,modelId,base,wireLimit,web?.takeIf{request?.mode!="keyword"&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},voice?.takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},image,mediaId,mediaId!=null&&tools&&write&&h.contextSettings.stickerSendEnabled,mediaId!=null&&write&&h.contextSettings.stickerAddEnabled,sequenceId,messageId,(h.contextSettings.workbenchPrompt?:com.elementeracoast.app.core.model.DEFAULT_WORKBENCH_PROMPT).takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")}.orEmpty(),journalSource=journal,restMaster=restMaster?:if(journal?.let{it.rest&&it.activeId!=null}==true)runCatching{NativeWorkspace.masterFor(store)}.getOrNull()else null)
+            return LocalToolSession(store,cid,turn,sourceTurn,cross,tools,write,modelId,base,wireLimit,web?.takeIf{request?.mode!="keyword"&&LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},voice?.takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")},image,mediaId,mediaId!=null&&tools&&write&&h.contextSettings.stickerSendEnabled,mediaId!=null&&write&&h.contextSettings.stickerAddEnabled,sequenceId,messageId,(h.contextSettings.workbenchPrompt?:com.elementeracoast.app.core.model.DEFAULT_WORKBENCH_PROMPT).takeIf{LocalKnowledgeStore(store).surfaceFor(cid) in setOf("main_chat","radio")}.orEmpty(),journalSource=journal)
         }
     }
 }

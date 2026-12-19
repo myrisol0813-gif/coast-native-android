@@ -12,9 +12,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify committed Rust dependency lock
-        run: |
-          printf '%s  %s\n' '0f0afe27f6592b561159e1c2e67e0e876317fd228a9a22e904a1d712aa676ff6' app/src/main/resthome-rust/Cargo.lock | sha256sum -c -
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -22,14 +19,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Prepare pinned NDK
-        run: |
-          if [ ! -d "$ANDROID_HOME/ndk/27.2.12479018" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"; fi
       - name: Run existing Native debug unit tests (synthetic data, no signing or publication)
         env:
           COAST_SYNTHETIC_ZIP_OUT: ${{ runner.temp }}/synthetic-native-portrait.zip
           COAST_SYNTHETIC_MODES_ZIP_OUT: ${{ runner.temp }}/synthetic-native-modes.zip
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Return only the isolated synthetic test ZIP
         run: |
           test -s "$RUNNER_TEMP/synthetic-native-portrait.zip"
@@ -40,47 +34,3 @@ jobs:
           printf 'SYNTHETIC_NATIVE_MODES_ZIP_BASE64='
           base64 -w 0 "$RUNNER_TEMP/synthetic-native-modes.zip"
           printf '\nSYNTHETIC_NATIVE_MODES_ZIP_OK\n'
-
-      - name: Generate three original Chromium references (isolated appearance)
-        working-directory: validation/product-rest-home
-        run: |
-          npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.51.1
-          node reference.mjs
-      - name: Build actual product debug route with isolated identity
-        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace -PcoastRestHomeAbis=x86_64 -PcoastRestHomeValidation=true -PCOAST_LOCAL_DREAM_EXECUTION_ENABLED=false -PCOAST_LOCAL_DREAM_PLAN_EXECUTION_ENABLED=false
-      - name: Verify actual packaged native entry points
-        run: |
-          set -euo pipefail
-          apk="$(find app/build/outputs/apk/debug -name '*.apk' -type f)"
-          unzip -p "$apk" lib/x86_64/libcoast_original_art.so > "$RUNNER_TEMP/resthome-native.so"
-          nm="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
-          "$nm" -D --defined-only "$RUNNER_TEMP/resthome-native.so" > "$RUNNER_TEMP/resthome-symbols.txt"
-          for symbol in renderPng lastRenderTimings; do
-            grep -q "Java_com_elementeracoast_app_feature_daily_resthome_NativeRaster_${symbol}$" "$RUNNER_TEMP/resthome-symbols.txt"
-          done
-          echo PRODUCT_REST_HOME_JNI_SYMBOLS_OK
-      - name: Enable emulator acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Actual product three-room offline emulator
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          api-level: 34
-          arch: x86_64
-          target: default
-          disable-animations: false
-          script: >-
-            set -eu;
-            adb shell svc wifi disable;
-            adb shell svc data disable;
-            adb shell wm size 720x1280;
-            adb shell wm density 320;
-            adb install -r "$(find app/build/outputs/apk/debug -name '*.apk' -type f)";
-            adb install -r "$(find app/build/outputs/apk/androidTest/debug -name '*.apk' -type f)";
-            result="$(adb shell am instrument -w -r -e class com.elementeracoast.app.feature.daily.resthome.ProductRestHomeDeviceTest com.elementeracoast.app.resthomevalidation.test/androidx.test.runner.AndroidJUnitRunner)";
-            printf '%s\n' "$result";
-            printf '%s\n' "$result" | grep -F 'OK (1 test)';
-            printf '%s\n' "$result" | grep -F 'PRODUCT_REST_HOME_THREE_ROOMS_OK';
-            if printf '%s\n' "$result" | grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed'; then exit 1; fi

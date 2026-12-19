@@ -25,10 +25,6 @@ FIXTURES = {
         "59bfb6b4216bc490b1aebe0ace29bb993623e90c",
         ["self_portrait", "self_portrait_candidates", "self_portrait_candidates", "self_portrait_revisions"],
     ),
-    "synthetic-web-notebook.zip.b64": (
-        "cbf98ab5ef2435b58fbe5b0565b2d73a9e5d5cfd",
-        ["notebook", "notebook", "notebook"],
-    ),
 }
 MAX_ENCODED = 16 * 1024
 MAX_ENTRY = 8192
