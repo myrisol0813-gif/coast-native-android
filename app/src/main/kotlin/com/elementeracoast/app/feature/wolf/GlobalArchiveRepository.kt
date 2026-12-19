@@ -112,7 +112,7 @@ object GlobalArchive {
         val titles = mapOf(
             "chat" to "聊天窗口 · 主聊天 / 无线电波 / 灯塔",
             "thinking_soil" to "思维壤",
-            "memory" to "记忆系统 · 全局摘录 · 自定义指令",
+            "memory" to "记忆系统 · 自我画像 · 自定义指令",
             "worldbook" to "世界书",
             "dogtalk" to "狗话 / 跨窗口相关数据",
             "mailbox" to "朋友信箱 / 海岸来信（隐私摘要）",

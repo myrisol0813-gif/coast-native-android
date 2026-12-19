@@ -588,7 +588,7 @@ private fun MailboxEntryChoices(
         Text("给来访海岸的人留一间慢一点的房间。", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         Text(
-            "这里使用独立访客身份，不读取屋主主聊天、全局摘录、自定义指令或其他私人海岸资料。",
+            "这里使用独立访客身份，不读取屋主主聊天、画像、自定义指令或其他私人海岸资料。",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
