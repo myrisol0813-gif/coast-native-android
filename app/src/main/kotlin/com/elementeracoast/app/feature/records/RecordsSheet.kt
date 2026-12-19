@@ -18,10 +18,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -99,7 +95,7 @@ private data class PendingCover(val id:String,val uri:android.net.Uri,val bitmap
             busy=true
             try{
                 val image=withContext(Dispatchers.IO){files.preview(uri,2048)}
-                if(lyricId==id)pending=PendingCover(id,uri,image)
+                if(lyricId==id){error="";pending=PendingCover(id,uri,image)}
             }catch(e:Exception){error=e.message?:"读取封面失败"}
             finally{busy=false}
         }
@@ -200,8 +196,10 @@ private data class PendingCover(val id:String,val uri:android.net.Uri,val bitmap
         Surface(color=sea,contentColor=paper,shape=RoundedCornerShape(26.dp)){
             Column(Modifier.fillMaxWidth().padding(16.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Box(Modifier.size(80.dp).clip(CircleShape).clickable(onClickLabel="打开全屏播放"){page="full"}){
+                    Box(Modifier.size(80.dp).clip(CircleShape)){
                         Disc(files,current,Modifier.fillMaxSize(),true)
+                        // Keep the entire disc tappable including the private SVG renderer.
+                        Box(Modifier.matchParentSize().clickable(onClickLabel="打开全屏播放"){page="full"})
                     }
                     Column(Modifier.weight(1f).clickable{page="full"}.padding(start=14.dp)){
                         Text(when(snapshot.state){"playing"->"正在播放";"paused"->"已暂停";"ended"->"已播完";"buffering"->"缓冲中";"error"->"播放失败";else->"唱片机"},color=foam,fontSize=12.sp)
@@ -373,7 +371,7 @@ private data class PendingCover(val id:String,val uri:android.net.Uri,val bitmap
                                 }
                                 RecordField(title,"曲名"){title=it.take(200)}
                                 RecordField(artist,"艺人"){artist=it.take(200)}
-                                Button(enabled=title.isNotBlank(),onClick={edit{
+                                Button(enabled=title.isNotBlank()&&(title.trim()!=t.title||artist.trim()!=t.artist),onClick={edit{
                                     store.update(t.id){it.copy(title=title.trim(),artist=artist.trim())}
                                     val row=store.tracks().first{it.id==t.id}
                                     val i=queue.indexOf(t.id)
@@ -387,7 +385,7 @@ private data class PendingCover(val id:String,val uri:android.net.Uri,val bitmap
                                     lyricText=RecordsContract.stampLine(lyricText,index,requireNotNull(controller).currentPosition)
                                     line=(index+2).toString()
                                 }}){Text("本行对齐当前时间 · "+recordTime(if(current?.id==t.id)snapshot.position_ms else null))}
-                                Button(enabled=!busy,onClick={edit{store.saveLyrics(t.id,lyricText)}}){Text("保存歌词")}
+                                Button(enabled=!busy&&lyricText!=remember(t){RecordsContract.editable(t)},onClick={edit{store.saveLyrics(t.id,lyricText)}}){Text("保存歌词")}
                                 if(!t.uri.startsWith("asset:")){
                                     Text(if(t.uri.isBlank())"原件缺失，请重新定位" else if(t.uri.startsWith("content:"))"引用原件" else "本机副本",color=muted)
                                     TextButton(enabled=!busy,onClick={locateReference=false;locate.launch(arrayOf("audio/*"))}){Text("重新定位 · 保存副本")}

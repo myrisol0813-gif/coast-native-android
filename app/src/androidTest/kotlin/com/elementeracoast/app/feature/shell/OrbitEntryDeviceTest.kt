@@ -1,6 +1,11 @@
 package com.elementeracoast.app.feature.shell
 
 import android.content.Intent
+import androidx.compose.ui.platform.ComposeView
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import com.elementeracoast.app.feature.records.CoverCrop
+import com.elementeracoast.app.feature.records.CoverEditor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -248,6 +253,36 @@ class OrbitEntryDeviceTest {
         control("同轨光碟机")
         device.pressBack()
         control("打开侧边栏")
+        // Exercise the production crop surface with real touch events and an
+        // existing packaged image. The storage round trip runs in RecordsPlaybackDeviceTest.
+        mark("COVER_TOUCH")
+        val image=android.graphics.BitmapFactory.decodeResource(context.resources,com.elementeracoast.app.R.drawable.orbit_disc)
+        val choice=java.util.concurrent.atomic.AtomicReference<CoverCrop?>()
+        lateinit var editor:ComposeView
+        instrumentation.runOnMainSync{
+            val activity=ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).first()
+            editor=ComposeView(activity).apply{
+                setContent{CoverEditor(image,{choice.set(it)},{choice.set(null)})}
+            }
+            activity.addContentView(editor,android.view.ViewGroup.LayoutParams(-1,-1))
+        }
+        try{
+            device.waitForIdle()
+            val zoom=control("缩放封面").visibleBounds
+            device.click(zoom.centerX(),zoom.centerY())
+            device.waitForIdle()
+            val frame=control("封面取景框").visibleBounds
+            assertTrue(kotlin.math.abs(frame.width()-frame.height())<=2)
+            device.swipe(frame.centerX(),frame.centerY(),frame.centerX()+frame.width()/4,frame.centerY()-frame.height()/6,20)
+            device.waitForIdle()
+            assertTrue(choice.get()==null)
+            control("确认封面").click()
+            device.waitForIdle()
+            val crop=requireNotNull(choice.get())
+            assertTrue(crop.zoom>1f&&crop.x<.5f&&crop.y>.5f)
+        }finally{
+            instrumentation.runOnMainSync{(editor.parent as android.view.ViewGroup).removeView(editor)}
+        }
         mark("COMPLETE")
     }
 }

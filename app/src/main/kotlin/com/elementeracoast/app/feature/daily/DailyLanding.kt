@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Icon
@@ -225,7 +226,7 @@ private fun DailyHome(scroll: LazyListState, onRecords:()->Unit, onOpen: (DailyP
         items(mapping, key = { it.first.name }) { (destination, item, icon) ->
             DailyHomeCard(item, icon) { onOpen(destination) }
         }
-        item { DailyHomeCard(DailyLandingItem("唱片机", "音乐与侧栏入口"), Icons.Default.AutoStories) { onRecords() } }
+        item { DailyHomeCard(DailyLandingItem("唱片机", "歌曲、歌单与收藏"), Icons.Default.LibraryMusic) { onRecords() } }
         item { DailyHomeCard(DailyLandingItem("未来小组件", "以后再慢慢长出来"), Icons.Default.Add, onClick = onFutureWidgets) }
     }
 }

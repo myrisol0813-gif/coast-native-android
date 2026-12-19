@@ -20,7 +20,8 @@ internal object LivePlayback {
 }
 object RecordsContract {
     fun timestamp(ms:Long):String = String.format(java.util.Locale.ROOT,"[%02d:%02d.%03d]",ms/60000,ms/1000%60,ms%1000)
-    fun editable(t:RecordTrack)=t.lyrics_text.ifEmpty { t.lyrics.joinToString("\n"){timestamp(it.at_ms)+it.text} }
+    fun editable(t:RecordTrack)=if(t.lyrics_kind=="timed"&&!stamp.containsMatchIn(t.lyrics_text))
+        t.lyrics.joinToString("\n"){timestamp(it.at_ms)+it.text} else t.lyrics_text
     fun stampLine(text:String,index:Int,ms:Long):String {
         val rows=text.split('\n').toMutableList()
         require(index in rows.indices&&rows[index].isNotBlank()&&ms>=0){"请选择有效歌词行"}
