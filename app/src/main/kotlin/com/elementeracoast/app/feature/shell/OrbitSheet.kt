@@ -12,6 +12,9 @@ import com.elementeracoast.app.feature.records.RecordsService
 import com.elementeracoast.app.feature.records.RecordsStore
 import com.elementeracoast.app.feature.records.RecordsContract
 import com.elementeracoast.app.feature.records.recordItem
+import com.elementeracoast.app.feature.records.RecordsSheet
+import com.elementeracoast.app.feature.records.recordMode
+import com.elementeracoast.app.feature.records.cycleRecordMode
 import kotlinx.coroutines.delay
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -38,6 +41,7 @@ import kotlinx.coroutines.launch
 internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
     val context = LocalContext.current
     val store = remember { RecordsStore(context) }
+    var overlay by remember { mutableStateOf<String?>(null) }
     var music by remember { mutableStateOf(false) }
     var controller by remember { mutableStateOf<MediaController?>(null) }
     var connectionError by remember { mutableStateOf("") }
@@ -57,17 +61,19 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
         val view = player ?: return@LaunchedEffect
         if(!music)return@LaunchedEffect
         val tracks = store.tracks()
-        val list = tracks.map { mapOf("id" to it.id, "title" to it.title) }
-        var listJson=Json.encodeToString(list)
+
         var printed:String?=null
         val files=com.elementeracoast.app.feature.records.RecordFiles(context.applicationContext,store)
         while (true) {
             val c = controller
             val t = tracks.find { it.id == c?.currentMediaItem?.mediaId }
+            var detail="null"
             if(printed!=t?.id){
+                // One local lyric payload on track change. No paths, reviews or file handles.
+                if(t!=null)detail=Json.encodeToString(t.copy(uri="",cover=null,reviews=emptyList(),favorite=false))
                 printed=t?.id
                 val cover=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){t?.let{runCatching{files.cover(it)}.getOrNull()}}
-                if(c?.currentMediaItem?.mediaId==printed)view.evaluateJavascript("window.orbitRecords?.printDisc("+Json.encodeToString(cover)+")",null)
+                if(c?.currentMediaItem?.mediaId==printed)view.evaluateJavascript("window.orbitRecords?.printDisc("+Json.encodeToString(cover)+","+Json.encodeToString(t?.crop)+")",null)
             }
             val state = when {
                 connectionError.isNotEmpty() || c?.playerError != null -> "error"
@@ -78,8 +84,7 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
                 else -> "paused"
             }
             val snapshot = RecordsContract.snapshot(t, state, c?.currentPosition ?: -1L, c?.duration ?: -1L)
-            view.evaluateJavascript("window.orbitRecords?.update(" + Json.encodeToString(snapshot) + "," + listJson + "," + Json.encodeToString(connectionError.ifEmpty { c?.playerError?.message.orEmpty() }) + "," + (c!=null) + ")", null)
-            listJson="null"
+            view.evaluateJavascript("window.orbitRecords?.update(" + Json.encodeToString(snapshot) + "," + detail + "," + Json.encodeToString(connectionError.ifEmpty { c?.playerError?.message.orEmpty() }) + "," + (c!=null) + "," + Json.encodeToString(c?.recordMode()) + ")", null)
             delay(350)
         }
     }
@@ -104,7 +109,9 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
                     "record-prev" -> c.seekToPreviousMediaItem()
                     "record-next" -> c.seekToNextMediaItem()
                     "record-seek" -> uri.getQueryParameter("ms")?.toLongOrNull()?.let { if (c.duration > 0) c.seekTo(it.coerceIn(0L,c.duration)) }
-                    "record-select" -> uri.getQueryParameter("id")?.let { select(it) }
+                    "record-mode" -> c.cycleRecordMode()
+                    "record-full" -> overlay="full"
+                    "record-queue" -> overlay="queue"
                 }
             } catch(e:Exception){connectionError=e.message?:"播放操作失败"}
         }
@@ -161,5 +168,8 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
             onRelease = { it.destroy() },
             update = {}
         )
+    }
+    overlay?.let { start ->
+        RecordsSheet(onOpenDeck={overlay=null},initial=start){overlay=null}
     }
 }

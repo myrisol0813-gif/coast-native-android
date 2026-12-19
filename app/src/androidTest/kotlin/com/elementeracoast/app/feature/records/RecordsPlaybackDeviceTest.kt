@@ -45,7 +45,19 @@ class RecordsPlaybackDeviceTest {
    val tone=File(src.filesDir,"test.wav")
    app.assets.open("records/daisy-electronic.wav").use{input->tone.outputStream().use{input.copyTo(it)}}
    val custom=RecordTrack("test-id","device test",Uri.fromFile(tone).toString())
-   library.saveTracks(library.tracks()+custom)
+   library.saveTracks(library.tracks()+custom.copy(favorite=true))
+   val photo=File(src.filesDir,"sample.png")
+   app.resources.openRawResource(com.elementeracoast.app.R.drawable.orbit_disc).use{input->photo.outputStream().use{input.copyTo(it)}}
+   val picker=RecordFiles(src,library)
+   val photoUri=Uri.fromFile(photo)
+   val preview=picker.preview(photoUri,1024)
+   val frame=CoverCrop(zoom=2f).drag(preview.width,preview.height,320f,80f,-42f)
+   assertNull(RecordsStore(src).tracks().single{it.id==custom.id}.cover)
+   picker.setCover(custom.id,photoUri,frame)
+   picker.preview(photoUri,512)
+   val reopened=RecordsStore(src).tracks().single{it.id==custom.id}
+   assertEquals(frame,reopened.crop)
+   assertArrayEquals(photo.readBytes(),File(src.filesDir,"records/"+reopened.cover).readBytes())
    library.saveLyrics(custom.id,"[00:00.123]fixture")
    val review=library.addReview(custom.id,"test review")
    val playlist=library.savePlaylist(null,"queue",listOf(custom.id,first.id))
@@ -84,12 +96,14 @@ class RecordsPlaybackDeviceTest {
    val restored=RecordsStore(dest)
    assertEquals(playlist,restored.playlists().single())
    val copy=restored.tracks().single{it.id==custom.id}
+   assertEquals(frame,copy.crop);assertTrue(copy.favorite)
+   assertNotNull(RecordFiles(dest,restored).bitmap(requireNotNull(copy.cover),512))
    assertEquals(review,copy.reviews.single());assertEquals(123L,copy.lyrics.single().at_ms)
    assertArrayEquals(tone.readBytes(),File(requireNotNull(Uri.parse(copy.uri).path)).readBytes())
    val html=File(dir,"read.zip");html.outputStream().use{OfflineV2HtmlArchive.write(zip,it)}
    java.util.zip.ZipFile(html).use{z->
     val text=z.getInputStream(z.getEntry("records/1.html")).bufferedReader().use{it.readText()}
-    assertTrue(text.contains("test review")&&text.contains("<audio"))
+    assertTrue(text.contains("test review")&&text.contains("<audio")&&text.contains("transform-origin")&&text.contains("我的收藏"))
    }
    val files=RecordFiles(dest,restored)
    val text=File(dir,"test.txt")

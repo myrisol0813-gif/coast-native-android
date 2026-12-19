@@ -85,14 +85,29 @@ internal class RecordFiles(private val app:Context,private val store:RecordsStor
     fun deleteTrack(id:String):Boolean = synchronized(store.preferences()){
         discard(store.removeImported(id))
     }
-    fun setCover(id:String,uri:Uri){
+    fun preview(uri:Uri,edge:Int):android.graphics.Bitmap {
+        val info=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        resolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,info)}
+        require(info.outMimeType in setOf("image/jpeg","image/png","image/webp")&&info.outWidth>0&&info.outHeight>0&&info.outWidth.toLong()*info.outHeight<=24000000){"请选择有效 PNG、JPEG 或 WebP 封面"}
+        val size=maxOf(info.outWidth,info.outHeight)
+        if(android.os.Build.VERSION.SDK_INT>=28){
+            val source=android.graphics.ImageDecoder.createSource(resolver,uri)
+            return android.graphics.ImageDecoder.decodeBitmap(source){decoder,_,_->
+                if(size>edge)decoder.setTargetSampleSize((size/edge).coerceAtLeast(1))
+            }
+        }
+        val opts=BitmapFactory.Options().apply{inSampleSize=(size/edge).coerceAtLeast(1)}
+        return requireNotNull(resolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,opts)})
+    }
+    fun bitmap(name:String,edge:Int)=preview(Uri.fromFile(coverFile(name)),edge)
+    fun setCover(id:String,uri:Uri,crop:CoverCrop=CoverCrop()){
         val file=copy(uri,8L*1024*1024)
         val before=store.tracks()
         try{
             val info=BitmapFactory.Options().apply{inJustDecodeBounds=true}
             BitmapFactory.decodeFile(file.path,info)
             require(info.outMimeType in setOf("image/jpeg","image/png","image/webp")&&info.outWidth>0&&info.outHeight>0&&info.outWidth.toLong()*info.outHeight<=24000000){"请选择有效 PNG、JPEG 或 WebP 封面"}
-            store.update(id){it.copy(cover=file.name)}
+            store.update(id){it.copy(cover=file.name,crop=crop)}
         }catch(e:Exception){file.delete();throw e}
         before.firstOrNull{it.id==id}?.cover?.let{old->
             if(store.tracks().none{it.cover==old})coverFile(old).delete()

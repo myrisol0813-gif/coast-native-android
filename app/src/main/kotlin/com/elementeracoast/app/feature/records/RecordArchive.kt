@@ -14,11 +14,13 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 
-@Serializable internal data class RecordAsset(val hash:String,val mime:String)
+@Serializable internal data class RecordAsset(val hash:String,val mime:String,val crop:CoverCrop?=null)
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable internal data class ArchiveTrack(
     val id:String,val title:String,val artist:String,val version:String,val lyrics_kind:String,
     val lyrics:List<LyricLine>,val lyrics_text:String,val reviews:List<RecordReview>,
-    val builtin:Boolean,val duration_ms:Long?,val cover:RecordAsset?,val audio:RecordAsset?
+    val builtin:Boolean,val duration_ms:Long?,val cover:RecordAsset?,val audio:RecordAsset?,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val favorite:Boolean=false
 )
 @Serializable internal data class RecordSettings(
     val queue:List<String>,val current:String?,val position_ms:Long,val volume:Float,
@@ -118,7 +120,7 @@ internal class RecordArchive(private val context:Context){
             }
             val tracks=store.tracks().map{t->
                 val builtin=t.uri.startsWith("asset:")
-                val cover=t.cover?.let{val file=owned(it);RecordAsset(add{file.inputStream()}.also{hash->media.add(hash)},coverMime(file))}
+                val cover=t.cover?.let{val file=owned(it);RecordAsset(add{file.inputStream()}.also{hash->media.add(hash)},coverMime(file),t.crop)}
                 val audio=if(!includeAudio||builtin)null else {
                     require(t.uri.isNotBlank()){"音频缺失，请重新定位或取消附带原件"}
                     val uri=Uri.parse(t.uri)
@@ -126,7 +128,7 @@ internal class RecordArchive(private val context:Context){
                     val hash=add{requireNotNull(context.contentResolver.openInputStream(uri)){"请重新定位音频原件"}}
                     media.add(hash);RecordAsset(hash,mime)
                 }
-                ArchiveTrack(t.id,t.title,t.artist,t.version,t.lyrics_kind,t.lyrics,t.lyrics_text,t.reviews,builtin,t.duration_ms,cover,audio)
+                ArchiveTrack(t.id,t.title,t.artist,t.version,t.lyrics_kind,t.lyrics,t.lyrics_text,t.reviews,builtin,t.duration_ms,cover,audio,t.favorite)
             }
             val q=store.savedQueue()
             val last=store.lastId()?.takeIf{it in q}
@@ -183,7 +185,9 @@ internal class RecordArchive(private val context:Context){
                 previous.lyrics==t.lyrics&&previous.lyrics_text==t.lyrics_text&&previous.lyrics_kind==t.lyrics_kind){"曲目资料冲突，未覆盖"}
             val audio=t.audio?.let{resolve(it,false,previous?.uri)}?:previous?.uri.orEmpty()
             val cover=t.cover?.let{resolve(it,true,previous?.cover)}?:previous?.cover
-            tracks[t.id]=RecordTrack(t.id,t.title,audio,t.version,t.lyrics_kind,t.lyrics,t.lyrics_text,t.duration_ms,reviews.values.toList(),t.artist,cover)
+            if(previous?.cover!=null && t.cover!=null)require((previous.crop?:CoverCrop())==(t.cover.crop?:CoverCrop())){"封面取景冲突，未覆盖"}
+            tracks[t.id]=RecordTrack(t.id,t.title,audio,t.version,t.lyrics_kind,t.lyrics,t.lyrics_text,t.duration_ms,reviews.values.toList(),t.artist,cover,
+                t.cover?.crop?:previous?.crop,t.favorite||previous?.favorite==true)
         }
         for(p in library.playlists){require(lists[p.id]?.let{it==p}!=false){"歌单冲突，未覆盖"};lists[p.id]=p}
         require(context.filesDir.usableSpace>copies.values.sumOf{it.length()}){"空间不足"}

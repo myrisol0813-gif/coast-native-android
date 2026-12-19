@@ -3,11 +3,21 @@ package com.elementeracoast.app.feature.records
 import android.content.ComponentName
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -21,7 +31,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 
-@Composable internal fun RecordsSheet(onOpenDeck:()->Unit,onClose: () -> Unit) {
+private data class PendingCover(val id:String,val uri:android.net.Uri,val bitmap:android.graphics.Bitmap)
+
+@OptIn(ExperimentalMaterial3Api::class,ExperimentalFoundationApi::class)
+@Composable internal fun RecordsSheet(onOpenDeck:()->Unit,initial:String="home",onClose: () -> Unit) {
     val context=LocalContext.current
     val store=remember{RecordsStore(context)}
     var sidebar by remember{mutableStateOf(store.sidebarVisible())}
@@ -75,9 +88,17 @@ import kotlinx.coroutines.Dispatchers
         val link=reference
         importing{uris.forEach{files.importAudio(it,link)}}
     }
+    var pending by remember{mutableStateOf<PendingCover?>(null)}
     val cover=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val id=lyricId
-        if(id!=null&&uri!=null)importing{files.setCover(id,uri)}
+        if(id!=null&&uri!=null)scope.launch{
+            busy=true
+            try{
+                val image=withContext(Dispatchers.IO){files.preview(uri,2048)}
+                if(lyricId==id){error="";pending=PendingCover(id,uri,image)}
+            }catch(e:Exception){error=e.message?:"读取封面失败"}
+            finally{busy=false}
+        }
     }
     val locate=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val old=tracks.find{it.id==lyricId}
@@ -102,6 +123,13 @@ import kotlinx.coroutines.Dispatchers
             }
         }
     }
+    DisposableEffect(store){
+        val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+            if(key=="tracks")tracks=store.tracks()
+        }
+        store.preferences().registerOnSharedPreferenceChangeListener(listener)
+        onDispose{store.preferences().unregisterOnSharedPreferenceChangeListener(listener)}
+    }
     DisposableEffect(Unit){
         val future=MediaController.Builder(context,SessionToken(context,ComponentName(context,RecordsService::class.java))).buildAsync()
         var disposed=false
@@ -123,102 +151,307 @@ import kotlinx.coroutines.Dispatchers
         val c=controller?:run{error="播放器未连接";return}
         val playable=queue.filter{it.uri.isNotBlank()}
         val i=playable.indexOfFirst{it.id==id};if(i<0){error="音频原件缺失，请重新定位";return}
+        error=""
         c.setMediaItems(playable.map(::recordItem),i,0);c.prepare();c.play()
     }
-    AlertDialog(onDismissRequest=onClose,title={Text("唱片机")},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            TextButton(onClick=onOpenDeck){Text("打开光碟机")}
-            Text(snapshot.title?:"尚未选曲")
-            Text("队列 "+(queue.indexOf(snapshot.track_id.orEmpty())+1)+" / "+queue.size+" · "+(snapshot.position_ms?:0)/1000+" 秒")
-            LazyColumn(Modifier.heightIn(max=100.dp)){
-                items(queue){id->TextButton(onClick={controller?.seekToDefaultPosition(queue.indexOf(id))}){
-                    Text((if(id==snapshot.track_id)"▶ " else "")+(tracks.find{it.id==id}?.title?:"不可用"))
-                }}
-            }
-            Row{
-                TextButton(onClick={controller?.shuffleModeEnabled=!shuffle}){Text(if(shuffle)"随机 · 开" else "随机 · 关")}
-                TextButton(onClick={controller?.repeatMode=when(repeatMode){
-                    Player.REPEAT_MODE_OFF->Player.REPEAT_MODE_ALL
-                    Player.REPEAT_MODE_ALL->Player.REPEAT_MODE_ONE
-                    else->Player.REPEAT_MODE_OFF
-                }}){Text(when(repeatMode){Player.REPEAT_MODE_ALL->"列表循环";Player.REPEAT_MODE_ONE->"单曲循环";else->"顺序播放"})}
-            }
-            Text("音量")
-            Slider(value=volume,onValueChange={controller?.volume=it;volume=it})
-            Text(snapshot.lyrics?.previous?.text.orEmpty())
-            Text(snapshot.lyrics?.current?.text.orEmpty(),style=MaterialTheme.typography.titleMedium)
-            Text(snapshot.lyrics?.next?.text.orEmpty())
-            val duration=snapshot.duration_ms?:0L
-            Slider(value=(snapshot.position_ms?:0L).coerceIn(0L,duration.coerceAtLeast(0L)).toFloat(),onValueChange={controller?.seekTo(it.toLong())},valueRange=0f..duration.coerceAtLeast(1L).toFloat(),enabled=duration>0)
-            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                TextButton(onClick={controller?.seekToPreviousMediaItem()}){Text("上一首")}
-                TextButton(onClick={val c=controller?:return@TextButton;if(c.playWhenReady&&c.playbackState!=Player.STATE_ENDED)c.pause() else if(c.currentMediaItem!=null){if(c.playbackState==Player.STATE_ENDED)c.seekTo(0);if(c.playbackState==Player.STATE_IDLE)c.prepare();c.play()} else tracks.firstOrNull()?.let{play(it.id)}}){Text(if(snapshot.state=="playing")"暂停" else "播放")}
-                TextButton(onClick={controller?.seekToNextMediaItem()}){Text("下一首")}
-            }
-            TextButton(onClick={sidebar=!sidebar;store.setSidebarVisible(sidebar)}){Text(if(sidebar)"侧栏显示：开启" else "侧栏显示：关闭")}
-            if(busy)LinearProgressIndicator()
-            TextButton(enabled=!busy,onClick={reference=false;importer.launch(arrayOf("audio/*"))}){Text("导入音频副本")}
-            TextButton(enabled=!busy,onClick={reference=true;importer.launch(arrayOf("audio/*"))}){Text("导入音频（引用原件）")}
-            OutlinedTextField(value=query,onValueChange={query=it},label={Text("搜索曲名、艺人或曲评")})
-            LazyColumn(Modifier.heightIn(max=160.dp)){
-                items(tracks.filter{it.title.contains(query,true)||it.artist.contains(query,true)||it.reviews.any{v->v.body.contains(query,true)}},key={it.id}){t->TextButton(onClick={lyricId=t.id;lyricText=RecordsContract.editable(t);line="1";reviewText=""}){Text(t.title)}}
-            }
-            Text("私人歌单",style=MaterialTheme.typography.titleMedium)
-            Text("播放歌单会替换队列；编辑不会中断当前播放。")
-            TextButton(onClick={editPlaylist{val p=store.savePlaylist(null,"新歌单",emptyList());playlistId=p.id;playlistName=p.name}}){Text("新建歌单")}
-            LazyColumn(Modifier.heightIn(max=120.dp)){items(playlists,key={it.id}){p->TextButton(onClick={playlistId=p.id;playlistName=p.name}){Text(p.name+" · "+p.track_ids.size+" 首")}}}
-            playlists.find{it.id==playlistId}?.let{p->
-                OutlinedTextField(value=playlistName,onValueChange={playlistName=it},label={Text("歌单名称")})
-                Row{TextButton(onClick={editPlaylist{store.savePlaylist(p.id,playlistName,p.track_ids)}}){Text("保存名称")};TextButton(onClick={val q=p.track_ids.mapNotNull{id->tracks.find{it.id==id}};if(q.isEmpty())error="歌单没有可播放曲目" else play(q.first().id,q)}){Text("播放歌单")}}
-                TextButton(onClick={editPlaylist{val id=requireNotNull(lyricId){"请先选择曲目"};store.savePlaylist(p.id,p.name,p.track_ids+id)}}){Text("加入当前选中曲目")}
-                TextButton(onClick={confirmDelete=true}){Text("删除歌单")}
-                p.track_ids.forEachIndexed{i,id->
-                    Text(tracks.find{it.id==id}?.title?:"曲目缺失")
-                    Row{
-                        TextButton(enabled=i>0,onClick={editPlaylist{val q=p.track_ids.toMutableList();java.util.Collections.swap(q,i,i-1);store.savePlaylist(p.id,p.name,q)}}){Text("上移")}
-                        TextButton(enabled=i<p.track_ids.lastIndex,onClick={editPlaylist{val q=p.track_ids.toMutableList();java.util.Collections.swap(q,i,i+1);store.savePlaylist(p.id,p.name,q)}}){Text("下移")}
-                        TextButton(onClick={removeId=id}){Text("移除")}
-                    }
-                }
-            }
-            if(lyricId!=null){
-                TextButton(onClick={lyricId?.let(::play)}){Text("播放选中")}
-                tracks.find{it.id==lyricId}?.let{t->
-                    var title by remember(t.id){mutableStateOf(t.title)}
-                    var artist by remember(t.id){mutableStateOf(t.artist)}
-                    OutlinedTextField(value=title,onValueChange={title=it.take(200)},label={Text("曲名")})
-                    OutlinedTextField(value=artist,onValueChange={artist=it.take(200)},label={Text("艺人")})
-                    TextButton(enabled=!busy&&title.isNotBlank(),onClick={store.update(t.id){it.copy(title=title.trim(),artist=artist.trim())};tracks=store.tracks()}){Text("保存信息")}
-                    TextButton(enabled=!busy,onClick={cover.launch(arrayOf("image/jpeg","image/png","image/webp"))}){Text(if(t.cover==null)"导入封面" else "更换封面")}
-                    if(!t.uri.startsWith("asset:")){
-                        Text(if(t.uri.isBlank())"原件缺失，请重新定位" else if(t.uri.startsWith("content:"))"引用原件" else "本机副本")
-                        TextButton(enabled=!busy,onClick={locateReference=false;locate.launch(arrayOf("audio/*"))}){Text("重新定位 · 保存副本")}
-                        TextButton(enabled=!busy,onClick={locateReference=true;locate.launch(arrayOf("audio/*"))}){Text("重新定位 · 引用原件")}
-                        TextButton(enabled=!busy,onClick={deleteTrackId=t.id}){Text("删除曲目")}
-                    }
-                }
-                TextButton(enabled=!busy,onClick={textFile.launch(arrayOf("*/*"))}){Text("导入 LRC 或 TXT 到编辑框")}
-                OutlinedTextField(value=lyricText,onValueChange={lyricText=it},label={Text("LRC 或普通歌词")})
-                OutlinedTextField(value=line,onValueChange={line=it.filter(Char::isDigit).take(6)},label={Text("校准行号，从 1 开始")})
-                TextButton(enabled=snapshot.track_id==lyricId&&duration>0,onClick={
-                    try{
-                        val index=(line.toIntOrNull()?:0)-1
-                        lyricText=RecordsContract.stampLine(lyricText,index,requireNotNull(controller).currentPosition)
-                        line=(index+2).toString();error=""
-                    }catch(e:Exception){error=e.message?:"校准失败"}
-                }){Text("本行对齐当前时间")}
-                TextButton(enabled=!busy,onClick={
-                    try{store.saveLyrics(requireNotNull(lyricId),lyricText);tracks=store.tracks();error=""}
-                    catch(e:Exception){error=e.message?:"歌词保存失败"}
-                }){Text("保存歌词")}
-                OutlinedTextField(value=reviewText,onValueChange={reviewText=it},label={Text("曲评")})
-                TextButton(onClick={try{store.addReview(requireNotNull(lyricId),reviewText);tracks=store.tracks();reviewText=""}catch(e:Exception){error=e.message?:"保存失败"}}){Text("保存曲评")}
-                LazyColumn(Modifier.heightIn(max=120.dp)){items(tracks.find{it.id==lyricId}?.reviews.orEmpty(),key={it.id}){Text((it.model_version?:it.author)+" · "+it.created_at+"\n"+it.body)}}
-            }
-            if(error.isNotBlank())Text(error)
-            if(snapshot.state=="error")Text(controller?.playerError?.message?:"音频不可播放")
+    var page by remember{mutableStateOf(if(initial=="home")"home" else "full")}
+    var showQueue by remember{mutableStateOf(initial=="queue")}
+    var reviewId by remember{mutableStateOf<String?>(null)}
+    var model by remember{mutableStateOf(false)}
+    var adding by remember{mutableStateOf(false)}
+    var settings by remember{mutableStateOf(false)}
+    val current=tracks.find{it.id==snapshot.track_id}
+    val list=playlists.firstOrNull{it.id==playlistId}
+    val selected=tracks.find{it.id==lyricId}
+    val mode=when{shuffle->"shuffle";repeatMode==Player.REPEAT_MODE_ALL->"all";repeatMode==Player.REPEAT_MODE_ONE->"one";else->"off"}
+    val map=remember(tracks){tracks.associateBy{it.id}}
+    fun edit(block:()->Unit){
+        try{block();tracks=store.tracks();error=""}catch(e:Exception){error=e.message?:"保存失败"}
+    }
+    fun heart(t:RecordTrack)=edit{store.update(t.id){it.copy(favorite=!it.favorite)}}
+    fun openList(p:RecordPlaylist){playlistId=p.id;playlistName=p.name;adding=false;page="list"}
+    fun back(){
+        error=""
+        when{
+            pending!=null->pending=null
+            reviewId!=null->reviewId=null
+            showQueue->{showQueue=false;if(initial=="queue")onClose()}
+            page=="edit"->page="manage"
+            page=="home"||initial!="home"->onClose()
+            else->page="home"
         }
-    },confirmButton={TextButton(onClick=onClose){Text("关闭")}})
+    }
+    @Composable fun actions(t:RecordTrack) {
+        RecordIcon(if(t.favorite)Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,if(t.favorite)"取消收藏" else "收藏"){heart(t)}
+        RecordIcon(Icons.Rounded.ChatBubbleOutline,"曲评 · "+t.title){reviewId=t.id;reviewText=""}
+    }
+    @Composable fun controls()=PlaybackKeys(snapshot,controller,mode){showQueue=true}
+    @Composable fun heading(label:String,action:String,click:()->Unit){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text(label,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp)
+            TextButton(onClick=click){Text(action)}
+        }
+    }
+    @Composable fun top(){
+        Surface(color=sea,contentColor=paper,shape=RoundedCornerShape(26.dp)){
+            Column(Modifier.fillMaxWidth().padding(16.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Box(Modifier.size(80.dp).clip(CircleShape)){
+                        Disc(files,current,Modifier.fillMaxSize(),true)
+                        // Keep the entire disc tappable including the private SVG renderer.
+                        Box(Modifier.matchParentSize().clickable(onClickLabel="打开全屏播放"){page="full"})
+                    }
+                    Column(Modifier.weight(1f).clickable{page="full"}.padding(start=14.dp)){
+                        Text(when(snapshot.state){"playing"->"正在播放";"paused"->"已暂停";"ended"->"已播完";"buffering"->"缓冲中";"error"->"播放失败";else->"唱片机"},color=foam,fontSize=12.sp)
+                        Text(current?.title?:"尚未选曲",Modifier.basicMarquee(iterations=Int.MAX_VALUE),fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                        Text(current?.artist.orEmpty(),fontSize=13.sp,color=paper.copy(.8f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
+                    RecordIcon(Icons.Rounded.Fullscreen,"全屏播放"){page="full"}
+                }
+                controls()
+            }
+        }
+    }
+    @Composable fun full(){
+        BoxWithConstraints(Modifier.fillMaxSize()){
+            val wide=maxWidth>maxHeight
+            @Composable fun coverArt(modifier:Modifier){
+                Box(modifier,contentAlignment=Alignment.Center){
+                    Box(Modifier.aspectRatio(1f).sizeIn(maxWidth=400.dp,maxHeight=400.dp).clip(CircleShape)
+                        .background(Brush.sweepGradient(listOf(sea,muted,sea,muted,sea))).padding(12.dp)){
+                        Disc(files,current,Modifier.fillMaxSize(),true)
+                    }
+                }
+            }
+            if(wide)Row(Modifier.fillMaxSize()){
+                coverArt(Modifier.weight(1f).fillMaxHeight().padding(8.dp))
+                RecordLyrics(current,snapshot,Modifier.weight(1f).fillMaxHeight())
+            }else Column(Modifier.fillMaxSize()){
+                coverArt(Modifier.weight(1.7f).fillMaxWidth().padding(vertical=8.dp))
+                RecordLyrics(current,snapshot,Modifier.weight(1f).fillMaxWidth())
+            }
+        }
+    }
+    Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false)){
+        MaterialTheme(colorScheme=lightColorScheme(primary=sea,onPrimary=paper,surface=paper,onSurface=sea,onSurfaceVariant=muted,secondaryContainer=foam)){
+            Surface(Modifier.fillMaxSize(),color=if(page=="full")sea else paper,contentColor=if(page=="full")paper else sea){
+                Column(Modifier.fillMaxSize().imePadding().padding(horizontal=14.dp)){
+                    Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
+                        RecordIcon(Icons.Rounded.ArrowBack,"返回",onClick=::back)
+                        Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                            Text(when(page){
+                                "full"->current?.title?:"尚未选曲"
+                                "manage"->"歌曲管理"
+                                "edit"->"曲目信息"
+                                "list"->"编辑歌单"
+                                else->"唱片机"
+                            },Modifier.basicMarquee(iterations=Int.MAX_VALUE),fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                            if(page=="full")Text(current?.artist.orEmpty(),fontSize=12.sp,color=foam,maxLines=1)
+                        }
+                        if(page=="home")RecordIcon(Icons.Rounded.Tune,"唱片机设置"){settings=true}
+                        else if(page=="full"&&current!=null)RecordIcon(if(current.favorite)Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            if(current.favorite)"取消收藏" else "收藏"){heart(current)}
+                        else Spacer(Modifier.width(48.dp))
+                    }
+                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if(error.isNotBlank()||snapshot.state=="error")Text(error.ifBlank{"音频无法播放，请检查原件"},color=if(page=="full")fire else Color(0xffa93d22))
+                    when(page){
+                        "full"->{
+                            Box(Modifier.weight(1f)){full()}
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center){
+                                current?.let{t->TextButton(onClick={reviewId=t.id;reviewText=""}){
+                                    Icon(Icons.Rounded.ChatBubbleOutline,null,tint=foam)
+                                    Text("  曲评  "+t.reviews.size,color=foam)
+                                }}
+                            }
+                            controls()
+                            Spacer(Modifier.height(16.dp))
+                        }
+                        "home"->{
+                            val fav=remember(tracks,model){tracks.filter{if(model)it.modelFavorites().isNotEmpty() else it.favorite}}
+                            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=24.dp)){
+                                item{top()}
+                                item{heading("歌单","新建歌单"){editPlaylist{openList(store.savePlaylist(null,"新歌单",emptyList()))}}}
+                                if(playlists.isEmpty())item{Text("把常听的歌放在一起。",color=muted,fontSize=14.sp)}
+                                items(playlists,key={it.id}){p->
+                                    Row(Modifier.fillMaxWidth().clickable{openList(p)}.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Icon(Icons.Rounded.LibraryMusic,null,Modifier.padding(horizontal=10.dp),tint=muted)
+                                        Column(Modifier.weight(1f)){
+                                            Text(p.name,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                            Text("${p.track_ids.size} 首",fontSize=12.sp,color=muted)
+                                        }
+                                        RecordIcon(Icons.Rounded.PlayCircle,"播放歌单 · "+p.name,p.track_ids.isNotEmpty()){
+                                            play(p.track_ids.first(),p.track_ids.mapNotNull{map[it]})
+                                        }
+                                    }
+                                }
+                                item{
+                                    Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Text("收藏",Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp)
+                                        FilterChip(!model,{model=false},{Text("我的")})
+                                        Spacer(Modifier.width(6.dp))
+                                        FilterChip(model,{model=true},{Text("模型")})
+                                    }
+                                }
+                                if(fav.isEmpty())item{Text(if(model)"模型在曲评末行写下 #收藏 后，歌曲会出现在这里。" else "轻点歌曲旁的爱心收藏。",color=muted,fontSize=14.sp)}
+                                items(fav){t->
+                                    SongRow(files,t,t.id==current?.id,{play(t.id,fav)}){actions(t)}
+                                    if(model)Text(t.modelFavorites().joinToString(" · "),fontSize=12.sp,color=muted)
+                                }
+                                item{
+                                    Spacer(Modifier.height(18.dp))
+                                    Surface(onClick={page="manage"},color=shell,shape=RoundedCornerShape(18.dp)){
+                                        Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+                                            Icon(Icons.Rounded.AudioFile,null)
+                                            Text("歌曲管理",Modifier.weight(1f).padding(horizontal=12.dp),fontWeight=FontWeight.Bold)
+                                            Text("${tracks.size} 首",color=muted)
+                                            Icon(Icons.Rounded.ChevronRight,null)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        "manage"->{
+                            val results=remember(tracks,query){tracks.filter{t->t.title.contains(query,true)||t.artist.contains(query,true)||t.reviews.any{it.body.contains(query,true)}}}
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                Button(onClick={reference=false;importer.launch(arrayOf("audio/*"))},enabled=!busy){Text("导入歌曲")}
+                                TextButton(onClick={reference=true;importer.launch(arrayOf("audio/*"))},enabled=!busy){Text("引用原件")}
+                            }
+                            RecordField(query,"搜索歌名、艺人或曲评"){query=it}
+                            LazyColumn(Modifier.weight(1f)){
+                                if(results.isEmpty())item{Text("没有匹配的歌曲",Modifier.padding(18.dp))}
+                                items(results,key={it.id}){t->
+                                    SongRow(files,t,t.id==current?.id,{play(t.id,results)}){
+                                        actions(t)
+                                        RecordIcon(Icons.Rounded.Edit,"编辑 · "+t.title){
+                                            lyricId=t.id;lyricText=RecordsContract.editable(t);line="1";page="edit"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        "list"->if(list!=null){
+                            val songs=list.track_ids.mapNotNull{map[it]}
+                            RecordField(playlistName,"歌单名称"){playlistName=it.take(100)}
+                            Row{
+                                TextButton(onClick={editPlaylist{store.savePlaylist(list.id,playlistName,list.track_ids)}}){Text("保存名称")}
+                                TextButton(onClick={adding=!adding}){Text(if(adding)"完成添加" else "添加歌曲")}
+                                RecordIcon(Icons.Rounded.DeleteOutline,"删除歌单"){confirmDelete=true}
+                            }
+                            LazyColumn(Modifier.weight(1f)){
+                                itemsIndexed(if(adding)tracks else songs,key={_,t->t.id}){i,t->
+                                    SongRow(files,t,t.id==current?.id,{play(t.id,if(adding)tracks else songs)}){
+                                        if(adding){
+                                            val included=t.id in list.track_ids
+                                            RecordIcon(if(included)Icons.Rounded.Check else Icons.Rounded.Add,"加入歌单",!included){
+                                                editPlaylist{store.savePlaylist(list.id,list.name,list.track_ids+t.id)}
+                                            }
+                                        }else{
+                                            fun move(delta:Int)=editPlaylist{
+                                                val ids=list.track_ids.toMutableList();java.util.Collections.swap(ids,i,i+delta)
+                                                store.savePlaylist(list.id,list.name,ids)
+                                            }
+                                            RecordIcon(Icons.Rounded.ArrowUpward,"上移",i>0){move(-1)}
+                                            RecordIcon(Icons.Rounded.ArrowDownward,"下移",i<songs.lastIndex){move(1)}
+                                            RecordIcon(Icons.Rounded.RemoveCircleOutline,"从歌单移除"){removeId=t.id}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        "edit"->if(selected!=null)key(selected.id){
+                            val t=selected
+                            var title by remember{mutableStateOf(t.title)}
+                            var artist by remember{mutableStateOf(t.artist)}
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Disc(files,t,Modifier.size(76.dp),true)
+                                    TextButton(enabled=!busy,onClick={cover.launch(arrayOf("image/jpeg","image/png","image/webp"))}){Text(if(t.cover==null)"上传封面" else "更换封面")}
+                                    RecordIcon(Icons.Rounded.PlayCircle,"播放此曲"){play(t.id)}
+                                }
+                                RecordField(title,"曲名"){title=it.take(200)}
+                                RecordField(artist,"艺人"){artist=it.take(200)}
+                                Button(enabled=title.isNotBlank()&&(title.trim()!=t.title||artist.trim()!=t.artist),onClick={edit{
+                                    store.update(t.id){it.copy(title=title.trim(),artist=artist.trim())}
+                                    val row=store.tracks().first{it.id==t.id}
+                                    val i=queue.indexOf(t.id)
+                                    if(i>=0)controller?.replaceMediaItem(i,recordItem(row))
+                                }}){Text("保存信息")}
+                                heading("歌词","导入 LRC / TXT"){textFile.launch(arrayOf("*/*"))}
+                                RecordField(lyricText,"歌词或纯文本",false){lyricText=it}
+                                RecordField(line,"要打点的行号"){line=it.filter(Char::isDigit).take(6)}
+                                TextButton(enabled=current?.id==t.id&&(snapshot.duration_ms?:0)>0,onClick={edit{
+                                    val index=(line.toIntOrNull()?:0)-1
+                                    lyricText=RecordsContract.stampLine(lyricText,index,requireNotNull(controller).currentPosition)
+                                    line=(index+2).toString()
+                                }}){Text("本行对齐当前时间 · "+recordTime(if(current?.id==t.id)snapshot.position_ms else null))}
+                                Button(enabled=!busy&&lyricText!=remember(t){RecordsContract.editable(t)},onClick={edit{store.saveLyrics(t.id,lyricText)}}){Text("保存歌词")}
+                                if(!t.uri.startsWith("asset:")){
+                                    Text(if(t.uri.isBlank())"原件缺失，请重新定位" else if(t.uri.startsWith("content:"))"引用原件" else "本机副本",color=muted)
+                                    TextButton(enabled=!busy,onClick={locateReference=false;locate.launch(arrayOf("audio/*"))}){Text("重新定位 · 保存副本")}
+                                    TextButton(enabled=!busy,onClick={locateReference=true;locate.launch(arrayOf("audio/*"))}){Text("重新定位 · 引用原件")}
+                                    TextButton(enabled=!busy,onClick={deleteTrackId=t.id}){Text("删除曲目",color=Color(0xffa93d22))}
+                                }
+                            }
+                        }
+                    }
+                    if(page in listOf("edit","manage","list")){
+                        Surface(color=sea,contentColor=paper,shape=RoundedCornerShape(18.dp)){
+                            Column(Modifier.padding(horizontal=12.dp,vertical=6.dp)){controls()}
+                        }
+                    }
+                }
+            }
+            val frame=pending
+            if(frame!=null)Dialog(onDismissRequest={pending=null}){
+                Surface(shape=RoundedCornerShape(24.dp),modifier=Modifier.fillMaxWidth().heightIn(max=540.dp)){
+                    CoverEditor(frame.bitmap,{crop->pending=null;importing{files.setCover(frame.id,frame.uri,crop)}},{pending=null})
+                }
+            }
+            if(settings)AlertDialog(onDismissRequest={settings=false},title={Text("唱片机设置")},text={
+                Column{
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text("侧栏显示",Modifier.weight(1f))
+                        Switch(sidebar,{sidebar=it;store.setSidebarVisible(it)})
+                    }
+                    Text("音量")
+                    Slider(volume,{controller?.volume=it;volume=it})
+                    TextButton(onClick={settings=false;onOpenDeck()}){Text("打开光碟机")}
+                }
+            },confirmButton={TextButton(onClick={settings=false}){Text("完成")}})
+            if(showQueue)ModalBottomSheet(onDismissRequest={back()},containerColor=paper){
+                Column(Modifier.padding(horizontal=16.dp).navigationBarsPadding()){
+                    heading("当前播放 · "+queue.size,"收起",::back)
+                    val queueState=rememberLazyListState()
+                    LaunchedEffect(showQueue,queue.isEmpty()){queueState.scrollToItem(queue.indexOf(current?.id).coerceAtLeast(0))}
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max=440.dp),state=queueState){
+                        items(queue,key={it}){id->map[id]?.let{t->
+                            SongRow(files,t,current?.id==id,{
+                                val i=queue.indexOf(id)
+                                controller?.let{if(i>=0){it.seekToDefaultPosition(i);it.prepare();it.play()}}
+                            }){
+                                RecordIcon(Icons.Rounded.ChatBubbleOutline,"曲评 · "+t.title){reviewId=id;reviewText=""}
+                                RecordIcon(Icons.Rounded.RemoveCircleOutline,"移出队列",current?.id!=id){controller?.removeMediaItem(queue.indexOf(id))}
+                            }
+                        }}
+                    }
+                }
+            }
+            reviewId?.let{map[it]}?.let{t->
+                AlertDialog(onDismissRequest={reviewId=null},title={Text(t.title,maxLines=2,overflow=TextOverflow.Ellipsis)},text={
+                    Column(Modifier.verticalScroll(rememberScrollState())){
+                        RecordField(reviewText,"写曲评",false){reviewText=it.take(4000)}
+                        TextButton(onClick={edit{store.addReview(t.id,reviewText);reviewText=""}},enabled=reviewText.isNotBlank()){Text("保存曲评")}
+                        if(t.reviews.isEmpty())Text("还没有曲评",color=muted)
+                        for(r in t.reviews.asReversed()){
+                            Text((r.model_version?:if(r.author=="owner")"我" else r.author)+" · "+r.created_at.take(10),color=muted,fontSize=12.sp)
+                            Text(r.body,Modifier.padding(bottom=14.dp))
+                        }
+                    }
+                },confirmButton={TextButton(onClick={reviewId=null}){Text("收起")}})
+            }
+        }
+    }
     deleteTrackId?.let{id->
         AlertDialog(onDismissRequest={deleteTrackId=null},title={Text("删除这首本地曲目？")},
             text={Text("将移除本机副本或引用、封面、歌词、曲评和歌单中的关联。外部原文件会保留。")},
@@ -232,7 +465,7 @@ import kotlinx.coroutines.Dispatchers
                             if(player.getMediaItemAt(i).mediaId==id)player.removeMediaItem(i)
                         }
                     }
-                    if(lyricId==id){lyricId=null;lyricText="";reviewText=""}
+                    if(lyricId==id){lyricId=null;page="manage";lyricText="";reviewText=""}
                     error=if(cleared)"" else "曲目已移除，部分本地文件未能清理"
                 }catch(e:Exception){error=e.message?:"删除失败"}
                 finally{tracks=store.tracks();playlists=store.playlists()}
@@ -245,5 +478,5 @@ import kotlinx.coroutines.Dispatchers
                 removeId=null
             }){Text("移除")}},dismissButton={TextButton(onClick={removeId=null}){Text("取消")}})
     }
-    if(confirmDelete)AlertDialog(onDismissRequest={confirmDelete=false},title={Text("删除歌单？")},text={Text("曲目和曲评将保留。")},confirmButton={TextButton(onClick={editPlaylist{store.deletePlaylist(requireNotNull(playlistId));playlistId=null};confirmDelete=false}){Text("删除")}},dismissButton={TextButton(onClick={confirmDelete=false}){Text("取消")}})
+    if(confirmDelete)AlertDialog(onDismissRequest={confirmDelete=false},title={Text("删除歌单？")},text={Text("曲目和曲评将保留。")},confirmButton={TextButton(onClick={editPlaylist{store.deletePlaylist(requireNotNull(playlistId));playlistId=null;page="home"};confirmDelete=false}){Text("删除")}},dismissButton={TextButton(onClick={confirmDelete=false}){Text("取消")}})
 }
