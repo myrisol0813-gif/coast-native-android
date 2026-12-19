@@ -186,18 +186,19 @@ import kotlinx.coroutines.Dispatchers
             player.play()
         }else tracks.firstOrNull{it.uri.isNotBlank()}?.let{play(it.id)}
     }
-    fun nextUp(t:RecordTrack){
+    fun nextUp(t:RecordTrack,keepOpen:Boolean){
         val player=controller?:return
         val ids=(0 until player.mediaItemCount).map{player.getMediaItemAt(it).mediaId}
         val next=recordNextIndex(ids,player.currentMediaItem?.mediaId,t.id)?:return
         if(player.shuffleModeEnabled||t.uri.isBlank())return
         val existing=ids.indexOf(t.id)
         if(existing<0)player.addMediaItem(next,recordItem(t)) else player.moveMediaItem(existing,next)
-        more=null;page="queue"
+        if(!keepOpen)more=null
+        page="queue"
     }
     val duration=snapshot.duration_ms?:0L
-    LaunchedEffect(query){libraryScroll.scrollToItem(0)}
-    LaunchedEffect(page,playlistId,adding){detailsScroll.scrollToItem(0)}
+    LaunchedEffect(query){if(page=="library")libraryScroll.scrollToItem(0)}
+    LaunchedEffect(page,playlistId,adding,addQuery){if(page=="lists"&&playlistId!=null)detailsScroll.scrollToItem(0)}
     LaunchedEffect(page){if(page=="queue")queueScroll.scrollToItem(0)}
     Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false)){
         Surface(modifier=Modifier.widthIn(max=660.dp).fillMaxWidth().fillMaxHeight(.96f).padding(horizontal=6.dp).imePadding(),
@@ -348,7 +349,7 @@ import kotlinx.coroutines.Dispatchers
                                 }
                             }
                         }
-                        if(!small)RecordTransport(snapshot,playing,c!=null,c?.hasPreviousMediaItem()==true,c?.hasNextMediaItem()==true,
+                        if(maxHeight>=112.dp)RecordTransport(snapshot,playing,c!=null,c?.hasPreviousMediaItem()==true,c?.hasNextMediaItem()==true,small,
                             {page="queue"},{c?.seekToPreviousMediaItem()},{toggle()},{c?.seekToNextMediaItem()},{c?.seekTo(it)})
                     }
                 }
@@ -367,8 +368,11 @@ import kotlinx.coroutines.Dispatchers
             OutlinedTextField(name,{newName=it.take(100)},label={Text("歌单名称")},singleLine=true)
         },confirmButton={TextButton(enabled=name.isNotBlank(),onClick={editPlaylist{
             val p=store.savePlaylist(null,name,if(picking)listOfNotNull(more) else emptyList())
-            newName=null;playlistId=p.id;playlistName=p.name;renaming=false;page="lists"
-            adding=!picking;addQuery="";more=null;picking=false
+            newName=null
+            if(picking)picking=false else {
+                playlistId=p.id;playlistName=p.name;renaming=false;page="lists"
+                adding=true;addQuery=""
+            }
         }}){Text("创建")}},dismissButton={TextButton(onClick={newName=null}){Text("取消")}})
     }
     more?.let{catalog[it]}?.let{t->
@@ -376,11 +380,12 @@ import kotlinx.coroutines.Dispatchers
         var title by remember(t.id){mutableStateOf(t.title)}
         var artist by remember(t.id){mutableStateOf(t.artist)}
         var exit by remember{mutableStateOf(false)}
+        fun changed()=title!=t.title||artist!=t.artist||lyricText!=RecordsContract.editable(t)||reviewText.isNotBlank()
         fun dismiss(){
             when{
                 picking->picking=false
                 edit.isNotEmpty()->edit=""
-                title!=t.title||artist!=t.artist||lyricText!=RecordsContract.editable(t)||reviewText.isNotBlank()->exit=true
+                changed()->exit=true
                 else->more=null
             }
         }
@@ -453,7 +458,7 @@ import kotlinx.coroutines.Dispatchers
                                     }
                                 }
                                 else->{
-                                    TextButton(enabled=c!=null&&t.id!=currentId&&!shuffle&&currentId!=null&&t.uri.isNotBlank(),onClick={nextUp(t)}){
+                                    TextButton(enabled=c!=null&&t.id!=currentId&&!shuffle&&currentId!=null&&t.uri.isNotBlank(),onClick={nextUp(t,changed())}){
                                         Text(if(shuffle)"下一首播放 · 请先关闭随机" else "下一首播放")
                                     }
                                     TextButton(onClick={picking=true}){Text("加入歌单")}

@@ -59,7 +59,7 @@ internal fun recordNextIndex(queue:List<String>,current:String?,id:String):Int? 
 }
 
 @Composable internal fun RecordTransport(
-    snap:PlaybackSnapshot,playing:Boolean,connected:Boolean,canPrev:Boolean,canNext:Boolean,
+    snap:PlaybackSnapshot,playing:Boolean,connected:Boolean,canPrev:Boolean,canNext:Boolean,compact:Boolean,
     open:()->Unit,prev:()->Unit,toggle:()->Unit,next:()->Unit,seek:(Long)->Unit
 ){
     val duration=(snap.duration_ms?:0L).coerceAtLeast(0L)
@@ -80,7 +80,7 @@ internal fun recordNextIndex(queue:List<String>,current:String?,id:String):Int? 
                 }
                 RecordIcon(Icons.Rounded.SkipNext,"下一首",canNext,next)
             }
-            Slider(value=position.toFloat(),onValueChange={dragging=it.toLong()},valueRange=0f..duration.coerceAtLeast(1L).toFloat(),
+            if(!compact)Slider(value=position.toFloat(),onValueChange={dragging=it.toLong()},valueRange=0f..duration.coerceAtLeast(1L).toFloat(),
                 onValueChangeFinished={dragging?.let(seek);dragging=null},enabled=connected&&duration>0,
                 modifier=Modifier.fillMaxWidth().semantics{contentDescription="播放进度"})
         }
