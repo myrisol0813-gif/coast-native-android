@@ -69,15 +69,18 @@ class OrbitEntryDeviceTest {
         control("关闭光碟机")
         device.waitForIdle()
         mark("STICKER_SELECT")
-        val stickerButton=control("换一张贴纸")
-        assertTrue("Sticker button has a visible hit area",!stickerButton.visibleBounds.isEmpty)
-        stickerButton.click()
-        control("机身贴纸")
-        control("点点").click()
-        control("换一张贴纸").click()
-        control("海岸灯塔").click()
-        control("换一张贴纸").click()
-        control("同轨纪念").click()
+        fun openStickerPicker() {
+            // Use the fixed keypad, not the decorative sticker projected over the disc.
+            val selector=By.desc("贴纸")
+            val key=requireNotNull(device.wait(Until.findObject(selector),6000)){"Sticker keypad control is missing"}
+            assertTrue("Sticker keypad has a visible hit area",!key.visibleBounds.isEmpty)
+            key.click()
+            control("机身贴纸")
+        }
+        for (label in listOf("点点","海岸灯塔","同轨纪念")) {
+            openStickerPicker()
+            control(label).click()
+        }
         mark("MUSIC_MODE")
         // Match the exact navigation key, not an ancestor or another label
         // containing the word 音乐. Use the real WebView accessibility action.
