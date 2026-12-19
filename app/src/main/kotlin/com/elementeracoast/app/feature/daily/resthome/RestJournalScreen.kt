@@ -77,6 +77,8 @@ private val titles=mapOf("ordinary" to "普通摘录","enter" to "入箱","leave
     var issue by remember{mutableStateOf("正在读取札记…")}
     var busy by remember{mutableStateOf(false)}
     var load by remember{mutableIntStateOf(0)}
+    var showPet by remember{mutableStateOf(false)}
+    var showTiming by remember{mutableStateOf(false)}
     var editing by remember{mutableStateOf(false)}
     var saving by remember{mutableStateOf(false)}
     BackHandler(enabled=!saving){if(editing){settings=state?.let{LocalRestJournal.json.decodeFromJsonElement(LocalRestJournal.Settings.serializer(),it.getValue("settings"))};editing=false}else onClose()}
@@ -106,12 +108,13 @@ private val titles=mapOf("ordinary" to "普通摘录","enter" to "入箱","leave
             settings?.let{cfg->
                 LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
                     item{
-                        DesktopPetSettings()
                         Text("休憩与普通摘录",style=MaterialTheme.typography.titleMedium)
                         JournalToggle("自主出入箱",cfg.rest_enabled,!saving){settings=cfg.copy(rest_enabled=it)}
                         JournalToggle("普通摘录",cfg.excerpt_enabled,!saving){settings=cfg.copy(excerpt_enabled=it)}
                         JournalToggle("关闭休憩后仍允许读取历史",cfg.rest_history,!saving){settings=cfg.copy(rest_history=it)}
                         JournalToggle("关闭摘录后仍允许读取历史",cfg.excerpt_history,!saving){settings=cfg.copy(excerpt_history=it)}
+                        TextButton(onClick={showTiming=!showTiming}){Text(if(showTiming)"收起轮次与读取条数" else "轮次与读取条数")}
+                        if(showTiming){
                         JournalNumber("普通摘录最短轮次",cfg.excerpt_min,false,!saving){settings=cfg.copy(excerpt_min=it?:cfg.excerpt_min)}
                         JournalNumber("普通摘录最晚轮次",cfg.excerpt_max,false,!saving){settings=cfg.copy(excerpt_max=it?:cfg.excerpt_max)}
                         JournalNumber("默认读取条数（1–20）",cfg.read_limit,false,!saving){settings=cfg.copy(read_limit=it?:cfg.read_limit)}
@@ -119,7 +122,13 @@ private val titles=mapOf("ordinary" to "普通摘录","enter" to "入箱","leave
                         JournalNumber("入箱最晚轮次（可空）",cfg.enter_max,true,!saving){settings=cfg.copy(enter_max=it)}
                         JournalNumber("离箱最短轮次（可空）",cfg.leave_min,true,!saving){settings=cfg.copy(leave_min=it)}
                         JournalNumber("离箱最晚轮次（可空）",cfg.leave_max,true,!saving){settings=cfg.copy(leave_max=it)}
+                        }
                         Text("关闭时冻结计数，不删除历史或自动改变周期。仅在普通调用内提醒，不额外调用模型。",style=MaterialTheme.typography.labelSmall)
+                    }
+                    item{
+                        HorizontalDivider()
+                        TextButton(onClick={showPet=!showPet}){Text(if(showPet)"收起桌宠设置" else "桌宠设置 · 本机即时生效")}
+                        if(showPet)DesktopPetSettings()
                     }
                 }
                 Button(enabled=!saving&&runCatching{cfg.checked()}.isSuccess,onClick={
@@ -142,7 +151,8 @@ private val titles=mapOf("ordinary" to "普通摘录","enter" to "入箱","leave
             if(page=="notes"){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     OutlinedTextField(query,{if(it.length<=100)query=it},label={Text("搜索原文")},singleLine=true,modifier=Modifier.weight(1f))
-                    TextButton(onClick={appliedQuery=query}){Text("搜索")}
+                    if(query.isNotBlank()||appliedQuery.isNotEmpty())TextButton(onClick={query="";appliedQuery=""}){Text("清除")}
+                    TextButton(onClick={appliedQuery=query.trim()}){Text("搜索")}
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     for((id,label) in listOf("all" to "全部","ordinary" to "普通","transition" to "出入箱"))FilterChip(selected=kind==id,onClick={kind=id},label={Text(label)},modifier=Modifier.weight(1f))

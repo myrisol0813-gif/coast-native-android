@@ -10,7 +10,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -378,14 +379,16 @@ private fun WardrobePreview(cache:RestHomeRenderCache,a:Home.Appearance,pose:Str
     var frame by remember{mutableStateOf<android.graphics.Bitmap?>(null)}
     var ready by remember{mutableStateOf<Triple<Home.Appearance,String,PrivateBadge?>?>(null)}
     var failure by remember{mutableStateOf(false)}
-    val key=Triple(a,pose,privateBadge)
+    // Names do not affect artwork. Keep the last completed frame through colour changes.
+    val visual=a.copy(name="preview")
+    val key=Triple(visual,pose,privateBadge)
     val actualTheme=com.elementeracoast.app.ui.theme.LocalCoastAppearance.current.preset.name
-    LaunchedEffect(cache,a,pose,size,foreground,privateBadge){
+    LaunchedEffect(cache,visual,pose,size,foreground,privateBadge){
         if(!foreground||size.width<=0||size.height<=0)return@LaunchedEffect
         failure=false
         try{
             // Coalesce color wheel adjustments; draw the original at actual displayed pixels.
-            delay(45)
+            delay(16)
             val bodySize=cache.preview(a,pose,size.width,size.height,privateBadge=privateBadge)
             frame=bodySize;ready=key
         }catch(e:CancellationException){throw e}
@@ -396,9 +399,9 @@ private fun WardrobePreview(cache:RestHomeRenderCache,a:Home.Appearance,pose:Str
         contentDescription=label
         stateDescription=when{failure->"error";ready==key->"ready:"+a.bodyId+":"+pose+";palette="+a.palette+";variant="+a.variant.orEmpty()+";glasses="+a.glasses+";neck="+a.neck+";appearance="+a.id+";theme="+actualTheme+";width="+(frame?.width?:0)+";height="+(frame?.height?:0)+";privateBadge="+(privateBadge!=null)+";badgeSize="+(privateBadge?.size?:0)+";badgeY="+(privateBadge?.y?:0)+";";else->"loading"}
     }else Modifier),contentAlignment=Alignment.Center){
-        if(frame!=null&&!failure&&ready==key)Image(requireNotNull(frame).asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+        if(frame!=null&&!failure)Image(requireNotNull(frame).asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
         if(failure)Text("母版未能绘制",style=MaterialTheme.typography.labelSmall)
-        else if(ready!=key&&label.isNotEmpty())Text("更新预览中",modifier=Modifier.align(Alignment.BottomCenter),style=MaterialTheme.typography.labelSmall)
+        else if(frame==null&&ready!=key&&label.isNotEmpty())Text("更新预览中",modifier=Modifier.align(Alignment.BottomCenter),style=MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -435,10 +438,23 @@ private fun WardrobeColorRow(title:String,value:String,open:Boolean,enabled:Bool
         val latest by rememberUpdatedState(onColor)
         val brightness by rememberUpdatedState(hsv[2])
         Canvas(Modifier.fillMaxWidth().height(130.dp).pointerInput(enabled){
-            if(enabled)detectTapGestures{point->
-                val dx=point.x-size.width/2f;val dy=point.y-size.height/2f
-                val r=min(size.width,size.height)/2f
-                if(r>0)latest(hex(((atan2(dy.toDouble(),dx.toDouble())*180.0/kotlin.math.PI+360.0)%360.0).toFloat(), (hypot(dx.toDouble(),dy.toDouble())/r).toFloat().coerceIn(0f,1f),brightness))
+            if(enabled)awaitEachGesture{
+                val down=awaitFirstDown()
+                val radius=min(size.width,size.height)/2f
+                val center=Offset(size.width/2f,size.height/2f)
+                if(radius<=0f||(down.position-center).getDistance()>radius)return@awaitEachGesture
+                down.consume()
+                fun choose(point:Offset){
+                    val v=point-center
+                    val hue=((atan2(v.y.toDouble(),v.x.toDouble())*180/kotlin.math.PI+360.0)%360.0).toFloat()
+                    latest(hex(hue,(v.getDistance()/radius).coerceIn(0f,1f),brightness))
+                }
+                choose(down.position)
+                while(true){
+                    val change=awaitPointerEvent().changes.firstOrNull{it.id==down.id}?:break
+                    if(!change.pressed||change.isConsumed)break
+                    change.consume();choose(change.position)
+                }
             }
         }){
             val r=min(size.width,size.height)/2f

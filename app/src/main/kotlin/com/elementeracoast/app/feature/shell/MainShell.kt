@@ -277,11 +277,6 @@ fun MainShell(
                 state.activeFeature == FeatureDestination.IslandLetter ||
                 state.activeFeature == FeatureDestination.Wolf
             val petAllowed=petPreferences.allows(state.activeFeature==null)&&state.authenticated&&!homeVisible&&!drawerState.isOpen&&!state.showModelPicker&&!showWindowContext&&!showThemeWardrobe&&!showOrbit
-            val nearChat=petPreferences.follow=="near"&&state.activeFeature==null
-            // In landscape the keyboard leaves little vertical space. Reserve
-            // a side lane next to the composer throughout that orientation,
-            // rather than competing with it for height in the bottom bar.
-            val sideChat=nearChat&&LocalConfiguration.current.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
             val petContent:@Composable ()->Unit={
                 DesktopPetBar(state.localMode,petPreferences,petTypingActive,state.desktopPetActivity,state.desktopPetVisibleTail,
                     state.activeConversationId.orEmpty().takeIf{state.activeRoomType in setOf(RoomType.Main,RoomType.Radio)}.orEmpty(),state.currentModel.orEmpty(),state.isStreaming||state.isFinalizing||state.backgroundGeneration){
@@ -290,10 +285,9 @@ fun MainShell(
                 }
             }
             Scaffold(
-                modifier = Modifier.fillMaxSize().then(if(sideChat&&petAllowed)Modifier.imePadding() else Modifier),
+                modifier = Modifier.fillMaxSize(),
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbar) },
-                bottomBar = {if(petAllowed&&nearChat&&!sideChat)petContent()},
                 topBar = {
                     Column {
                         if (!ownsPageChrome) {
@@ -307,7 +301,6 @@ fun MainShell(
                                 onMore = { showWindowContext = true }
                             )
                         }
-                        if(petAllowed&&!nearChat)petContent()
                         if (canShowRelease) shownRelease?.let { release ->
                             SnowLetterSurface(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -371,6 +364,7 @@ fun MainShell(
                         ChatWindow(
                             state = state,
                             notebookRepository = memory,
+                            petOverlay = if(petAllowed&&state.searchFocus==null)petContent else null,
                             onFinishSearchPreview = onFinishSearchPreview,
                             dogtalk = dogtalk,
                             crossWindowRepository = crossWindowRepository,
@@ -400,7 +394,6 @@ fun MainShell(
                             onPlaceholder = onPlaceholder
                         )
                         }
-                        if(petAllowed&&sideChat)Box(Modifier.weight(.8f)){petContent()}
                       }
                     } else {
                         FeatureLandingScreen(
@@ -441,6 +434,9 @@ fun MainShell(
                             onLocalActionLogged = onLocalActionLogged,
                             onPlaceholder = onPlaceholder
                         )
+                        if(petAllowed)Box(Modifier.fillMaxSize().imePadding().padding(top=68.dp,bottom=64.dp)){
+                            petContent()
+                        }
                     }
                 }
             }

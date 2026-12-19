@@ -81,7 +81,8 @@ fun ChatWindow(
     onSaveThoughtSoil: (String, List<String>) -> Unit,
     onResumeThoughtSoil: () -> Unit,
     onPlaceholder: (String) -> Unit,
-    notebookRepository:com.elementeracoast.app.feature.memory.MemoryRepository?=null
+    notebookRepository:com.elementeracoast.app.feature.memory.MemoryRepository?=null,
+    petOverlay:(@Composable ()->Unit)?=null
 ) {
     val input = state.composerDraft
     var avatarDialogOpen by rememberSaveable { mutableStateOf(false) }
@@ -209,6 +210,7 @@ fun ChatWindow(
                     Text("结束原文预览")
                 }
             }
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()){
             ChatTimeline(
                 conversationId = state.activeConversationId,
                 messages = visibleMessages,
@@ -253,8 +255,10 @@ fun ChatWindow(
                 },
                 onOpenActionLog = onOpenActionLog,
                 onOpenThoughtSoil = { clicked -> selectedSoil = clicked; soilOpen = true },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.fillMaxSize()
             )
+            petOverlay?.invoke()
+            }
 
             toolNotice?.let { notice -> ToolActivityPopup(notice = notice, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
             DogtalkCard(

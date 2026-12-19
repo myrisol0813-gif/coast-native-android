@@ -11,7 +11,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.border
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -100,6 +100,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
     var nameDraft by remember{mutableStateOf("")}
     var viewIssue by remember{mutableStateOf<String?>(null)}
     var wardrobe by remember{mutableStateOf<WardrobeSession?>(null)}
+    var moreTools by remember{mutableStateOf(false)}
     var journal by remember{mutableStateOf(false)}
     val journalRepo=remember(context){RestJournalRepository.production(context)}
     var furnitureEditing by remember{mutableStateOf(false)}
@@ -393,10 +394,9 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             for((id,label) in rooms)FilterChip(selected=room==id,onClick={room=id;onRoomChanged(id)},
                 modifier=Modifier.weight(1f).testTag("rest_home_room_"+id).semantics{testTagsAsResourceId=true},
                 label={Text(label,maxLines=1,overflow=TextOverflow.Ellipsis)})
-            TextButton(onClick={reload++}){Text("刷新")}
+            TextButton(onClick={moreTools=!moreTools}){Text(if(moreTools)"收起" else "更多")}
         }
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.End){
-            TextButton(enabled=active!=null&&furniture!=null&&!furnitureFailed,onClick={namingBase=furniture;nameDraft=RestFurniture.displayName(room,namingBase?.layout);namingRoom=room;viewIssue=null}){Text("命名")}
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal=10.dp),horizontalArrangement=Arrangement.SpaceEvenly){
             TextButton(enabled=active!=null&&furniture!=null,onClick={furnitureEditing=true}){Text("布置房间")}
             TextButton(onClick={journal=true}){Text("札记与设置")}
             val baseline=householdRead as? RestHomeReadState.Ready
@@ -410,6 +410,15 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 wardrobe=WardrobeSession(art,RestHomeHouseholds.production(context,art.catalog),
                     RestHomeEditor(art.catalog,doc,saved?.revision?:0))
             }){Text("动物形象")}
+        }
+        if(moreTools)FlowRow(Modifier.fillMaxWidth().padding(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            TextButton(enabled=active!=null&&furniture!=null&&!furnitureFailed,onClick={namingBase=furniture;nameDraft=RestFurniture.displayName(room,namingBase?.layout);namingRoom=room;viewIssue=null}){Text("命名")}
+            TextButton(onClick={reload++;journalRetry++;retryHousehold++;moreTools=false}){Text("刷新")}
+            for(option in RoomSceneSize.entries)FilterChip(selected=sceneSize==option,onClick={
+                if(viewPrefs.edit().putString("scene_size",option.key).commit()){
+                    sceneSize=option;viewIssue=null;moreTools=false
+                }else viewIssue="画面尺寸保存未确认。"
+            },label={Text("画面 · "+option.label)})
         }
         }
         val dimensions=active?.art?.catalog?.rooms?.get(room)
@@ -435,10 +444,10 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
         // it by the remaining viewport (including the divider) in short windows.
         // The raster is still generated at the final measured pixel width.
         val headerDp=with(densityForScene){headerHeight.toDp()}
-        val fitHeight=(viewportHeight-headerDp-28.dp).coerceAtLeast(1.dp)
+        val fitHeight=(viewportHeight-headerDp-104.dp).coerceAtLeast(128.dp)
         val sceneHeight=minOf(viewportHeight*sceneSize.fraction,fitHeight)
-        val sceneWidth=minOf(viewportWidth,sceneHeight*ratio).coerceAtLeast(1.dp)
-        BoxWithConstraints(Modifier.width(sceneWidth).align(Alignment.CenterHorizontally).semantics{
+        val sceneWidth=minOf(viewportWidth-24.dp,sceneHeight*ratio).coerceAtLeast(1.dp)
+        BoxWithConstraints(Modifier.width(sceneWidth).align(Alignment.CenterHorizontally).border(1.dp,MaterialTheme.colorScheme.outlineVariant).semantics{
             contentDescription="休憩箱场景 "+room
             stateDescription="room="+room+";phase="+scenePhase+";household="+readPhase+
                 ";humanEnabled="+(visibleHousehold?.humanEnabled==true)+";modelPresent="+modelPresent+
@@ -509,33 +518,7 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 }
             }else if(foreground){CircularProgressIndicator()}
         }
-        // Snap on release, not a raster request per drag event.
-        val density=LocalDensity.current
-        val snapDistance=with(density){48.dp.toPx()}
-        val latestSize by rememberUpdatedState(sceneSize)
-        val latestDistance by rememberUpdatedState(snapDistance)
-        var drag by remember{mutableFloatStateOf(0f)}
-        var draggingDivider by remember{mutableStateOf(false)}
-        fun target(delta:Float)=sceneSize.step(if(delta>=snapDistance)1 else if(delta<=-snapDistance)-1 else 0)
-        Row(Modifier.fillMaxWidth().height(28.dp).testTag("rest_home_scene_divider").semantics{
-            testTagsAsResourceId=true;contentDescription="房间画面分界线"
-            stateDescription="size="+sceneSize.key+";target="+(if(draggingDivider)target(drag).key else sceneSize.key)
-        }.pointerInput(viewPrefs){
-            detectVerticalDragGestures(onDragStart={drag=0f;draggingDivider=true},
-                onVerticalDrag={change,amount->change.consume();drag+=amount},
-                onDragCancel={drag=0f;draggingDivider=false},onDragEnd={
-                    val next=latestSize.step(if(drag>=latestDistance)1 else if(drag<=-latestDistance)-1 else 0)
-                    if(next!=latestSize){
-                        if(viewPrefs.edit().putString("scene_size",next.key).commit()){sceneSize=next;viewIssue=null}
-                        else viewIssue="画面尺寸保存未确认。"
-                    }
-                    drag=0f;draggingDivider=false
-                })
-        },horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
-            Box(Modifier.width(28.dp).height(4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.4f),MaterialTheme.shapes.small))
-            Spacer(Modifier.width(8.dp))
-            Text((if(draggingDivider)target(drag) else sceneSize).label+" · 拖动调整画面",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Spacer(Modifier.height(8.dp))
         viewIssue?.let{Text(it,Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.labelSmall)}
         flowerIssue?.let{Text(it,Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.labelSmall)}
         association?.let{item->Column(Modifier.padding(horizontal=12.dp)){
@@ -574,14 +557,14 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
             else->"rendering:"+room
         }
         Box(Modifier.semantics{contentDescription="休憩箱状态";stateDescription=status}){
-            Column(Modifier.padding(16.dp)){
+            Column(Modifier.padding(horizontal=16.dp,vertical=2.dp)){
                 if(artworkMessage!=null)Text("原画载入失败",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 else if(current==null)Text("正在载入原画",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(active!=null)when(val read=householdRead){
                     RestHomeReadState.Loading->Text("正在读取形象库；尚未确认是否有保存的形象。",style=MaterialTheme.typography.bodySmall)
                     is RestHomeReadState.Ready->{
                         if(current!=null)Text(
-                            if(read.document==null)"还没有保存的形象；此处只显示原画房间。" else if(modelPresent)"已存形象 · 模型在箱内" else "已存形象 · 模型未在箱内或状态未确认",
+                            if(read.document==null)"先点「动物形象」试装并保存，房间里才会出现小动物。" else if(modelPresent)"已存形象 · 模型在箱内" else "形象已保存",
                             style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     is RestHomeReadState.Unavailable->{
@@ -608,6 +591,11 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                 }
             }
             if(enabled&&cid!=null){
+                if(foreground&&!journalFailed&&active!=null&&current?.layers?.any{it.plan.actor?.role=="model"}==true&&sourceId.isNotBlank()&&selectedModel.isNotBlank())
+                    RestInteractionPanel(journalRepo,active.cache,sourceId,selectedModel,cid,room,busy,canHoldFlower=canHoldFlower,onHeldFlower={flowerIssue=null;flowerReceipt=it}){feedback=it}
+                else if(selectedRoom!=null&&selectedRoom!=room&&selectedRoom in rooms.map{it.first}){
+                    OutlinedButton(onClick={room=selectedRoom;onRoomChanged(selectedRoom)}){Text("去找它")}
+                }else if(selectedModel.isBlank())Text("先在来源窗口选好模型，即可互动。",style=MaterialTheme.typography.bodySmall)
                 Text(if(sourceId.isBlank())"请先打开一个普通聊天或无线电波窗口作为相处来源。" else "相处来源："+sourceTitle,style=MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     FilterChip(selected=!recall,onClick={recall=false},label={Text("箱内相处")})
@@ -660,17 +648,16 @@ internal fun PetScreen(onOpenSource:(com.elementeracoast.app.core.model.ChatSear
                     if(target!=from)roomScroll.scrollTo(target)
                     composerRelocation=requested+",actual="+roomScroll.value
                 }
-                OutlinedTextField(text,{text=it},label={Text(if(recall)"给模型的召回消息" else "给模型的相处消息")},
+                OutlinedTextField(text,{text=it},maxLines=4,label={Text(if(recall)"给模型的召回消息" else "给模型的相处消息")},
                     modifier=Modifier.fillMaxWidth().onFocusChanged{composerFocused=it.hasFocus}
                     .onGloballyPositioned{
                         composerCoordinates=it;composerHeight=it.size.height
                     }
                         .testTag("rest_home_composer").semantics{testTagsAsResourceId=true})
                 Text("沿来源窗口正常模型调用；召回不会由人直接关闭周期。",style=MaterialTheme.typography.labelSmall)
-                Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit"){acceptedTurn->freshBehaviorTurn=acceptedTurn;RestHomeObservation.record(pageId,room,"ORDINARY_ACCEPTED")}},modifier=Modifier.testTag("rest_home_send").semantics{testTagsAsResourceId=true}){Text(if(busy)"来源窗口正在回复" else "发送相处消息")}
+                Button(enabled=!busy&&!journalFailed&&sourceId.isNotBlank()&&text.isNotBlank(),onClick={submitted=text to currentLogs.mapNotNull{it["turn_id"]?.jsonPrimitive?.contentOrNull}.toSet();onSend(text,sourceId,cid,if(recall)"recall" else "visit"){acceptedTurn->freshBehaviorTurn=acceptedTurn;RestHomeObservation.record(pageId,room,"ORDINARY_ACCEPTED")}},modifier=Modifier.testTag("rest_home_send").semantics{testTagsAsResourceId=true}){Text(if(busy)"来源窗口正在回复" else if(recall)"发送召回消息" else "发送相处消息")}
                 if(busy)Text("正在沿来源窗口正常聊天；完成后显示已保存的回复。",style=MaterialTheme.typography.labelSmall)
-                if(foreground&&!journalFailed&&active!=null&&current?.layers?.any{it.plan.actor?.role=="model"}==true&&sourceId.isNotBlank()&&selectedModel.isNotBlank())
-                    RestInteractionPanel(journalRepo,active.cache,sourceId,selectedModel,cid,room,busy,canHoldFlower=canHoldFlower,onHeldFlower={flowerIssue=null;flowerReceipt=it}){feedback=it}
+
             }
             if(logFailed)Text("相处记录读取未确认；原消息未被修改。")
             for(log in if(journalState!=null&&!journalFailed&&!logFailed)currentLogs.takeLast(3) else emptyList()){
