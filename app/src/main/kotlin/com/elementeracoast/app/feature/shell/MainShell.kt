@@ -493,7 +493,9 @@ fun MainShell(
                 onSelection = { selection ->
                     orbitSettings = selection
                     services.wolf.setOrbitPalette(OrbitPalette.fromIndex(selection.substringAfterLast(',').toIntOrNull() ?: 0))
-                }, onDismiss = { showOrbit = false }, onRoom = { room -> closeDrawerThen { onOpenRoomType(room) } })
+                }, onDismiss = { showOrbit = false },
+                onRecords = { closeDrawerThen { openRecords=true;onOpenFeature(FeatureDestination.Daily) } },
+                onRoom = { room -> closeDrawerThen { onOpenRoomType(room) } })
         }
         if (showThemeWardrobe) {
             ThemeWardrobeSheet(

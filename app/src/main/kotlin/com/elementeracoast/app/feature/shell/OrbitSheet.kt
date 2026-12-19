@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDismiss: () -> Unit, onRoom: (RoomType) -> Unit) {
+internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDismiss: () -> Unit, onRecords: () -> Unit, onRoom: (RoomType) -> Unit) {
     val context = LocalContext.current
     val store = remember { RecordsStore(context) }
     var music by remember { mutableStateOf(false) }
@@ -144,6 +144,7 @@ internal fun OrbitSheet(selection: String, onSelection: (String) -> Unit, onDism
                             if (request.isForMainFrame && uri.scheme == "orbit" && uri.host == "deck") {
                                 val action = uri.lastPathSegment
                                 if (action == "music" || action == "music-back" || action?.startsWith("record-") == true) musicCommand.value(uri)
+                                else if (action == "records" && !closing) { finish.value(null); onRecords() }
                                 else if (action == "close") finish.value(null)
                                 else RoomType.entries.firstOrNull { it.wireValue == action }?.let { finish.value(it) }
                             }

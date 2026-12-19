@@ -212,8 +212,10 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
      const sig=JSON.stringify(tracks);
      if(sig!==listSignature){
        listSignature=sig;const list=$('.ec-record-list');list.replaceChildren();
+       const manage=document.createElement('button');
+       manage.dataset.do='records';manage.textContent='曲库与歌单 ›';list.append(manage);
        for(const t of tracks){const b=document.createElement('button');b.dataset.do='record-select';b.dataset.id=t.id;b.textContent=t.title;b.disabled=!connected;list.append(b);}
-       if(!tracks.length)list.textContent='请在海岸日报导入音频。';
+       if(!tracks.length)manage.textContent='打开曲库，导入音频 ›';
      }
    }
  }
@@ -293,6 +295,7 @@ export function mountDeck(host, {onOpen, onClose, onChange, selection = [0,0,0]}
    if(k==='play'||k==='playDisc'){if(music)send('record-play');else showMusic(true);}
    if(k==='musicBack')showMusic(false);
    if(k==='musicList')showList(quickList.hidden);
+   if(k==='records')send('records');
    if(k==='record-select'){showList(false);send(k,'?id='+encodeURIComponent(b.dataset.id));}
    else if(k.startsWith('record-'))send(k);
  }
