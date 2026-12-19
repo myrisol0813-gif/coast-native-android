@@ -69,7 +69,6 @@ internal fun AssistantMessage(
     onPlayVoice: (String) -> Unit,
     onAction: (MessageAction) -> Unit,
     onFootprint: () -> Unit,
-    onOpenNotebook:(()->Unit)?=null
 ) {
     val metadataTraceState = metadataMessageId
         ?.takeIf { it.isNotBlank() }
@@ -104,12 +103,6 @@ internal fun AssistantMessage(
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1
                     )
-                }
-            }
-            if(onOpenNotebook!=null){
-                Spacer(Modifier.weight(1f))
-                androidx.compose.material3.IconButton(onClick=onOpenNotebook,modifier=Modifier.size(36.dp)){
-                    androidx.compose.material3.Icon(Icons.Filled.Description,contentDescription="小本子",modifier=Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.elementeracoast.app.feature.wolf
 
 import kotlinx.serialization.json.Json
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,7 +37,8 @@ class GlobalArchiveTest {
         assertTrue(json.contains("我在文字里认出自己。"))
         assertTrue(json.contains("write_guidance"))
         assertTrue(html.contains("聊天窗口 · 主聊天 / 无线电波 / 灯塔"))
-        assertTrue(html.contains("记忆系统 · 全局摘录 · 自定义指令"))
+        assertTrue(html.contains("记忆系统 · 自我画像 · 自定义指令"))
+        assertFalse(html.contains("记忆系统 · 全局摘录 · 自定义指令"))
         assertTrue(html.contains("我在文字里认出自己。"))
         assertTrue(html.contains("只收录真正有重量的认知变化"))
         assertTrue(html.contains("附件只列索引与元数据，不嵌入二进制本体"))

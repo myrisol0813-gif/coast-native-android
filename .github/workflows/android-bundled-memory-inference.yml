@@ -30,9 +30,6 @@ jobs:
           cache-disabled: true
           add-job-summary: never
           dependency-graph: disabled
-      - name: Prepare pinned renderer NDK
-        run: bash scripts/ci/prepare-renderer-ndk.sh
-
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -97,7 +94,7 @@ jobs:
           python3 validation/formal-android-build/audit.py app/build/outputs/apk/debug/app-debug.apk
           python3 scripts/ci/verify-bundled-notices.py app/build/outputs/apk/debug/app-debug.apk
           gradle -I scripts/ci/runtime-evidence.init.gradle :app:coastRuntimeEvidence --no-daemon --no-build-cache --no-scan --console=plain >"$RUNNER_TEMP/runtime-evidence-gradle.log" 2>&1 || { echo RUNTIME_EVIDENCE_GRADLE_FAILED; exit 1; }
-          cargo metadata --locked --offline --format-version 1 --manifest-path app/build/rest-home-rust-work/Cargo.toml >"$RUNNER_TEMP/runtime-cargo.json" 2>"$RUNNER_TEMP/runtime-cargo.log" || { echo RUNTIME_EVIDENCE_CARGO_FAILED; exit 1; }
+          python3 scripts/ci/release-runtime-evidence.py inputs
           python3 scripts/ci/runtime-license-evidence.py
 
       - name: Verify real Android CPU inference in the packaged app
@@ -143,5 +140,5 @@ jobs:
         shell: bash
         run: |
           rm -rf app/build/outputs/apk orbit-acceptance
-          rm -f "$RUNNER_TEMP/formal-inference-build.log" "$RUNNER_TEMP/runtime-evidence-gradle.log" "$RUNNER_TEMP/runtime-cargo.json" "$RUNNER_TEMP/runtime-cargo.log" "$RUNNER_TEMP/runtime-artifacts.tsv" "$RUNNER_TEMP/embedding-device.log" "$RUNNER_TEMP/orbit-device.log" "$RUNNER_TEMP/records-device.log"
+          rm -f "$RUNNER_TEMP/formal-inference-build.log" "$RUNNER_TEMP/runtime-evidence-gradle.log" "$RUNNER_TEMP/runtime-artifacts.tsv" "$RUNNER_TEMP/embedding-device.log" "$RUNNER_TEMP/orbit-device.log" "$RUNNER_TEMP/records-device.log"
 

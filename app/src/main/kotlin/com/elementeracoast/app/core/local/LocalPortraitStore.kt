@@ -43,7 +43,7 @@ internal class LocalPortraitStore(private val store:LocalPersistence) {
         id
     }
     data class Submission(val id:String,val status:String,val revision:Int?=null)
-    fun submitSelf(body:String,kind:String,reason:String,cid:String,turn:String?,model:String,expectedRevision:Int?,expectedMode:String?,expectedGrant:String?,candidateId:String?=null,maxChars:Int=10000,evidenceNoteIds:List<String> = emptyList()):Submission=store.readConsistent {
+    fun submitSelf(body:String,kind:String,reason:String,cid:String,turn:String?,model:String,expectedRevision:Int?,expectedMode:String?,expectedGrant:String?,candidateId:String?=null,evidenceNoteIds:List<String> = emptyList()):Submission=store.readConsistent {
         checkEvidence(evidenceNoteIds)
         val d=read("self_portrait")?:blank(System.currentTimeMillis())
         val observedMode=expectedMode?:"candidate"
@@ -51,21 +51,14 @@ internal class LocalPortraitStore(private val store:LocalPersistence) {
         if(currentMode=="read_only")throw LocalToolFailure("global_excerpt_read_only","当前只读。")
         if(expectedRevision!=d.root.getValue("revision").jsonPrimitive.int||currentMode!=observedMode||expectedGrant!=null&&expectedGrant!=grant(read("self_portrait")?.root))
             throw LocalToolFailure("global_excerpt_revision_conflict","画像或写入授权已变化，请重新准备上下文。")
-        if(currentMode=="candidate"&&maxChars==10000)return@readConsistent Submission(propose("self_portrait",body,kind,reason,cid,turn,model,candidateId,expectedRevision,evidenceNoteIds),"pending")
-        if(currentMode!="autonomous"||expectedGrant==null||expectedGrant!=grant(d.root))throw LocalToolFailure("global_excerpt_revision_conflict","缺少明确的自主写入授权。")
-        require(body.isNotBlank()&&body.length<=maxChars&&reason.isNotBlank()&&reason.length<=4000&&kind in setOf("append","rewrite","refine"))
-        require(d.root.str("body").length<=maxChars&&d.root.str("body")!=body)
-        val source=buildJsonObject{put("source_conversation_id",cid);put("source_message_id",turn?.let(::JsonPrimitive)?:JsonNull);put("source_model",model.take(200));if(evidenceNoteIds.isNotEmpty())put("evidence_note_ids_json",JsonArray(evidenceNoteIds.map(::JsonPrimitive)).toString())}
-        val next=revised("self_portrait",d,body,"autonomous","model",reason,source,maxOf(System.currentTimeMillis(),d.root.getValue("updated_at").jsonPrimitive.long+1))
-        write("self_portrait",next)
-        Submission(next.revisions.last().str("id"),"applied",next.root.getValue("revision").jsonPrimitive.int)
+        Submission(propose("self_portrait",body,kind,reason,cid,turn,model,candidateId,expectedRevision,evidenceNoteIds),"pending")
     }
     fun body(module:String)=read(module)?.root?.str("body").orEmpty()
     fun response(module:String):JsonObject{
         val d=read(module)
         val root=d?.root?.let{wire(it)}?:buildJsonObject{put("body","");put("revision",1);put("write_enabled",true);if(module=="self_portrait")put("write_mode","candidate")}
         return buildJsonObject{
-            put("ok",true);put(if(module=="user_portrait")"portrait" else "excerpt",JsonObject(root+("write_guidance" to JsonPrimitive("仅在有值得长期保留的认识时提出完整正文候选，由屋主确认。"))))
+            put("ok",true);put(if(module=="user_portrait")"portrait" else "excerpt",JsonObject(root+(if(module=="self_portrait")mapOf("write_mode" to JsonPrimitive(mode(d?.root))) else emptyMap())+("write_guidance" to JsonPrimitive("仅在有值得长期保留的认识时提出完整正文候选，由屋主确认。"))))
             put("candidates",JsonArray(d?.candidates.orEmpty().sortedByDescending{it.getValue("created_at").jsonPrimitive.long}.map{wire(visibleSource(it,module))}))
             put("revisions",JsonArray(d?.revisions.orEmpty().sortedByDescending{it.getValue("revision").jsonPrimitive.int}.map{wire(visibleSource(it,module))}))
         }
@@ -96,12 +89,7 @@ internal class LocalPortraitStore(private val store:LocalPersistence) {
     fun patch(module:String,request:JsonObject):JsonObject=store.readConsistent {
         val original=System.currentTimeMillis();val d=read(module)?:blank(original)
         val now=maxOf(original,d.root.getValue("updated_at").jsonPrimitive.long+1)
-        val next=if(module=="self_portrait"&&"write_mode" in request){
-            require(request.keys.all{it in setOf("write_mode","confirm_autonomous")})
-            val mode=request.str("write_mode");require(mode in modes)
-            require(mode!="autonomous"||request["confirm_autonomous"]?.jsonPrimitive?.booleanOrNull==true){"自主写入需要屋主明确确认。"}
-            d.copy(root=JsonObject(d.root+mapOf("write_mode" to JsonPrimitive(mode),"write_enabled" to JsonPrimitive(if(mode=="read_only")0 else 1),"updated_at" to JsonPrimitive(now))))
-        }else if(module=="self_portrait"&&request["action"]==JsonPrimitive("restore")){
+        val next=if(module=="self_portrait"&&request["action"]==JsonPrimitive("restore")){
             require(request.keys==setOf("action","revision","expected_revision"))
             val revision=request.getValue("revision").jsonPrimitive.int
             val current=d.root.getValue("revision").jsonPrimitive.int
@@ -123,7 +111,6 @@ internal class LocalPortraitStore(private val store:LocalPersistence) {
         require(request.action=="confirm"&&request.operator.length<=40)
         val d=requireNotNull(read(module));val c=requireNotNull(d.candidates.find{it.str("id")==id}){"候选不存在。"}
         if(module=="self_portrait"){
-            if(mode(d.root)!="candidate")throw LocalToolFailure("global_excerpt_read_only","自我画像写入开关已关闭。")
             if(c["base_revision"]?.jsonPrimitive?.intOrNull!=d.root.getValue("revision").jsonPrimitive.int)throw LocalToolFailure("global_excerpt_revision_conflict","候选基准已失效，请重新生成。")
         }
         val after=(request.editedBody?:c.str("proposed_body")).trim();require(after.isNotEmpty()&&after.length<=240000)
@@ -149,7 +136,8 @@ internal class LocalPortraitStore(private val store:LocalPersistence) {
     companion object{
         val modules=setOf("user_portrait","self_portrait")
         private val modes=setOf("read_only","candidate","autonomous")
-        fun mode(root:JsonObject?):String=root?.get("write_mode")?.jsonPrimitive?.contentOrNull?.takeIf{it in modes}?:if(root?.get("write_enabled")?.jsonPrimitive?.intOrNull==0)"read_only" else "candidate"
+        // Historical archives may contain "autonomous"; it is no longer an active permission.
+        fun mode(root:JsonObject?):String=if(root?.get("write_enabled")?.jsonPrimitive?.intOrNull==0)"read_only" else "candidate"
         fun grant(root:JsonObject?):String=mode(root)+":"+(root?.get("updated_at")?.jsonPrimitive?.longOrNull?:0L)
         private val rootKeys="id,body,write_enabled,revision,created_at,updated_at".split(",").toSet()
         private val candidateKeys="id,proposed_body,change_kind,reason,source_conversation_id,source_message_id,source_model,created_at".split(",").toSet()

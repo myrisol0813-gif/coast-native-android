@@ -74,8 +74,9 @@ class LocalPortraitArchiveTest {
             assertEquals("正式原文",context.receipt.globalExcerpt.content)
             assertTrue(context.receipt.globalExcerpt.delivered)
             assertFalse(context.messages.any{it.content.contains("候选正文")})
-            assertTrue(runCatching{local.confirm(module,"candidate1",RemoteGlobalExcerptConfirmRequest("confirm","修改后确认","user"))}.isFailure)
-            local.patch(module,buildJsonObject{put("write_enabled",true)})
+            assertFalse(local.read(module)!!.root.getValue("write_enabled").jsonPrimitive.int == 1)
+            assertTrue(runCatching{local.propose(module,"自动整理不应写入","rewrite","fixture","source-window","old-message","fixture")}.isFailure)
+            // Turning off automatic organizing does not prevent reviewing an existing candidate.
             local.confirm(module,"candidate1",RemoteGlobalExcerptConfirmRequest("confirm","修改后确认","user"))
             val updated=local.read(module)!!
             assertEquals(3,updated.root.getValue("revision").jsonPrimitive.int)

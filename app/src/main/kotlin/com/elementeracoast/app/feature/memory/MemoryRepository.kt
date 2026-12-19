@@ -20,9 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 interface MemoryRepository {
-    suspend fun notebook(before:Int?=null,limit:Int=20):com.elementeracoast.app.core.remote.RemoteNotebookPage = error("小本子暂不可用")
-    suspend fun patchNotebook(value:kotlinx.serialization.json.JsonObject):com.elementeracoast.app.core.remote.RemoteNotebookSettings = error("小本子暂不可用")
-    suspend fun resolveNotebook(id:String,action:String):com.elementeracoast.app.core.remote.RemoteNotebookPaper = error("小本子暂不可用")
     val snapshot: StateFlow<MemorySnapshot>
     fun cachedSnapshot(): MemorySnapshot
     suspend fun refresh(conversationId: String)
@@ -36,7 +33,6 @@ interface MemoryRepository {
     suspend fun confirmUserPortraitCandidate(id: String, editedBody: String? = null)
     suspend fun discardUserPortraitCandidate(id: String)
     suspend fun refreshGlobalExcerpt()
-    suspend fun setGlobalExcerptMode(mode:String)
     suspend fun restoreGlobalExcerpt(revision:Int,expectedRevision:Int)
     suspend fun setGlobalExcerptWriteEnabled(enabled: Boolean)
     suspend fun clearGlobalExcerpt(expectedRevision: Int)
@@ -64,9 +60,6 @@ class DefaultMemoryRepository(
     private val mutableSnapshot = MutableStateFlow(initial)
     override val snapshot: StateFlow<MemorySnapshot> = mutableSnapshot.asStateFlow()
 
-    override suspend fun notebook(before:Int?,limit:Int)=remote.notebook(before,limit)
-    override suspend fun patchNotebook(value:kotlinx.serialization.json.JsonObject)=remote.patchNotebook(value)
-    override suspend fun resolveNotebook(id:String,action:String)=remote.resolveNotebook(id,action)
     override fun cachedSnapshot(): MemorySnapshot = mutableSnapshot.value
 
     override suspend fun refresh(conversationId: String) = coroutineScope {
@@ -188,7 +181,6 @@ class DefaultMemoryRepository(
         mutableSnapshot.value = mutableSnapshot.value.copy(globalExcerpt = toGlobalExcerpt(response))
     }
 
-    override suspend fun setGlobalExcerptMode(mode:String){remote.setGlobalExcerptMode(mode);refreshGlobalExcerpt()}
     override suspend fun restoreGlobalExcerpt(revision:Int,expectedRevision:Int){remote.restoreGlobalExcerpt(revision,expectedRevision);refreshGlobalExcerpt()}
     override suspend fun setGlobalExcerptWriteEnabled(enabled: Boolean) {
         remote.setGlobalExcerptWriteEnabled(enabled)

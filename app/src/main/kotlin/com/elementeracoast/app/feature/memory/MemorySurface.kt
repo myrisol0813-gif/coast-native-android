@@ -44,16 +44,15 @@ enum class MemoryTab(val title: String) {
     Memory("记忆库"),
     Seed("种子库"),
     UserPortrait("用户画像"),
-    GlobalExcerpt("自我画像"),
-    Notebook("全局摘录"),
+    SelfPortrait("自我画像"),
     Worldbook("世界书"),
     Instructions("自定义指令")
 }
 
-internal fun memoryTabRows(notebookAvailable:Boolean):List<List<MemoryTab>> = listOf(
+internal fun memoryTabRows():List<List<MemoryTab>> = listOf(
     listOf(MemoryTab.Memory,MemoryTab.Seed),
-    listOf(MemoryTab.UserPortrait,MemoryTab.GlobalExcerpt),
-    listOf(MemoryTab.Notebook,MemoryTab.Worldbook,MemoryTab.Instructions).filter{it!=MemoryTab.Notebook||notebookAvailable}
+    listOf(MemoryTab.UserPortrait,MemoryTab.SelfPortrait),
+    listOf(MemoryTab.Worldbook,MemoryTab.Instructions)
 )
 
 enum class MemoryFilterKind(val label: String, val allLabel: String, val emptyLabel: String) {
@@ -64,7 +63,7 @@ enum class MemoryFilterKind(val label: String, val allLabel: String, val emptyLa
 }
 
 @Composable
-fun MemoryTabs(active: MemoryTab, onSelect: (MemoryTab) -> Unit, notebookAvailable:Boolean=false) {
+fun MemoryTabs(active: MemoryTab, onSelect: (MemoryTab) -> Unit) {
     SnowLetterSurface(
         modifier = Modifier
             .fillMaxWidth()
@@ -79,7 +78,7 @@ fun MemoryTabs(active: MemoryTab, onSelect: (MemoryTab) -> Unit, notebookAvailab
                 .padding(7.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            memoryTabRows(notebookAvailable).forEach { row ->
+            memoryTabRows().forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEach { tab -> MemoryTabCell(tab, active, Modifier.weight(1f), onSelect) }
                 }

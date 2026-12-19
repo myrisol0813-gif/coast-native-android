@@ -27,7 +27,7 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
         try {
             val manifest=if(local) {
                 require(NativeWorkspace.isLocal)
-                ArchiveV2Local.export(NativeWorkspace.persistence(context),BuildConfig.APPLICATION_ID,file,context.filesDir,com.elementeracoast.app.feature.daily.resthome.RestHomeArtwork(context).catalog)
+                ArchiveV2Local.export(NativeWorkspace.persistence(context),BuildConfig.APPLICATION_ID,file,context.filesDir)
             }else ArchiveV2NativeCollector.collectCloud(api,file,BuildConfig.APPLICATION_ID,progress)
             val complete=File(dir,"complete.zip")
             val archive=RecordArchive(context).append(file,manifest,complete,includeAudio)
@@ -55,10 +55,11 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
         }catch(e:Throwable){dir.deleteRecursively();throw e}
     }
     fun localModules(m:ArchiveV2Manifest):Set<String> =
-        if(local) m.modules.filter { it.coverage!="unavailable" && it.module in (if(m.workspace=="local")ArchiveV2Local.localModules else ArchiveV2Local.cloudModules) && (it.module!="appearance"||m.records.any{r->r.module=="appearance"&&(r.id==ArchiveV2Appearance.ID&&m.workspace=="local"||r.id==ArchiveV2Manifests.REST_HOME_ID&&m.applicationId==BuildConfig.APPLICATION_ID)}) && (it.module!="daily"||m.workspace=="local"||m.applicationId==BuildConfig.APPLICATION_ID) && (it.module !in setOf("notebook","rest_journal","rest_furniture","custom_instructions","memory_entries","memory_pockets","user_portrait","self_portrait","thinking_soil","thinking_soil_history","tools","vault","dogtalk_records","dogtalk_snapshots")||m.applicationId==BuildConfig.APPLICATION_ID) }.map { it.module }.toSet() else emptySet()
+        if(local) m.modules.filter { it.coverage!="unavailable" && it.module in (if(m.workspace=="local")ArchiveV2Local.localModules else ArchiveV2Local.cloudModules) && (it.module!="appearance"||m.records.any{r->r.module=="appearance"&&r.id==ArchiveV2Appearance.ID&&m.workspace=="local"}) && (it.module!="daily"||m.workspace=="local"||m.applicationId==BuildConfig.APPLICATION_ID) && (it.module !in setOf("rest_journal","custom_instructions","memory_entries","memory_pockets","user_portrait","self_portrait","thinking_soil","thinking_soil_history","tools","vault","dogtalk_records","dogtalk_snapshots")||m.applicationId==BuildConfig.APPLICATION_ID) }.map { it.module }.toSet() else emptySet()
     suspend fun localRestore(input:Imported,modules:Set<String>,confirm:Boolean):JsonObject=withContext(Dispatchers.IO){
         require(local&&NativeWorkspace.isLocal)
-        val report=ArchiveV2Local.restore(input.manifest,input.stage,modules,BuildConfig.APPLICATION_ID,NativeWorkspace.persistence(context),confirm,context.filesDir,com.elementeracoast.app.feature.daily.resthome.RestHomeArtwork(context).catalog)
+        require(modules.all{it in localModules(input.manifest)})
+        val report=ArchiveV2Local.restore(input.manifest,input.stage,modules,BuildConfig.APPLICATION_ID,NativeWorkspace.persistence(context),confirm,context.filesDir)
         buildJsonObject{
             put("committed",confirm)
             report.counts.forEach { (key,value)->putJsonObject(key){put("ready",value.ready);put("existing",value.existing);put("conflicts",value.conflicts);if(value.archivedOnly>0)put("archived_only",value.archivedOnly);if(value.conflictFields.isNotEmpty())putJsonObject("conflict_fields"){value.conflictFields.forEach{(field,count)->put(field,count)}}} }
@@ -74,28 +75,7 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
         val m=input.manifest;val objects=m.objects.associateBy { it.objectSha256 }
         buildList {
             for(r in m.records){
-                if(r.module=="notebook"){
-                    add(Choice("notebook",r.id,"全局摘录 · 本机工作区",blocked="当前版本仅本机支持全局摘录；原归档保留，不上传。"));continue
-                }
-                if(r.module=="rest_furniture"){
-                    if(r.id in setOf("living","study","bedroom")&&m.applicationId==BuildConfig.APPLICATION_ID){
-                        val d=objects.getValue(r.recordObject);add(Choice("rest_furniture",r.id,"家具布置 · "+mapOf("living" to "客厅","study" to "书房","bedroom" to "卧室").getValue(r.id),m.workspace=="local",blocked=if(d.size>1800000)"超过云端恢复容量；保留原包" else null))
-                    };continue
-                }
-                if(r.module=="rest_journal"){
-                    if(r.id==ArchiveV2Manifests.REST_HOME_ID&&m.applicationId==BuildConfig.APPLICATION_ID){
-                        val group=listOf(r)+r.dependencies.mapNotNull{key->m.records.find{it.module+"/"+it.id==key}}
-                        val sizes=group.map{objects.getValue(it.recordObject).size}
-                        add(Choice("rest_journal",r.id,"休憩札记、周期与互动（恢复后需重新启用授权）",m.workspace=="local",blocked=if(group.size!=r.dependencies.size+1||sizes.any{it>1800000}||sizes.sum()>64L*1024*1024)"超过分片或整组恢复容量；保留原包" else null))
-                    };continue
-                }
-                if(r.module=="appearance"){
-                    if(r.id==ArchiveV2Manifests.REST_HOME_ID&&m.applicationId==BuildConfig.APPLICATION_ID){
-                        val d=objects.getValue(r.recordObject)
-                        val blocked=if(d.size>1800000||r.dependencies.isNotEmpty()||r.mediaObjects.isNotEmpty())"居所形象库记录不兼容；保留原包" else null
-                        add(Choice("appearance",r.id,"居所共享形象库（不含周期与动作）",m.workspace=="local",blocked=blocked))
-                    };continue
-                }
+                if(r.module in setOf("notebook","rest_furniture","rest_journal","appearance"))continue
                 if(r.module=="chat_layout"){if(r.id=="owner")add(Choice("chat_layout",r.id,"聊天组织 · 请先恢复所属聊天窗口",m.workspace=="local"));continue}
                 if(m.workspace=="local"&&((r.module !in ArchiveV2Local.localModules||r.module in setOf("attachments","appearance"))||r.module in setOf("custom_instructions","memory_entries","memory_pockets","user_portrait","self_portrait","thinking_soil","thinking_soil_history","tools","vault","dogtalk_records","dogtalk_snapshots")&&m.applicationId!=BuildConfig.APPLICATION_ID))continue
                 if(m.workspace=="backend"&&!(r.module=="chat"&&m.applicationId==BuildConfig.APPLICATION_ID)&&!(r.module=="library"&&r.id.startsWith("library_books:"))&&r.module !in setOf("calendar","worldbook","model_profile")&&!(m.applicationId==BuildConfig.APPLICATION_ID&&r.module in setOf("memory_entries","memory_pockets","user_portrait","self_portrait","daily","vault","custom_instructions","thinking_soil","thinking_soil_history","tools","dogtalk_records")))continue
@@ -132,7 +112,7 @@ internal class ArchiveV2Operations(private val api:CoastApiClient, private val c
         }
     }
     suspend fun cloudManifest(input:Imported,choice:Choice):ArchiveV2Manifest {
-        require(!local&&choice.blocked==null&&choice.kind!="notebook")
+        require(!local&&choice.blocked==null)
         val selected=ArchiveV2Manifests.forRestore(input.manifest,choice.kind,choice.id)
         val advertised=api.archiveV2Capabilities().getValue("manifest_modules").jsonArray.map{it.jsonPrimitive.content}
         return ArchiveV2Manifests.forCloud(selected,advertised)

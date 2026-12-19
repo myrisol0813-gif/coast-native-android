@@ -46,15 +46,6 @@ class MemoryRemoteDataSource(
     private val client: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = false }
 ) {
-    suspend fun notebook(before:Int?=null,limit:Int=20)=request(Request.Builder().url(config.url("/api/memory/notebook?limit=$limit"+(before?.let{"&before=$it"}?:""))).get().build(),com.elementeracoast.app.core.remote.RemoteNotebookPage.serializer())
-    suspend fun patchNotebook(value:JsonObject)=request(Request.Builder().url(config.url("/api/memory/notebook")).patch(body(value.toString())).build(),com.elementeracoast.app.core.remote.RemoteNotebookPatch.serializer()).settings
-    suspend fun resolveNotebook(id:String,action:String):com.elementeracoast.app.core.remote.RemoteNotebookPaper {
-        require(action in setOf("confirm","discard"))
-        val result=request(Request.Builder().url(config.url("/api/memory/notebook/"+path(id))).patch(body(kotlinx.serialization.json.buildJsonObject{put("action",kotlinx.serialization.json.JsonPrimitive(action))}.toString())).build(),com.elementeracoast.app.core.remote.RemoteNotebookResolution.serializer())
-        check(result.ok&&result.paper.id==id&&result.paper.status==if(action=="confirm")"confirmed" else "discarded"){"摘录状态未确认。"}
-        return result.paper
-    }
-
     suspend fun listEntries(entryType: String): List<RemoteMemoryEntry> = request(
         Request.Builder().url(config.url("/api/memory/entries?entry_type=${query(entryType)}&library=1&limit=100")).get().build(),
         RemoteMemoryEntryListResponse.serializer()
@@ -137,8 +128,6 @@ class MemoryRemoteDataSource(
         RemoteGlobalExcerptResponse.serializer()
     )
 
-    suspend fun setGlobalExcerptMode(mode:String):RemoteGlobalExcerptResponse=request(
-        Request.Builder().url(config.url("/api/memory/global-excerpt")).patch(body(kotlinx.serialization.json.buildJsonObject{put("write_mode",kotlinx.serialization.json.JsonPrimitive(mode));put("confirm_autonomous",kotlinx.serialization.json.JsonPrimitive(mode=="autonomous"))}.toString())).build(),RemoteGlobalExcerptResponse.serializer())
     suspend fun restoreGlobalExcerpt(revision:Int,expectedRevision:Int):RemoteGlobalExcerptResponse=request(
         Request.Builder().url(config.url("/api/memory/global-excerpt")).patch(body(kotlinx.serialization.json.buildJsonObject{put("action",kotlinx.serialization.json.JsonPrimitive("restore"));put("revision",kotlinx.serialization.json.JsonPrimitive(revision));put("expected_revision",kotlinx.serialization.json.JsonPrimitive(expectedRevision))}.toString())).build(),RemoteGlobalExcerptResponse.serializer())
     suspend fun setGlobalExcerptWriteEnabled(enabled: Boolean): RemoteGlobalExcerptResponse = request(

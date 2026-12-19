@@ -89,18 +89,5 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             missing.append(gav)
 print(f'ANDROID_RUNTIME_INVENTORY rows={len(rows)} coordinates={len(groups)} distinctArtifacts={sum(map(len,groups.values()))} missingPomOrSourceNotice={len(missing)}')
 
-metadata = json.loads((root / 'runtime-cargo.json').read_text())
-packages = [p for p in metadata['packages'] if (p.get('source') or '').startswith('registry+')]
-assert packages
-rust_missing = []
-for p in sorted(packages, key=lambda p: (p['name'],p['version'])):
-    ident = check_name(p['name']) + ':' + check_name(p['version'])
-    source = pathlib.Path(p['manifest_path']).parent
-    cargo_archive = source.parent.parent.parent / 'cache' / source.parent.name / (p['name'] + '-' + p['version'] + '.crate')
-    # cargo metadata locates the actual resolved source; count full original notices, never substitute a template.
-    files = sorted((x.name, sha(x.read_bytes())) for x in source.iterdir() if x.is_file() and notice.search(x.name))
-    if not files or not (p.get('license') or p.get('license_file')):
-        rust_missing.append(ident)
-    print(f'RUST_LICENSE_EVIDENCE {ident} crateSha256={sha(cargo_archive.read_bytes()) if cargo_archive.is_file() else "-"} manifestSha256={sha(pathlib.Path(p["manifest_path"]).read_bytes())} declared={bool(p.get("license") or p.get("license_file"))} noticeCount={len(files)} noticeDigest={sha(json.dumps(files,separators=(",",":")).encode())}', flush=True)
-print(f'RUST_RUNTIME_INVENTORY lockedRegistryPackages={len(packages)} missingDeclaredOrNotice={len(rust_missing)} scope=conservative_including_host_platform_packages')
+
 print('RUNTIME_EVIDENCE_COMPLETE redistribution=NOT_CLEARED')
