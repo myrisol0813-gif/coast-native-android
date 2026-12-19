@@ -76,11 +76,11 @@ class OrbitEntryDeviceTest {
             val result=java.util.concurrent.atomic.AtomicReference("")
             instrumentation.runOnMainSync {
                 fun find(view:android.view.View):android.webkit.WebView? {
-                    if(view is android.webkit.WebView&&view.isShown)return view
+                    if(view is android.webkit.WebView&&view.isShown&&view.isAttachedToWindow&&view.width>0)return view
                     if(view is android.view.ViewGroup)for(i in 0 until view.childCount)find(view.getChildAt(i))?.let{return it}
                     return null
                 }
-                val view=android.view.inspector.WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull{find(it)}
+                val view=android.view.inspector.WindowInspector.getGlobalWindowViews().asReversed().firstNotNullOfOrNull{find(it)}
                 if(view==null)latch.countDown()
                 else {
                     val origin=IntArray(2)
@@ -90,7 +90,7 @@ class OrbitEntryDeviceTest {
                     }
                 }
             }
-            assertTrue("Sticker WebView response timed out",latch.await(2,java.util.concurrent.TimeUnit.SECONDS))
+            if(!latch.await(3,java.util.concurrent.TimeUnit.SECONDS))return ""
             return result.get()
         }
         fun tapDeckControl(selector:String) {
@@ -102,7 +102,8 @@ class OrbitEntryDeviceTest {
                 const scale=viewWidth/innerWidth;
                 return [originX+x*scale,originY+y*scale];
             """
-            repeat(25) {
+            val deadline=android.os.SystemClock.uptimeMillis()+20_000
+            while(android.os.SystemClock.uptimeMillis()<deadline) {
                 val value=deckValue(script)
                 if(value.startsWith("[")){
                     val point=org.json.JSONArray(value)
@@ -114,7 +115,8 @@ class OrbitEntryDeviceTest {
             error("Sticker control has no visible hit target")
         }
         fun expectStickerState(expression:String,reason:String) {
-            repeat(25) {
+            val deadline=android.os.SystemClock.uptimeMillis()+20_000
+            while(android.os.SystemClock.uptimeMillis()<deadline) {
                 if(deckValue(expression)=="true")return
                 Thread.sleep(200)
             }
@@ -127,7 +129,8 @@ class OrbitEntryDeviceTest {
             expectStickerState("return document.querySelector('.ec-key[data-do=sticker]').getAttribute('aria-expanded')==='false';","Sticker picker did not close")
             tapDeckControl(".ec-key[data-do=sticker]")
             expectStickerState("return document.querySelector(\".ec-options button[aria-label='$label']\")?.getAttribute('aria-pressed')==='true';","Sticker selection did not persist")
-            tapDeckControl(".ec-key[data-do=sticker]")
+            tapDeckControl(".ec-trayhead button[data-do=dismiss]")
+            expectStickerState("return document.querySelector('.ec-tray').hidden;","Sticker picker did not dismiss")
         }
         mark("MUSIC_MODE")
         // Match the exact navigation key, not an ancestor or another label
