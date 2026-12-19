@@ -1,6 +1,7 @@
 package com.elementeracoast.app.feature.wolf
 
 import kotlinx.serialization.json.Json
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
