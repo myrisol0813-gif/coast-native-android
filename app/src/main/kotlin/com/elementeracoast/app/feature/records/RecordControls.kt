@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -36,6 +37,64 @@ internal val fire=Color(0xffff9466)
 internal val paper=Color(0xfffaf6ec)
 internal val muted=Color(0xff516d72)
 internal val shell=Color(0xffebe9dc)
+
+internal data class Sleeve(val top:Color,val base:Color,val glow:Color,val light:Color)
+internal val RecordSky.sleeve get()=when(this){
+    RecordSky.Rose->Sleeve(Color(0xff783e52),Color(0xff351f32),Color(0xffffc49e),Color(0xffffe4d5))
+    RecordSky.Amber->Sleeve(Color(0xff844734),Color(0xff291923),Color(0xffffb460),Color(0xffffe4bc))
+    RecordSky.Lunar->Sleeve(Color(0xff544369),Color(0xff201c39),Color(0xffc4afff),Color(0xffede0ff))
+    RecordSky.Night->Sleeve(Color(0xff283f69),Color(0xff10172e),Color(0xff86ccff),Color(0xffd2edff))
+}
+@Composable internal fun RecordBackdrop(colors:Sleeve){
+    Canvas(Modifier.fillMaxSize()){
+        drawRect(Brush.linearGradient(listOf(colors.top,colors.base),end=Offset(size.width*.55f,size.height*.84f)))
+        fun glow(x:Float,y:Float,c:Color,r:Float){
+            drawRect(Brush.radialGradient(listOf(c,c.copy(alpha=0f)),Offset(size.width*x,size.height*y),size.maxDimension*r))
+        }
+        glow(.42f,.31f,colors.glow.copy(alpha=.27f),.44f)
+        glow(.96f,.87f,colors.top.copy(alpha=.55f),.47f)
+        for(i in 0..27){
+            val x=(13+i*37)%100/100f
+            if(x<.19f||x>.81f)drawCircle(paper.copy(alpha=.35f+.16f*(i%3)),(.6f+.35f*(i%3)).dp.toPx(),Offset(x*size.width,(11+i*23)%58/100f*size.height))
+        }
+    }
+}
+
+@Composable internal fun SkyMenu(current:RecordSky,pick:(RecordSky)->Unit){
+    var open by remember{mutableStateOf(false)}
+    Box{
+        TextButton(onClick={open=true}){Text("背景",color=current.sleeve.light)}
+        DropdownMenu(expanded=open,onDismissRequest={open=false}){
+            RecordSky.values().forEach{sky->
+                val c=sky.sleeve
+                DropdownMenuItem(text={Text(sky.title)},leadingIcon={
+                    Box(Modifier.size(28.dp).clip(CircleShape).background(Brush.linearGradient(listOf(c.glow,c.top,c.base))))
+                },trailingIcon={if(current==sky)Icon(Icons.Rounded.Check,"当前背景")},onClick={pick(sky);open=false})
+            }
+        }
+    }
+}
+
+@Composable internal fun Turntable(files:RecordFiles,track:RecordTrack?,playing:Boolean,colors:Sleeve){
+    val angle=remember(track?.id){mutableFloatStateOf(0f)}
+    LaunchedEffect(playing,track?.id){
+        if(!playing || !android.animation.ValueAnimator.areAnimatorsEnabled())return@LaunchedEffect
+        var last=withFrameNanos{it}
+        while(true)withFrameNanos{now->
+            angle.floatValue=(angle.floatValue+(now-last).coerceAtMost(100_000_000L)*360f/24_000_000_000f)%360f
+            last=now
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
+        val diameter=minOf(maxWidth,maxHeight,410.dp)*.96f
+        Box(Modifier.size(diameter).clip(CircleShape)
+            .background(Brush.sweepGradient(listOf(colors.base,colors.light.copy(.46f),colors.top,colors.light.copy(.36f),colors.base)))
+            .border(1.dp,paper.copy(.23f),CircleShape).padding(5.dp)
+            .border(1.dp,paper.copy(.44f),CircleShape).padding(6.dp)){
+            Disc(files,track,Modifier.fillMaxSize().graphicsLayer{rotationZ=angle.floatValue},true,colors.base)
+        }
+    }
+}
 
 internal fun recordTime(ms:Long?)=if(ms==null||ms<0L)"–:––" else
     String.format(Locale.ROOT,"%d:%02d",ms/60000,ms/1000%60)
@@ -88,7 +147,7 @@ internal fun recordTime(ms:Long?)=if(ms==null||ms<0L)"–:––" else
     }
 }
 
-@Composable internal fun Disc(files:RecordFiles,track:RecordTrack?,modifier:Modifier,large:Boolean=false){
+@Composable internal fun Disc(files:RecordFiles,track:RecordTrack?,modifier:Modifier,large:Boolean=false,hub:Color=sea){
     val name=track?.cover
     val builtin=track?.uri?.startsWith("asset:")==true
     val bitmap by produceState<android.graphics.Bitmap?>(null,name,large){
@@ -112,7 +171,7 @@ internal fun recordTime(ms:Long?)=if(ms==null||ms<0L)"–:––" else
                 loadDataWithBaseURL(null,"<meta name='viewport' content='width=device-width'><body style='margin:0'><img style='width:100%' src='"+src+"'>","text/html","utf-8",null)
             }},modifier=Modifier.fillMaxSize(),onRelease={it.destroy()},update={})
         }
-        Box(Modifier.fillMaxWidth(.15f).aspectRatio(1f).clip(CircleShape).background(sea).border(2.dp,paper.copy(.8f),CircleShape))
+        Box(Modifier.fillMaxWidth(.15f).aspectRatio(1f).clip(CircleShape).background(hub).border(2.dp,paper.copy(.8f),CircleShape))
     }
 }
 
@@ -132,7 +191,7 @@ internal fun recordTime(ms:Long?)=if(ms==null||ms<0L)"–:––" else
     }
 }
 
-@Composable internal fun RecordLyrics(t:RecordTrack?,s:PlaybackSnapshot,modifier:Modifier){
+@Composable internal fun RecordLyrics(t:RecordTrack?,s:PlaybackSnapshot,modifier:Modifier,foam:Color=Color(0xffb2ecda)){
     key(t?.id,t?.lyrics_kind){
         if(t==null || t.lyrics_kind!="timed"){
             Box(modifier,contentAlignment=Alignment.Center){
@@ -154,7 +213,7 @@ internal fun recordTime(ms:Long?)=if(ms==null||ms<0L)"–:––" else
     }
 }
 
-@Composable internal fun PlaybackKeys(s:PlaybackSnapshot,c:Player?,mode:String,openQueue:()->Unit){
+@Composable internal fun PlaybackKeys(s:PlaybackSnapshot,c:Player?,mode:String,foam:Color=Color(0xffb2ecda),fire:Color=Color(0xffff9466),openQueue:()->Unit){
     val duration=s.duration_ms?:0L
     var dragging by remember(s.track_id){mutableStateOf<Long?>(null)}
     val position=(dragging?:s.position_ms?:0).coerceIn(0,duration.coerceAtLeast(0))

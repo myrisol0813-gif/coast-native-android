@@ -104,6 +104,8 @@ internal object OfflineV2HtmlArchive {
                     val header="<a href=\"../index.html\">返回归档</a><h1>"+esc(title(item))+"</h1>"
                     val body=when {
                         item.kind=="device_records"->buildString{
+                            val sky=com.elementeracoast.app.feature.records.RecordSky.from(data["settings"].obj().s("sky"))
+                            append("<p>播放背景 · "+sky.title+"</p>")
                             val tracks=data["tracks"].arr().map{it.obj()}
                             val titles=tracks.associate{it.s("id") to it.s("title")}
                             for(p in data["playlists"].arr().map{it.obj()}){
