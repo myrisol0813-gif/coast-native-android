@@ -155,6 +155,9 @@ private data class PendingCover(val id:String,val uri:android.net.Uri,val bitmap
         c.setMediaItems(playable.map(::recordItem),i,0);c.prepare();c.play()
     }
     var page by remember{mutableStateOf(if(initial=="home")"home" else "full")}
+    var sky by remember{mutableStateOf(store.sky())}
+    val sleeve=sky.sleeve
+    val accent=if(page=="full")sleeve.light else foam
     var showQueue by remember{mutableStateOf(initial=="queue")}
     var reviewId by remember{mutableStateOf<String?>(null)}
     var model by remember{mutableStateOf(false)}
@@ -185,7 +188,7 @@ private data class PendingCover(val id:String,val uri:android.net.Uri,val bitmap
         RecordIcon(if(t.favorite)Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,if(t.favorite)"取消收藏" else "收藏"){heart(t)}
         RecordIcon(Icons.Rounded.ChatBubbleOutline,"曲评 · "+t.title){reviewId=t.id;reviewText=""}
     }
-    @Composable fun controls()=PlaybackKeys(snapshot,controller,mode){showQueue=true}
+    @Composable fun controls()=PlaybackKeys(snapshot,controller,mode,accent,if(page=="full")sleeve.glow else fire){showQueue=true}
     @Composable fun heading(label:String,action:String,click:()->Unit){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text(label,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp)
@@ -217,24 +220,22 @@ private data class PendingCover(val id:String,val uri:android.net.Uri,val bitmap
             val wide=maxWidth>maxHeight
             @Composable fun coverArt(modifier:Modifier){
                 Box(modifier,contentAlignment=Alignment.Center){
-                    Box(Modifier.aspectRatio(1f).sizeIn(maxWidth=400.dp,maxHeight=400.dp).clip(CircleShape)
-                        .background(Brush.sweepGradient(listOf(sea,muted,sea,muted,sea))).padding(12.dp)){
-                        Disc(files,current,Modifier.fillMaxSize(),true)
-                    }
+                    Turntable(files,current,snapshot.state=="playing",sleeve)
                 }
             }
             if(wide)Row(Modifier.fillMaxSize()){
                 coverArt(Modifier.weight(1f).fillMaxHeight().padding(8.dp))
-                RecordLyrics(current,snapshot,Modifier.weight(1f).fillMaxHeight())
+                RecordLyrics(current,snapshot,Modifier.weight(1f).fillMaxHeight(),accent)
             }else Column(Modifier.fillMaxSize()){
                 coverArt(Modifier.weight(1.7f).fillMaxWidth().padding(vertical=8.dp))
-                RecordLyrics(current,snapshot,Modifier.weight(1f).fillMaxWidth())
+                RecordLyrics(current,snapshot,Modifier.weight(1f).fillMaxWidth(),accent)
             }
         }
     }
     Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false)){
         MaterialTheme(colorScheme=lightColorScheme(primary=sea,onPrimary=paper,surface=paper,onSurface=sea,onSurfaceVariant=muted,secondaryContainer=foam)){
-            Surface(Modifier.fillMaxSize(),color=if(page=="full")sea else paper,contentColor=if(page=="full")paper else sea){
+            Surface(Modifier.fillMaxSize(),color=if(page=="full")sleeve.base else paper,contentColor=if(page=="full")paper else sea){
+                if(page=="full")RecordBackdrop(sleeve)
                 Column(Modifier.fillMaxSize().imePadding().padding(horizontal=14.dp)){
                     Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
                         RecordIcon(Icons.Rounded.ArrowBack,"返回",onClick=::back)
@@ -246,7 +247,7 @@ private data class PendingCover(val id:String,val uri:android.net.Uri,val bitmap
                                 "list"->"编辑歌单"
                                 else->"唱片机"
                             },Modifier.basicMarquee(iterations=Int.MAX_VALUE),fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=1)
-                            if(page=="full")Text(current?.artist.orEmpty(),fontSize=12.sp,color=foam,maxLines=1)
+                            if(page=="full")Text(current?.artist.orEmpty(),fontSize=12.sp,color=accent,maxLines=1)
                         }
                         if(page=="home")RecordIcon(Icons.Rounded.Tune,"唱片机设置"){settings=true}
                         else if(page=="full"&&current!=null)RecordIcon(if(current.favorite)Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -260,9 +261,10 @@ private data class PendingCover(val id:String,val uri:android.net.Uri,val bitmap
                             Box(Modifier.weight(1f)){full()}
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center){
                                 current?.let{t->TextButton(onClick={reviewId=t.id;reviewText=""}){
-                                    Icon(Icons.Rounded.ChatBubbleOutline,null,tint=foam)
-                                    Text("  曲评  "+t.reviews.size,color=foam)
+                                    Icon(Icons.Rounded.ChatBubbleOutline,null,tint=accent)
+                                    Text("  曲评  "+t.reviews.size,color=accent)
                                 }}
+                                SkyMenu(sky){sky=it;store.setSky(it)}
                             }
                             controls()
                             Spacer(Modifier.height(16.dp))

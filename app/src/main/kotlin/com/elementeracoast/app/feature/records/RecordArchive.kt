@@ -22,9 +22,11 @@ import kotlinx.serialization.json.*
     val builtin:Boolean,val duration_ms:Long?,val cover:RecordAsset?,val audio:RecordAsset?,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val favorite:Boolean=false
 )
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable internal data class RecordSettings(
     val queue:List<String>,val current:String?,val position_ms:Long,val volume:Float,
-    val repeat:String,val shuffle:Boolean,val sidebar:Boolean,val seen:Boolean
+    val repeat:String,val shuffle:Boolean,val sidebar:Boolean,val seen:Boolean,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val sky:String?=null
 )
 @Serializable internal data class ArchiveLibrary(
     val schema:Int,val tracks:List<ArchiveTrack>,val playlists:List<RecordPlaylist>,val settings:RecordSettings
@@ -133,7 +135,7 @@ internal class RecordArchive(private val context:Context){
             val q=store.savedQueue()
             val last=store.lastId()?.takeIf{it in q}
             val settings=RecordSettings(q,last?:q.firstOrNull(),if(last!=null)store.lastPosition() else 0L,prefs.getFloat("volume",1f),
-                modes[prefs.getInt("repeat",0)],prefs.getBoolean("shuffle",false),store.sidebarVisible(),prefs.getBoolean("seen",false))
+                modes[prefs.getInt("repeat",0)],prefs.getBoolean("shuffle",false),store.sidebarVisible(),prefs.getBoolean("seen",false),store.sky().id)
             val library=ArchiveLibrary(1,tracks,store.playlists(),settings)
             validate(library)
             val data=json.encodeToString(RecordEnvelope("device_records",library)).encodeToByteArray()
@@ -210,7 +212,8 @@ internal class RecordArchive(private val context:Context){
                 check(prefs.edit().putString("tracks",json.encodeToString(tracks.values.toList())).putString("playlists",json.encodeToString(lists.values.toList()))
                     .putString("queue",json.encodeToString(v.queue)).putString("lastId",v.current).putLong("position",v.position_ms)
                     .putFloat("volume",v.volume).putInt("repeat",modes.indexOf(v.repeat)).putBoolean("shuffle",v.shuffle)
-                    .putBoolean("sidebar",v.sidebar).putBoolean("seen",v.seen).commit())
+                    .putBoolean("sidebar",v.sidebar).putBoolean("seen",v.seen)
+                    .apply { v.sky?.let{putString("sky",RecordSky.from(it).id)} }.commit())
                 main.post{LivePlayback.reload?.invoke()}
             }catch(e:Exception){created.forEach{it.delete()};throw e}
         }

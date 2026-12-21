@@ -5,6 +5,11 @@ import com.elementeracoast.app.core.remote.PlaybackLine
 import com.elementeracoast.app.core.remote.PlaybackLines
 import com.elementeracoast.app.core.remote.RemotePlayback
 
+internal enum class RecordSky(val id:String,val title:String) {
+    Rose("rose","暮玫瑰"), Amber("amber","壁炉夜"), Lunar("lunar","月下鸢尾"), Night("night","深蓝星河");
+    companion object { fun from(id:String?) = values().firstOrNull{it.id==id} ?: Rose }
+}
+
 @Serializable data class LyricLine(val at_ms: Long, val text: String)
 @Serializable data class LyricWindow(val previous: LyricLine?, val current: LyricLine?, val next: LyricLine?)
 @Serializable data class RecordPlaylist(val id:String,val name:String,val track_ids:List<String>)

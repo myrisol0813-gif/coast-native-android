@@ -10,6 +10,8 @@ internal class RecordsStore(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("records-v1", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
+    fun sky() = RecordSky.from(prefs.getString("sky",null))
+    fun setSky(sky:RecordSky) { prefs.edit().putString("sky",sky.id).apply() }
     fun sidebarVisible() = prefs.getBoolean("sidebar",true)
     fun setSidebarVisible(value:Boolean) { prefs.edit().putBoolean("sidebar",value).apply() }
     fun preferences() = prefs
