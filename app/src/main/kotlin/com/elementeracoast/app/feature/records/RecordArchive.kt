@@ -22,9 +22,11 @@ import kotlinx.serialization.json.*
     val builtin:Boolean,val duration_ms:Long?,val cover:RecordAsset?,val audio:RecordAsset?,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val favorite:Boolean=false
 )
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable internal data class RecordSettings(
     val queue:List<String>,val current:String?,val position_ms:Long,val volume:Float,
-    val repeat:String,val shuffle:Boolean,val sidebar:Boolean,val seen:Boolean,val sky:String?=null
+    val repeat:String,val shuffle:Boolean,val sidebar:Boolean,val seen:Boolean,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val sky:String?=null
 )
 @Serializable internal data class ArchiveLibrary(
     val schema:Int,val tracks:List<ArchiveTrack>,val playlists:List<RecordPlaylist>,val settings:RecordSettings
